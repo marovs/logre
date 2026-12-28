@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -137,7 +138,10 @@ class DogRecreationTest {
 
     private fun saveWeight() = compose.onNodeWithText(text(R.string.save)).performClick()
 
-    private fun saveForm() = tap(text(R.string.save))
+    private fun saveForm() {
+        compose.waitUntilAtLeastOneExists(hasText(text(R.string.save)) and isEnabled(), 20_000)
+        tap(text(R.string.save))
+    }
 
     @Test
     fun aWeightTypedBeforeTheAppWasEndedStaysWithItsDog() {

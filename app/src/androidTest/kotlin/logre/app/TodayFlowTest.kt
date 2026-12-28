@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -42,7 +43,10 @@ class TodayFlowTest {
     private fun waitFor(text: String) =
         compose.waitUntilAtLeastOneExists(hasText(text, substring = true), TIMEOUT_MILLIS)
 
-    private fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
+    private fun tap(text: String) {
+        compose.waitUntilAtLeastOneExists(hasText(text) and isEnabled(), TIMEOUT_MILLIS)
+        compose.onNodeWithText(text).performScrollTo().performClick()
+    }
 
     private fun type(
         @StringRes label: Int,
