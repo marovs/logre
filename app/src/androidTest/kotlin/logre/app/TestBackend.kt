@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import org.junit.Assert.assertEquals
 import java.io.Closeable
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
@@ -48,7 +49,7 @@ class Relay(
 
     init {
         thread(isDaemon = true) {
-            runCatching {
+            ignoringIoErrors {
                 while (true) {
                     val client = server.accept()
                     val upstream = Socket(Backend.HOST, target)
@@ -63,9 +64,16 @@ class Relay(
         from: Socket,
         to: Socket,
     ) = thread(isDaemon = true) {
-        runCatching { from.getInputStream().copyTo(to.getOutputStream()) }
-        runCatching { from.close() }
-        runCatching { to.close() }
+        ignoringIoErrors { from.getInputStream().copyTo(to.getOutputStream()) }
+        ignoringIoErrors { from.close() }
+        ignoringIoErrors { to.close() }
+    }
+
+    private fun ignoringIoErrors(block: () -> Unit) {
+        try {
+            block()
+        } catch (_: IOException) {
+        }
     }
 
     override fun close() = server.close()
