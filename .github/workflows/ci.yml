@@ -185,7 +185,7 @@ jobs:
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
           jq -e '
             (if .changes.outputs.code == "false" then "skipped" else "success" end) as $expected
-            | (if .changes.outputs.rules == "true" then "success" else "skipped" end) as $sabotage
+            | (if .changes.outputs.rules == "false" then "skipped" else "success" end) as $sabotage
             | .changes.result == "success"
             and ([.build, .rules, .android] | all(.result == $expected))
             and .sabotage.result == $sabotage
