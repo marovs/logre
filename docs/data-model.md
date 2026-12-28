@@ -1,0 +1,509 @@
+# Logre: data model
+
+The detailed design behind the data model section of [plan.md](plan.md). Where they differ, this document applies.
+
+## Principles
+
+1. **Store what happened and what people decided. Calculate everything else.** Today's grams, held weights and "logged by both" are worked out by each phone from the same data, so phones that have synced agree.
+2. **Two people's work never shares a field.** Firestore keeps the last write to a field, so anything two people can do at once gets its own document or its own map entry.
+3. **Nothing is deleted.** Deleting sets `deletedAt`, and undo clears it. History stays complete.
+4. **The server checks who and what shape. The app checks sense.** Rules decide membership, authorship and value ranges. "Is this weight a typo?" needs history and is the app's job.
+
+## What changed from the plan
+
+| Plan | Now | Why |
+|---|---|---|
+| A weight is stored as accepted or waiting | Only a person's decision is stored. Whether one is needed is calculated | The phone logging a weight may not know about the latest one (example 2) |
+| Food split and food change are separate settings | One setting, `foodMix` | Separately, starting a change and editing the split could combine into a mix nobody chose |
+| Percentage adjustment and pinned amount are separate settings | One setting, `amount` | Otherwise both could be active, with no answer to which one counts |
+| The sync job waits for pending writes | It also reads the data back from the server | Waiting reports success even when the server rejected the write |
+| The new member record points to the replaced phone | Removing the old phone and making the invite is one step | The new phone is not a member yet, so it can't change the old record |
+
+## Types
+
+- **Weights and food** are whole grams, and energy is whole kcal. No decimals, so no rounding differences between phones.
+- **Moments** are timestamps. **Days** are text, `2026-12-28`, in the household's time zone.
+- **IDs** are random, except for meals and doses.
+- **Common fields** on households, dogs and everything inside a dog except meals and doses: `createdBy`, `createdAt`, `updatedBy`, `updatedAt`, and `deletedAt` when deleted. Times come from the phone, so logging works offline.
+
+## Documents
+
+"?" marks an optional field.
+
+### `households/{id}`
+
+| Field | Type | Notes |
+|---|---|---|
+| `name`, `timeZone` | text | Time zone such as `Europe/Oslo` |
+| `schemaVersion`, `minAppVersion` | whole number | Can only go up |
+
+### `households/{id}/members/{uid}`
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | text | Only you can change yours |
+| `status` | `active` or `removed` | |
+| `joinedAt` | timestamp | |
+| `inviteCode`? | text | Missing for the founder |
+| `removedBy`?, `removedAt`? | | |
+
+**You can't remove yourself.** That guarantees that somebody is always left in the household. If two people remove each other at the same time, the first to reach the server wins.
+
+### `invites/{code}`
+
+`householdId`, `householdName`, `createdBy`, `expiresAt` (at most 24 hours ahead), `usedBy`?, `usedAt`?. The code is 12 characters without I, L, O and U, which are easy to misread.
+
+### `dogs/{id}`
+
+`name`, `birthDate` (day), `sex`, `breed`? (free text, never used in calculations).
+
+Everything below lives inside a dog.
+
+### `weights/{id}`
+
+| Field | Type | Notes |
+|---|---|---|
+| `grams` | 50 to 120,000 | |
+| `measuredAt` | timestamp | Not in the future |
+| `decision`? | `use` (yes or no), `grams`, `by`, `at` | Counts only while `grams` matches, so correcting the weight cancels an old decision |
+
+### `foods/{id}`
+
+| Field | Type | Notes |
+|---|---|---|
+| `name`, `kind` | text, `dry` or `wet` | |
+| `kcalPerKg` | 100 to 9,000 | The app asks about unlikely values, such as 380 for dry food |
+| `bag`? | `gramsPerDay`, `dogGrams`, `readOn` | What the bag said, for which weight, and when |
+
+### `settings/{id}`
+
+`kind`, `value`, `effectiveFrom`. A setting is never edited. A change is a new document, so the history shows who changed what.
+
+| `kind` | `value` |
+|---|---|
+| `adultWeight` | `lowGrams`, `highGrams`. Saving the same range again counts as the monthly review |
+| `lifeStage` | `puppy`, or `adult` with `targetGrams` and `activity` (`low`, `moderate`, `highImpact`) |
+| `amount` | `calculated` with `percent` (−10 is ten percent less), or `pinned` with `dailyKcal` |
+| `foodMix` | `parts`: `foodId`, `percent` of kcal, and `change`? |
+| `mealSlots` | `slots`: `slotId`, `name` or a built-in name, `time`, `percent` |
+| `treatShare` | `percent` |
+
+A `change` is `toFoodId`, `startsOn`, `days` and `fromPercent`. Pausing saves a new mix with `holdPercent` instead, and resuming continues from there.
+
+### `meals/{date}_{slotId}`
+
+| Field | Type | Notes |
+|---|---|---|
+| `date`, `slotId` | | Must match the ID |
+| `entries` | one per person | See below |
+| `resolution`? | `answer` (`same` or `twice`), `covers`, `by`, `at` | Counts only while `covers` lists exactly the current entries |
+| `updatedBy`, `updatedAt` | | |
+
+Each entry holds:
+
+| Field | Notes |
+|---|---|
+| `by`, `loggedAt` | Who logged it, and when |
+| `doneBy` | Who did it. Usually the same person |
+| `state`, `at` | `given` or `skipped`, and when |
+| `foods` | Food, name, grams and kcal per kg, as given |
+| `planned` | Planned foods and grams, slot name, weight, settings and calculator version at that moment |
+| `note`?, `deletedAt`? | |
+
+*Same meal* counts the earliest entry. More food at the same meal by the same person is logged as an extra.
+
+### `events/{id}`
+
+`type`, `startedAt`, `endedAt`?, `doneBy`, `note`?, `details`.
+
+| `type` | `details` |
+|---|---|
+| `toilet` | `pee`, `poop`, `accident` (yes or no), `stool`? (`firm`, `soft`, `loose`). Both `pee` and `poop` can be no: went out, nothing happened |
+| `sleep` | None. No `endedAt` means still asleep |
+| `activity` | `kind`: `walk`, `play`, `training`, `other` |
+| `extra` | `name`, `kcal`, and `foodId`? with `grams`? |
+
+### `bodyChecks/{id}`
+
+`score` (1 to 9), `checkedAt`, `note`?.
+
+### `health/{id}` and `doses/{healthId}_{date}_{slotId}`
+
+- Health: `type` (`vaccine`, `medicine`, `vetVisit`), `name`, `dueOn`?, `doneOn`?, `note`?, `schedule`?.
+- A schedule holds the vet's instructions as text, times, and first and last day. Logre never calculates a dose.
+- Doses work exactly like meals, including "given twice".
+- **Reviewed again before step 10**, when we know what the vet's papers look like.
+
+### Only on the phone
+
+Household ID, reminder choices, quiet hours, scheduled alarms and the list of unconfirmed logs.
+
+## How a phone works out the plan
+
+**1. The weight to use.** Go through the weights by `measuredAt`, skipping deleted ones, starting with nothing:
+- decision is yes: use it
+- decision is no: skip it
+- no decision, and it is the first weight: use it if it fits the age and adult range, otherwise hold it
+- no decision, puppy, lower than the weight in use: **hold it**. Ask for a decision if it is more than 2% lower
+- no decision, and the gain is unusual: hold it and ask
+- otherwise: use it
+
+**2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range, life stage, food mix and meal slots are required when adding a dog.
+
+**3. Kcal, foods and meals** as described in the plan.
+
+Ties go to the newest `createdAt`, then the ID.
+
+## What each screen reads
+
+| Screen | Reads | Roughly |
+|---|---|---|
+| Today | Household, members, dog, settings, weights, foods, meals since yesterday, events from three days | 150 documents |
+| Growth | Same weights and settings, body checks | A few more |
+| Weekly overview | Four weeks of events and meals | 1,000 |
+| Alarm | Today's meal, or the newest events | 1 to 5 |
+| Health | All health records and recent doses | Tens |
+
+- Each query filters and sorts on one field, so Firestore's automatic indexes are enough. Deleted items are filtered on the phone.
+- Rules add at least one read per request, for membership.
+- 20 opens a day is about 3,000 reads of the 50,000 free. The weekly overview is the expensive screen, but would have to be opened dozens of times a day to matter.
+
+## Writes
+
+| Action | Writes | Offline? |
+|---|---|---|
+| Start a household | Household and first member, together | No. Anonymous sign-in needs a connection the first time |
+| Add a dog | Dog, foods, first settings and weight, together | Yes |
+| Log or correct a meal | Your entry only, replaced as a whole | Yes |
+| Log a weight, event or setting | One new document | Yes |
+| Correct an event, weight or food | The changed fields | Yes |
+| Undo | `deletedAt` | Yes |
+| Invite | Invite | No |
+| Join | Member and invite, in a transaction | No |
+| Replace a phone | Old member removed and invite created, together. Then join | No |
+
+### Making sure a log arrived
+
+1. The phone notes each log in a small local list before writing.
+2. A background job waits for a connection and for Firestore to send its queue.
+3. It then reads the document from the server and compares. A match clears the note. Otherwise Today says "Dinner 17:02 was not saved", with a button to try again.
+
+## When two phones disagree
+
+| Both offline, then | Result |
+|---|---|
+| **1.** Both log dinner, 61 g and 64 g | Both entries survive. "Logged by both" until someone answers |
+| **2.** Last known weight is 4.0 kg. A logs 4.3 at 08:00, B logs 4.1 at 09:00 | B's phone sees a normal gain. After syncing, every phone sees 4.1 after 4.3, a 4.7% loss, and holds it. **Food is not lowered** |
+| **3.** A logs a weight, B sets "10% less" | Both apply |
+| **4.** Both change the food mix | The newest applies, the other stays in the history, and Today shows who changed it |
+| **5.** A corrects 3.9 to 4.1 kg, B confirms 3.9 | The confirmation no longer matches, so the app asks again if it still needs to |
+| **6.** A answers "same meal", then C's entry arrives | The answer didn't cover C, so the app asks again |
+| **7.** A changes the meal slots, B logs a meal from the old ones | The meal still shows, marked as no longer in the plan |
+| **8.** Both start a nap | Two open naps. Someone deletes one |
+| **9.** A deletes an event, B corrects it | It stays deleted with B's correction, and undo brings that back |
+| **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **This is the one case where a correction can be lost.** Both are about the same entry, and the result is visible to both |
+| **11.** B is removed while offline and has unsent logs | The server rejects them and B's phone says so. It then clears its local copy |
+
+## Changing the model later
+
+- **New fields are always optional.** Old data is read with a default, never rewritten in bulk.
+- **Rules go out before the app**, because rules reject unknown fields. They keep accepting the old shape, since a phone may still have old logs queued.
+- Apps update only the fields they know, so an old app can't erase a new one's data.
+- If old and new would calculate different grams, the first updated phone raises `minAppVersion`. The other phone then asks for an update instead of showing its own numbers.
+
+## Room for what comes after v1
+
+| Later | What v1 already does |
+|---|---|
+| Walks | `activity` events of kind `walk`. A route goes in its own document, so Today stays small |
+| GPS tag | Imported walks get an ID from the tag's own ID, so importing twice changes nothing |
+| Accounts | Linking keeps the same user ID, so nothing moves. One person on two phones would share an entry key, so code uses `by` to find the author, never the key |
+| Prediction | Exact times, when it was logged, corrections, naps, meals, and trips where nothing happened |
+
+## Security rules
+
+| | Read | Create | Change |
+|---|---|---|---|
+| Household | Members | Anyone, with themselves as first member | Members. Versions only go up |
+| Member | Members, and yourself | Yourself, as founder or with a valid invite | Your name. Removing others. Returning with a new invite |
+| Invite | Anyone with the exact code. No listing | Members | Claiming it while joining |
+| Dog, weight, food, event, body check, health | Members | Members, as themselves | Members |
+| Setting | Members | Members | Only delete and undo |
+| Meal, dose | Members | Members, own entry | Own entry, correcting others' entries, answering "fed twice?". Never removing an entry |
+
+"Members" means active members. Nobody can delete anything.
+
+**What rules can't check:** that food or meal percentages add up to 100, the content of lists, or the shape of a correction to someone else's entry. The app does. Members are trusted not to attack each other, only protected from overwriting each other by accident.
+
+**Tested before writing this:** the rules below pass 81 checks in the Firestore emulator, including two phones offline, two people racing for one invite, and two members removing each other. I also weakened them in twelve ways. Ten were caught. One exposed a missing test, now added, and one showed a redundant check, now removed. The tests move into the repo with the skeleton.
+
+**Still to prove on Android, in the skeleton:** that a rejected write behaves as it did in the test, which used Firebase's web library, and that one entry can be replaced without touching the others.
+
+<details>
+<summary>Full rules</summary>
+
+This copy is removed from the document once all of it is in `firebase/firestore.rules`.
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function uid() { return request.auth.uid; }
+    function old() { return resource.data; }
+    function new() { return request.resource.data; }
+    function changed() { return new().diff(old()).affectedKeys(); }
+
+    function household(h) { return /databases/$(db)/documents/households/$(h); }
+    function member(h, u) { return /databases/$(db)/documents/households/$(h)/members/$(u); }
+    function invite(c) { return /databases/$(db)/documents/invites/$(c); }
+
+    function active(h) {
+      return request.auth != null && get(member(h, uid())).data.status == 'active';
+    }
+
+    function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function day(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+    function whole(v, low, high) { return v is int && v >= low && v <= high; }
+    function notFuture(v) { return v is timestamp && v < request.time + duration.value(1, 'd'); }
+    function optional(key, ok) { return !(key in new()) || new()[key] == null || ok; }
+
+    function stamped() {
+      return new().createdBy == uid() && new().updatedBy == uid()
+        && new().createdAt is timestamp && new().updatedAt is timestamp;
+    }
+    function restamped() {
+      return new().updatedBy == uid() && new().updatedAt is timestamp
+        && new().createdBy == old().createdBy && new().createdAt == old().createdAt;
+    }
+    function meta() { return ['createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'deletedAt']; }
+
+    // Joining
+
+    function validInvite(h, code) {
+      let before = get(invite(code)).data;
+      return before.householdId == h
+        && before.get('usedBy', null) == null
+        && before.expiresAt > request.time
+        && get(member(h, before.createdBy)).data.status == 'active'
+        && getAfter(invite(code)).data.usedBy == uid();
+    }
+
+    match /invites/{code} {
+      allow get: if request.auth != null;
+      allow create: if active(new().householdId)
+        && code.matches('[0-9A-HJKMNP-TV-Z]{12}')
+        && new().keys().hasOnly(['householdId', 'householdName', 'createdBy', 'expiresAt'])
+        && new().createdBy == uid()
+        && text(new().householdName, 60)
+        && new().expiresAt is timestamp
+        && new().expiresAt <= request.time + duration.value(24, 'h');
+      allow update: if request.auth != null
+        && changed().hasOnly(['usedBy', 'usedAt'])
+        && old().get('usedBy', null) == null
+        && old().expiresAt > request.time
+        && new().usedBy == uid()
+        && getAfter(member(old().householdId, uid())).data.inviteCode == code;
+    }
+
+    match /households/{h} {
+      allow get: if active(h);
+      allow create: if request.auth != null
+        && new().keys().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion',
+             'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && text(new().name, 60) && text(new().timeZone, 60)
+        && new().schemaVersion is int && new().minAppVersion is int
+        && stamped()
+        && getAfter(member(h, uid())).data.status == 'active';
+      allow update: if active(h) && restamped()
+        && changed().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion', 'updatedBy', 'updatedAt'])
+        && text(new().name, 60) && text(new().timeZone, 60)
+        && new().schemaVersion >= old().schemaVersion
+        && new().minAppVersion >= old().minAppVersion;
+
+      match /members/{m} {
+        allow get: if request.auth != null && (m == uid() || active(h));
+        allow list: if active(h);
+        allow create: if request.auth != null && m == uid()
+          && new().keys().hasOnly(['name', 'status', 'joinedAt', 'inviteCode'])
+          && text(new().name, 40) && new().status == 'active' && new().joinedAt is timestamp
+          && (getAfter(household(h)).data.createdBy == uid()
+              || validInvite(h, new().inviteCode));
+        allow update: if
+          // own name
+          (active(h) && m == uid() && changed().hasOnly(['name']) && text(new().name, 40))
+          // removing someone else, never yourself
+          || (active(h) && m != uid()
+              && changed().hasOnly(['status', 'removedBy', 'removedAt'])
+              && old().status == 'active' && new().status == 'removed' && new().removedBy == uid())
+          // coming back with a new invite
+          || (request.auth != null && m == uid() && old().status == 'removed'
+              && changed().hasOnly(['name', 'status', 'joinedAt', 'inviteCode'])
+              && text(new().name, 40) && new().status == 'active'
+              && new().inviteCode != old().get('inviteCode', '')
+              && validInvite(h, new().inviteCode));
+      }
+
+      match /dogs/{dog} {
+        function dogOk() {
+          return new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed'].concat(meta()))
+            && text(new().name, 40) && day(new().birthDate)
+            && new().sex in ['female', 'male']
+            && optional('breed', text(new().breed, 60));
+        }
+        allow read: if active(h);
+        allow create: if active(h) && stamped() && dogOk();
+        allow update: if active(h) && restamped() && dogOk();
+
+        match /weights/{id} {
+          function weightOk() {
+            return new().keys().hasOnly(['grams', 'measuredAt', 'decision'].concat(meta()))
+              && whole(new().grams, 50, 120000)
+              && notFuture(new().measuredAt)
+              && optional('decision', new().decision.use is bool
+                   && new().decision.grams is int && new().decision.by is string);
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && weightOk();
+          allow update: if active(h) && restamped() && weightOk();
+        }
+
+        match /foods/{id} {
+          function foodOk() {
+            return new().keys().hasOnly(['name', 'kind', 'kcalPerKg', 'bag'].concat(meta()))
+              && text(new().name, 80) && new().kind in ['dry', 'wet']
+              && whole(new().kcalPerKg, 100, 9000)
+              && optional('bag', whole(new().bag.gramsPerDay, 1, 5000)
+                   && whole(new().bag.dogGrams, 50, 120000) && day(new().bag.readOn));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && foodOk();
+          allow update: if active(h) && restamped() && foodOk();
+        }
+
+        match /settings/{id} {
+          function settingOk() {
+            let k = new().kind;
+            let v = new().value;
+            return new().keys().hasOnly(['kind', 'value', 'effectiveFrom'].concat(meta()))
+              && notFuture(new().effectiveFrom)
+              && v is map
+              && ((k == 'adultWeight' && whole(v.lowGrams, 500, 120000)
+                     && whole(v.highGrams, v.lowGrams, 120000))
+                || (k == 'lifeStage' && v.stage in ['puppy', 'adult']
+                     && (v.stage == 'puppy' || (whole(v.targetGrams, 500, 120000)
+                         && v.activity in ['low', 'moderate', 'highImpact'])))
+                || (k == 'amount' && ((v.mode == 'calculated' && whole(v.percent, -90, 200))
+                     || (v.mode == 'pinned' && whole(v.dailyKcal, 1, 10000))))
+                || (k == 'foodMix' && v.parts is list && v.parts.size() >= 1 && v.parts.size() <= 4)
+                || (k == 'mealSlots' && v.slots is list && v.slots.size() >= 1 && v.slots.size() <= 10)
+                || (k == 'treatShare' && whole(v.percent, 0, 50)));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && settingOk();
+          allow update: if active(h) && restamped()
+            && changed().hasOnly(['deletedAt', 'updatedBy', 'updatedAt']);
+        }
+
+        // Meals and doses: one map entry per person
+        function entryOk(e) {
+          return e.by == uid() && e.state in ['given', 'skipped']
+            && notFuture(e.at) && e.loggedAt is timestamp;
+        }
+        function entriesOk(before) {
+          let d = new().entries.diff(before);
+          return d.removedKeys().size() == 0
+            && d.addedKeys().hasOnly([uid()])
+            && d.affectedKeys().size() <= 1
+            && (!(uid() in d.affectedKeys()) || entryOk(new().entries[uid()]));
+        }
+        function sharedOk(keys, before) {
+          return new().keys().hasOnly(keys.concat(['entries', 'resolution', 'updatedBy', 'updatedAt']))
+            && new().updatedBy == uid() && new().updatedAt is timestamp
+            && new().entries is map && entriesOk(before)
+            && optional('resolution', new().resolution.answer in ['same', 'twice']
+                 && new().resolution.covers is list && new().resolution.by is string);
+        }
+
+        match /meals/{id} {
+          function mealOk(before) {
+            return id == new().date + '_' + new().slotId && day(new().date)
+              && sharedOk(['date', 'slotId'], before);
+          }
+          allow read: if active(h);
+          allow create: if active(h) && mealOk({});
+          allow update: if active(h) && mealOk(old().entries);
+        }
+
+        match /doses/{id} {
+          function doseOk(before) {
+            return id == new().healthId + '_' + new().date + '_' + new().slotId && day(new().date)
+              && sharedOk(['date', 'slotId', 'healthId'], before);
+          }
+          allow read: if active(h);
+          allow create: if active(h) && doseOk({});
+          allow update: if active(h) && doseOk(old().entries);
+        }
+
+        match /events/{id} {
+          function eventOk() {
+            let t = new().type;
+            let d = new().details;
+            return new().keys().hasOnly(['type', 'startedAt', 'endedAt', 'doneBy', 'note', 'details'].concat(meta()))
+              && notFuture(new().startedAt)
+              && optional('endedAt', new().endedAt is timestamp && new().endedAt >= new().startedAt)
+              && new().doneBy is string
+              && optional('note', text(new().note, 500))
+              && d is map
+              && ((t == 'toilet' && d.pee is bool && d.poop is bool && d.accident is bool
+                     && d.get('stool', 'firm') in ['firm', 'soft', 'loose'])
+                || t == 'sleep'
+                || (t == 'activity' && d.kind in ['walk', 'play', 'training', 'other'])
+                || (t == 'extra' && text(d.name, 80) && whole(d.kcal, 0, 5000)));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && eventOk();
+          allow update: if active(h) && restamped() && eventOk() && new().type == old().type;
+        }
+
+        match /bodyChecks/{id} {
+          function checkOk() {
+            return new().keys().hasOnly(['score', 'checkedAt', 'note'].concat(meta()))
+              && whole(new().score, 1, 9) && notFuture(new().checkedAt)
+              && optional('note', text(new().note, 500));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && checkOk();
+          allow update: if active(h) && restamped() && checkOk();
+        }
+
+        match /health/{id} {
+          function healthOk() {
+            return new().keys().hasOnly(['type', 'name', 'dueOn', 'doneOn', 'note', 'schedule'].concat(meta()))
+              && new().type in ['vaccine', 'medicine', 'vetVisit']
+              && text(new().name, 80)
+              && optional('dueOn', day(new().dueOn))
+              && optional('doneOn', day(new().doneOn))
+              && optional('note', text(new().note, 2000))
+              && optional('schedule', new().schedule is map);
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && healthOk();
+          allow update: if active(h) && restamped() && healthOk() && new().type == old().type;
+        }
+      }
+    }
+  }
+}
+```
+
+</details>
+
+## Sources
+
+- Rule conditions and limits: https://firebase.google.com/docs/firestore/security/rules-conditions
+- Field rules: https://firebase.google.com/docs/firestore/security/rules-fields
+- Offline behaviour: https://firebase.google.com/docs/firestore/manage-data/enable-offline
+- Automatic indexes: https://firebase.google.com/docs/firestore/query-data/index-overview
+- `waitForPendingWrites`: https://firebase.google.com/docs/reference/kotlin/com/google/firebase/firestore/FirebaseFirestore
+- Limits: https://firebase.google.com/docs/firestore/quotas
