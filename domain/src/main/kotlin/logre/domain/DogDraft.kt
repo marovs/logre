@@ -1,5 +1,6 @@
 package logre.domain
 
+import java.io.Serializable
 import java.time.LocalDate
 
 const val LONGEST_NAME = 40
@@ -53,7 +54,7 @@ data class DogDraft(
     val high: String = "",
     val target: String = "",
     val activity: Activity? = null,
-)
+) : Serializable
 
 data class CheckedDog(
     val name: String,

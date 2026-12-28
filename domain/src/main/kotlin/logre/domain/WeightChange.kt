@@ -1,5 +1,6 @@
 package logre.domain
 
+import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -15,7 +16,9 @@ data class WeightChange(
     val ask: WeightOutcome? = null,
     val usedBefore: Weight? = null,
     val usedAfter: Weight? = null,
-)
+) {
+    val changesNothing: Boolean get() = before == after
+}
 
 /** Null when the weights can't be judged, because then nothing would protect the weight in use. */
 fun DogRecord.changeWeight(changed: Weight): WeightChange? {
@@ -78,3 +81,20 @@ fun measuredAt(
         else -> date.atTime(LocalTime.NOON).atZone(householdZone).toInstant()
     }
 }
+
+/** What a person has typed about a weight, before any of it is checked. */
+data class WeightDraft(
+    val kilos: String,
+    val date: LocalDate,
+) : Serializable
+
+enum class WeightField { KILOS, DATE }
+
+fun WeightDraft.problems(
+    birthDate: LocalDate?,
+    today: LocalDate,
+): Set<WeightField> =
+    buildSet {
+        if (parseWeight(kilos) == null) add(WeightField.KILOS)
+        if (date > today || (birthDate != null && date < birthDate)) add(WeightField.DATE)
+    }
