@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import { after, before, beforeEach, test } from "node:test";
+import { assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
+import {
+  deleteDoc,
+  deleteField,
+  disableNetwork,
+  doc,
+  enableNetwork,
+  getDocFromServer,
+  setDoc,
+  updateDoc,
+} from "firebase/firestore";
+import { DOG, entry, environment, logMeal, MEAL, now, seed, updated } from "./support.js";
+
+let env;
+const as = (uid) => env.authenticatedContext(uid).firestore();
+const entries = async (db) => (await getDocFromServer(doc(db, MEAL))).data().entries;
+
+before(async () => {
+  env = await environment("meal");
+});
+beforeEach(async () => {
+  await env.clearFirestore();
+  await seed(env);
+});
+after(() => env.cleanup());
+
+test("only active members can read meals", async () => {
+  await logMeal(as("ann"), "ann");
+  await assertSucceeds(getDocFromServer(doc(as("bo"), MEAL)));
+  await assertFails(getDocFromServer(doc(as("max"), MEAL)));
+  await assertFails(getDocFromServer(doc(as("rae"), MEAL)));
+});
+
+test("only active members can log", async () => {
+  await assertFails(logMeal(as("max"), "max"));
+  await assertFails(logMeal(as("rae"), "rae"));
+  await assertSucceeds(logMeal(as("ann"), "ann"));
+  await assertFails(logMeal(as("max"), "max"));
+  await assertFails(logMeal(as("rae"), "rae"));
+});
+
+test("two people who log offline both keep their entry", async () => {
+  const ann = as("ann");
+  const bo = as("bo");
+  await Promise.all([disableNetwork(ann), disableNetwork(bo)]);
+  const writes = [logMeal(ann, "ann", { note: "from ann" }), logMeal(bo, "bo", { note: "from bo" })];
+  await Promise.all([enableNetwork(ann), enableNetwork(bo)]);
+  await Promise.all(writes);
+  const saved = await entries(ann);
+  assert.equal(saved.ann.note, "from ann");
+  assert.equal(saved.bo.note, "from bo");
+});
+
+test("logging again replaces your whole entry and nobody else's", async () => {
+  const ann = as("ann");
+  await logMeal(as("bo"), "bo");
+  await logMeal(ann, "ann", { note: "first" });
+  await logMeal(ann, "ann");
+  const saved = await entries(ann);
+  assert.ok(!("note" in saved.ann));
+  assert.ok("bo" in saved);
+});
+
+test("you can't add an entry for someone else", async () => {
+  await assertFails(logMeal(as("ann"), "ann", { key: "bo" }));
+  await assertFails(logMeal(as("ann"), "ann", { by: "bo" }));
+});
+
+test("others' entries can be corrected but never removed", async () => {
+  await logMeal(as("bo"), "bo");
+  const meal = doc(as("ann"), MEAL);
+  await assertSucceeds(updateDoc(meal, { "entries.bo.state": "skipped", ...updated("ann") }));
+  await assertFails(updateDoc(meal, { "entries.bo": deleteField(), ...updated("ann") }));
+  await assertFails(
+    setDoc(meal, { date: "2026-12-28", slotId: "dinner", ...updated("ann"), entries: { ann: entry("ann") } }),
+  );
+  await assertFails(deleteDoc(meal));
+});
+
+test("one write changes one person's entry", async () => {
+  await logMeal(as("bo"), "bo");
+  await logMeal(as("ann"), "ann");
+  await assertFails(
+    updateDoc(doc(as("ann"), MEAL), {
+      "entries.ann.state": "skipped",
+      "entries.bo.state": "skipped",
+      ...updated("ann"),
+    }),
+  );
+});
+
+test("changes carry the name of the person making them", async () => {
+  await logMeal(as("bo"), "bo");
+  await assertFails(updateDoc(doc(as("ann"), MEAL), { "entries.bo.state": "skipped", ...updated("bo") }));
+});
+
+test("the ID must match the date and slot", () =>
+  assertFails(logMeal(as("ann"), "ann", { path: `${DOG}/meals/2026-12-27_dinner` })));
+
+test("a meal can't be far in the future", () => assertFails(logMeal(as("ann"), "ann", { at: now(48) })));
+
+test("entries with invalid fields are refused", async () => {
+  const bad = [{ state: "eaten" }, { doneBy: 1 }, { at: "now" }, { loggedAt: "now" }];
+  for (const change of bad) await assertFails(logMeal(as("ann"), "ann", change));
+});
+
+test("meals with invalid fields are refused", async () => {
+  const ann = as("ann");
+  const meal = { date: "2026-12-28", slotId: "dinner", ...updated("ann"), entries: { ann: entry("ann") } };
+  await assertFails(setDoc(doc(ann, MEAL), { ...meal, extra: 1 }));
+  await assertFails(setDoc(doc(ann, MEAL), { ...meal, updatedAt: "now" }));
+  await assertFails(setDoc(doc(ann, MEAL), { ...meal, entries: [] }));
+  await assertFails(setDoc(doc(ann, `${DOG}/meals/today_dinner`), { ...meal, date: "today" }));
+  await assertSucceeds(setDoc(doc(ann, MEAL), meal));
+});

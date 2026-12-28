@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today">I dag</string>
+    <string name="dinner">Middag</string>
+    <string name="not_given_yet">Ikke gitt ennå</string>
+    <string name="given_at">Gitt %1$s</string>
+    <string name="skipped_at">Droppet %1$s</string>
+    <string name="unreadable">Logget, men denne versjonen av Logre kan ikke lese det</string>
+    <string name="logged_by_several">Logget av flere</string>
+    <string name="mark_given">Gitt</string>
+    <string name="not_synced">Ikke synkronisert ennå</string>
+    <string name="not_current">Ikke sjekket mot serveren. Noen andre kan ha logget dette.</string>
+    <string name="not_saved">Serveren avviste siste logg. Den ble ikke lagret.</string>
+    <string name="cannot_start">Logre når ikke serveren. Første oppstart trenger nett.</string>
+    <string name="access_lost">Denne telefonen har ikke lenger tilgang til husstanden.</string>
+    <string name="try_again">Prøv igjen</string>
+</resources>
