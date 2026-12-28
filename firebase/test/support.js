@@ -31,6 +31,13 @@ export const household = (uid) => ({
 export const membership = (status = "active") => ({ name: "Test", status, joinedAt: now() });
 export const dog = (uid) => ({ name: "Test", birthDate: "2026-10-01", sex: "female", ...stamps(uid) });
 
+export const weight = (uid, extra = {}) => ({ grams: 4200, measuredAt: now(), ...stamps(uid), ...extra });
+export const setting = (uid, kind, value) => ({ kind, value, effectiveFrom: now(), ...stamps(uid) });
+
+/** Every bad value on its own, so that one protection can't hide that another is missing. */
+export const each = (fields) =>
+  Object.entries(fields).flatMap(([key, values]) => [values].flat().map((v) => ({ [key]: v })));
+
 export const found = (db, uid) =>
   writeBatch(db)
     .set(doc(db, HOME), household(uid))

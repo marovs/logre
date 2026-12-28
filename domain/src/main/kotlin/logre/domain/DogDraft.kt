@@ -1,0 +1,164 @@
+package logre.domain
+
+import java.io.Serializable
+import java.time.LocalDate
+
+const val LONGEST_NAME = 40
+const val LONGEST_BREED = 60
+
+private val KILOS = Regex("""\d{1,3}([.,]\d{1,3})?""")
+
+/** Accepts "4,2" and "4.2". Null for anything else than kilos with at most three decimals. */
+fun parseKilos(text: String): Int? =
+    text
+        .trim()
+        .takeIf { it.matches(KILOS) }
+        ?.replace(',', '.')
+        ?.toBigDecimal()
+        ?.movePointRight(3)
+        ?.toInt()
+
+/** The exact weight as text that [parseKilos] reads back unchanged. */
+fun kilosText(
+    grams: Int,
+    decimalSeparator: Char,
+): String =
+    grams
+        .toBigDecimal()
+        .movePointLeft(3)
+        .stripTrailingZeros()
+        .toPlainString()
+        .replace('.', decimalSeparator)
+
+fun parseWeight(text: String): Int? = parseKilos(text)?.takeIf { it in 50..120_000 }
+
+/** One number is allowed, in either field. */
+fun parseAdultWeight(
+    low: String,
+    high: String,
+): AdultWeight? {
+    val lowGrams = parseAdultGrams(low.ifBlank { high }) ?: return null
+    val highGrams = parseAdultGrams(high.ifBlank { low }) ?: return null
+    return if (lowGrams <= highGrams) AdultWeight(lowGrams, highGrams) else null
+}
+
+private fun parseAdultGrams(text: String) = parseKilos(text)?.takeIf { it in 500..120_000 }
+
+/** What a person has typed about a dog, before any of it is checked. */
+data class DogDraft(
+    val name: String = "",
+    val birthDate: LocalDate? = null,
+    val sex: Sex? = null,
+    val breed: String = "",
+    val low: String = "",
+    val high: String = "",
+    val target: String = "",
+    val activity: Activity? = null,
+) : Serializable
+
+data class CheckedDog(
+    val name: String,
+    val birthDate: LocalDate,
+    val sex: Sex,
+    val breed: String?,
+    val adultWeight: AdultWeight,
+    val lifeStage: LifeStage,
+)
+
+enum class DogField { NAME, BIRTH_DATE, SEX, BREED, ADULT_WEIGHT, TARGET, ACTIVITY }
+
+/** An adult's food follows a target weight and activity, so those have to be entered. */
+fun DogDraft.needsAdultFields(
+    today: LocalDate,
+    before: DogRecord? = null,
+): Boolean =
+    if (before?.lifeStage != null && birthDate == before.dog.birthDate) {
+        before.lifeStage is LifeStage.Adult
+    } else {
+        birthDate != null && !isUnderOneYear(birthDate, today)
+    }
+
+fun DogDraft.problems(
+    today: LocalDate,
+    before: DogRecord? = null,
+): Set<DogField> =
+    buildSet {
+        if (name.isBlank() || name.trim().length > LONGEST_NAME) add(DogField.NAME)
+        if (birthDate == null || birthDate > today) add(DogField.BIRTH_DATE)
+        if (sex == null) add(DogField.SEX)
+        if (breed.trim().length > LONGEST_BREED) add(DogField.BREED)
+        if (parseAdultWeight(low, high) == null) add(DogField.ADULT_WEIGHT)
+        if (needsAdultFields(today, before)) {
+            if (parseAdultGrams(target) == null) add(DogField.TARGET)
+            if (activity == null) add(DogField.ACTIVITY)
+        }
+    }
+
+fun DogDraft.check(
+    today: LocalDate,
+    before: DogRecord? = null,
+): CheckedDog? {
+    if (problems(today, before).isNotEmpty()) return null
+    return CheckedDog(
+        name = name.trim(),
+        birthDate = birthDate ?: return null,
+        sex = sex ?: return null,
+        breed = breed.trim().ifEmpty { null },
+        adultWeight = parseAdultWeight(low, high) ?: return null,
+        lifeStage =
+            if (needsAdultFields(today, before)) {
+                LifeStage.Adult(parseAdultGrams(target) ?: return null, activity ?: return null)
+            } else {
+                LifeStage.Puppy
+            },
+    )
+}
+
+data class DogChange(
+    val before: Dog,
+    val after: Dog,
+    /** Only the settings the person changed. */
+    val settings: List<SettingValue>,
+    val usedBefore: Weight?,
+    val usedAfter: Weight?,
+)
+
+/**
+ * Compares with this record, which must be the one the person was shown when they started. With [confirmsAdultWeight]
+ * the range is stored even if it is the same, because saving it answers the questions about it.
+ */
+fun DogRecord.changeDog(
+    checked: CheckedDog,
+    confirmsAdultWeight: Boolean = false,
+): DogChange =
+    DogChange(
+        before = dog,
+        after =
+            dog.copy(
+                name = checked.name,
+                birthDate = checked.birthDate,
+                sex = checked.sex,
+                breed = checked.breed,
+            ),
+        settings =
+            listOfNotNull(
+                checked.adultWeight.takeIf { it != adultWeight || confirmsAdultWeight },
+                checked.lifeStage.takeIf { it != lifeStage },
+            ),
+        usedBefore = review?.inUse,
+        usedAfter = judge(weights, checked.birthDate, checked.adultWeight, checked.lifeStage)?.inUse,
+    )
+
+fun DogRecord.toDraft(decimalSeparator: Char): DogDraft {
+    val adult = lifeStage as? LifeStage.Adult
+    return DogDraft(
+        name = dog.name,
+        birthDate = dog.birthDate,
+        sex = dog.sex,
+        breed = dog.breed.orEmpty(),
+        low = adultWeight?.let { kilosText(it.lowGrams, decimalSeparator) }.orEmpty(),
+        high = adultWeight?.let { kilosText(it.highGrams, decimalSeparator) }.orEmpty(),
+        target = adult?.let { kilosText(it.targetGrams, decimalSeparator) }.orEmpty(),
+        activity = adult?.activity,
+    )
+}

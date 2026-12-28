@@ -5,6 +5,7 @@ service cloud.firestore {
     function uid() { return request.auth.uid; }
     function old() { return resource.data; }
     function new() { return request.resource.data; }
+    function changed() { return new().diff(old()).affectedKeys(); }
 
     function household(h) { return /databases/$(db)/documents/households/$(h); }
     function member(h, u) { return /databases/$(db)/documents/households/$(h)/members/$(u); }
@@ -15,6 +16,7 @@ service cloud.firestore {
 
     function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
     function day(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+    function whole(v, low, high) { return v is int && v >= low && v <= high; }
     function notFuture(v) { return v is timestamp && v < request.time + duration.value(1, 'd'); }
     function optional(key, ok) { return !(key in new()) || new()[key] == null || ok; }
 
@@ -22,6 +24,12 @@ service cloud.firestore {
       return new().createdBy == uid() && new().updatedBy == uid()
         && new().createdAt is timestamp && new().updatedAt is timestamp;
     }
+    function restamped() {
+      return new().createdBy == old().createdBy && new().createdAt == old().createdAt
+        && new().updatedBy == uid() && new().updatedAt is timestamp;
+    }
+    function meta() { return ['createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'deletedAt']; }
+    function deletedOk() { return optional('deletedAt', new().deletedAt is timestamp); }
 
     match /households/{h} {
       allow get: if active(h);
@@ -43,13 +51,58 @@ service cloud.firestore {
       }
 
       match /dogs/{dog} {
+        function dogOk() {
+          return new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed'].concat(meta())) && deletedOk()
+            && text(new().name, 40) && day(new().birthDate)
+            && new().sex in ['female', 'male']
+            && optional('breed', text(new().breed, 60));
+        }
         allow read: if active(h);
-        allow create: if active(h) && stamped()
-          && new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed',
-               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
-          && text(new().name, 40) && day(new().birthDate)
-          && new().sex in ['female', 'male']
-          && optional('breed', text(new().breed, 60));
+        allow create: if active(h) && stamped() && dogOk();
+        allow update: if active(h) && restamped() && dogOk();
+
+        match /weights/{id} {
+          // A decision carries the name of the person who made it, and others' changes leave it alone.
+          function decisionOk(before) {
+            let d = new().decision;
+            return d == before
+              || (d.keys().hasOnly(['use', 'grams', 'by', 'at'])
+                && d.use is bool && d.grams is int && d.by == uid() && d.at is timestamp);
+          }
+          function weightOk(decision) {
+            return new().keys().hasOnly(['grams', 'measuredAt', 'decision'].concat(meta())) && deletedOk()
+              && whole(new().grams, 50, 120000)
+              && notFuture(new().measuredAt)
+              && optional('decision', decisionOk(decision));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && weightOk(null);
+          allow update: if active(h) && restamped() && weightOk(old().get('decision', null));
+        }
+
+        match /settings/{id} {
+          function settingOk() {
+            let k = new().kind;
+            let v = new().value;
+            return new().keys().hasOnly(['kind', 'value', 'effectiveFrom'].concat(meta())) && deletedOk()
+              && notFuture(new().effectiveFrom)
+              && v is map
+              && ((k == 'adultWeight' && whole(v.lowGrams, 500, 120000)
+                     && whole(v.highGrams, v.lowGrams, 120000))
+                || (k == 'lifeStage' && v.stage in ['puppy', 'adult']
+                     && (v.stage == 'puppy' || (whole(v.targetGrams, 500, 120000)
+                         && v.activity in ['low', 'moderate', 'highImpact'])))
+                || (k == 'amount' && ((v.mode == 'calculated' && whole(v.percent, -90, 200))
+                     || (v.mode == 'pinned' && whole(v.dailyKcal, 1, 10000))))
+                || (k == 'foodMix' && v.parts is list && v.parts.size() >= 1 && v.parts.size() <= 4)
+                || (k == 'mealSlots' && v.slots is list && v.slots.size() >= 1 && v.slots.size() <= 10)
+                || (k == 'treatShare' && whole(v.percent, 0, 50)));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && settingOk();
+          allow update: if active(h) && restamped() && deletedOk()
+            && changed().hasOnly(['deletedAt', 'updatedBy', 'updatedAt']);
+        }
 
         match /meals/{id} {
           function entryOk(e) {

@@ -40,7 +40,7 @@ class TodayContentTest {
     private var refused by mutableStateOf(false)
 
     @Before
-    fun setUp() = compose.setContent { TodayContent(state, refused, onGiven = {}, onTryAgain = {}) }
+    fun setUp() = compose.setContent { TodayContent(state, refused, onGiven = {}, onTryAgain = {}, onDogs = {}) }
 
     private fun assertOnlyWarning(
         @StringRes expected: Int?,

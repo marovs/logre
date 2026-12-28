@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,10 +30,13 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 @Composable
-fun TodayScreen(viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)) {
+fun TodayScreen(
+    onDogs: () -> Unit,
+    viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refused by viewModel.refused.collectAsStateWithLifecycle()
-    TodayContent(state, refused, onGiven = viewModel::given, onTryAgain = viewModel::tryAgain)
+    TodayContent(state, refused, onGiven = viewModel::given, onTryAgain = viewModel::tryAgain, onDogs)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,8 +46,16 @@ fun TodayContent(
     refused: Boolean,
     onGiven: (TodayState.Ready) -> Unit,
     onTryAgain: () -> Unit,
+    onDogs: () -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.today)) }) }) { padding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.today)) },
+                actions = { TextButton(onClick = onDogs) { Text(stringResource(R.string.dogs)) } },
+            )
+        },
+    ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -60,7 +72,7 @@ fun TodayContent(
 }
 
 @Composable
-private fun Problem(
+internal fun Problem(
     text: String,
     onTryAgain: () -> Unit,
 ) {
