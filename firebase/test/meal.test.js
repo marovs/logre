@@ -112,6 +112,7 @@ test("entries with invalid fields are refused", async () => {
     extra: 1,
     foods: ["62 g", { grams: 62 }],
     planned: "62 g",
+    eatenPercent: [-1, 101, 50.5, "half"],
     note: "x".repeat(501),
     deletedAt: true,
   });
@@ -124,6 +125,44 @@ test("an entry holds the foods given and the plan behind them, and can be undone
   await assertSucceeds(logMeal(as("ann"), "ann", { foods: [SERVED], planned }));
   await assertSucceeds(updateDoc(doc(as("ann"), MEAL), { "entries.ann.deletedAt": now(), ...updated("ann") }));
   await assertSucceeds(updateDoc(doc(as("ann"), MEAL), { "entries.ann.deletedAt": deleteField(), ...updated("ann") }));
+});
+
+test("anyone can note how much was eaten, on their own or someone else's log", async () => {
+  await logMeal(as("ann"), "ann", { eatenPercent: 50 });
+  await assertSucceeds(updateDoc(doc(as("bo"), MEAL), { "entries.ann.eatenPercent": 25, ...updated("bo") }));
+  await assertSucceeds(updateDoc(doc(as("ann"), MEAL), { "entries.ann.eatenPercent": deleteField(), ...updated("ann") }));
+});
+
+const answer = (uid, changes) => ({
+  answer: "same",
+  covers: [{ by: "ann", loggedAt: now() }, { by: "bo", loggedAt: now() }],
+  by: uid,
+  at: now(),
+  ...changes,
+});
+const answerAs = (uid, resolution) => updateDoc(doc(as(uid), MEAL), { resolution, ...updated(uid) });
+
+test("a member answers whether it was the same meal, changes the answer, and takes it back", async () => {
+  await logMeal(as("ann"), "ann");
+  await logMeal(as("bo"), "bo");
+  await assertSucceeds(answerAs("ann", answer("ann")));
+  await assertSucceeds(answerAs("bo", answer("bo", { answer: "twice" })));
+  await assertSucceeds(answerAs("ann", deleteField()));
+});
+
+test("an answer stays when someone else logs or corrects", async () => {
+  await logMeal(as("ann"), "ann");
+  await answerAs("ann", answer("ann"));
+  await assertSucceeds(logMeal(as("bo"), "bo"));
+  await assertSucceeds(updateDoc(doc(as("bo"), MEAL), { "entries.ann.doneBy": "bo", ...updated("bo") }));
+});
+
+test("invalid answers are refused", async () => {
+  await logMeal(as("ann"), "ann");
+  const bad = each({ answer: "maybe", covers: ["ann", { ann: now() }], by: "bo", at: "now", extra: 1 });
+  for (const change of bad) await assertFails(answerAs("ann", answer("ann", change)));
+  await assertFails(answerAs("ann", answer("ann", { covers: Array(21).fill({ by: "ann", loggedAt: now() }) })));
+  await assertFails(answerAs("eve", answer("eve")));
 });
 
 test("an entry from before the app had amounts can still be changed", async () => {

@@ -123,11 +123,13 @@ service cloud.firestore {
         match /meals/{id} {
           function given(e, key, ok) { return e.get(key, null) == null || ok; }
           function entryOk(e) {
-            return e.keys().hasOnly(['by', 'doneBy', 'state', 'at', 'loggedAt', 'foods', 'planned', 'note', 'deletedAt'])
+            return e.keys().hasOnly(['by', 'doneBy', 'state', 'at', 'loggedAt', 'foods', 'planned', 'eatenPercent',
+                'note', 'deletedAt'])
               && e.by == uid() && e.doneBy is string && e.state in ['given', 'skipped']
               && notFuture(e.at) && e.loggedAt is timestamp
               && given(e, 'foods', e.foods is list && e.foods.size() <= 10)
               && given(e, 'planned', e.planned is map)
+              && given(e, 'eatenPercent', whole(e.eatenPercent, 0, 100))
               && given(e, 'note', text(e.note, 500))
               && given(e, 'deletedAt', e.deletedAt is timestamp);
           }
@@ -139,15 +141,24 @@ service cloud.firestore {
               && d.affectedKeys().size() <= 1
               && (!(uid() in d.affectedKeys()) || entryOk(new().entries[uid()]));
           }
+          function answerOk(r) {
+            return r.keys().hasOnly(['answer', 'covers', 'by', 'at']) && r.answer in ['same', 'twice']
+              && r.covers is list && r.covers.size() <= 20 && r.by == uid() && r.at is timestamp;
+          }
+          // An answer is taken back by removing it, or given anew. What someone else answered is kept as it is.
+          function resolutionOk(before) {
+            let r = new().get('resolution', null);
+            return r == null || r == before.get('resolution', null) || answerOk(r);
+          }
           function mealOk(before) {
             return id == new().date + '_' + new().slotId && day(new().date)
-              && new().keys().hasOnly(['date', 'slotId', 'entries', 'updatedBy', 'updatedAt'])
+              && new().keys().hasOnly(['date', 'slotId', 'entries', 'resolution', 'updatedBy', 'updatedAt'])
               && new().updatedBy == uid() && new().updatedAt is timestamp
-              && new().entries is map && entriesOk(before);
+              && new().entries is map && entriesOk(before.get('entries', {})) && resolutionOk(before);
           }
           allow read: if active(h);
           allow create: if active(h) && mealOk({});
-          allow update: if active(h) && mealOk(old().entries);
+          allow update: if active(h) && mealOk(old());
         }
       }
     }
