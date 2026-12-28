@@ -1,0 +1,109 @@
+package logre.domain
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class Weight(
+    val id: String,
+    val grams: Int,
+    val measuredAt: Instant,
+    val createdAt: Instant,
+    val decision: WeightDecision? = null,
+    val deleted: Boolean = false,
+) {
+    init {
+        require(grams > 0) { "Invalid weight: $grams g" }
+    }
+
+    val use: Boolean? get() = decision?.takeIf { it.grams == grams }?.use
+}
+
+data class WeightDecision(
+    val use: Boolean,
+    val grams: Int,
+)
+
+enum class WeightOutcome(
+    val needsDecision: Boolean,
+) {
+    ACCEPTED(false),
+    REFUSED(false),
+    HELD_ENTERED_LATE(false),
+    HELD_SLIGHTLY_LOWER(false),
+    HELD_LOWER(true),
+    HELD_UNUSUAL_GAIN(true),
+    HELD_UNEXPECTED_FIRST(true),
+}
+
+data class ReviewedWeight(
+    val weight: Weight,
+    val outcome: WeightOutcome,
+)
+
+data class WeightReview(
+    val inUse: Weight?,
+    val weights: List<ReviewedWeight>,
+)
+
+private const val UNUSUAL_POINTS = 15.0
+private const val LOSS_TO_ASK_ABOUT_PERCENT = 2
+
+fun reviewWeights(
+    weights: List<Weight>,
+    birthDate: LocalDate,
+    adultWeight: AdultWeight,
+    lifeStage: LifeStage,
+    householdZone: ZoneId,
+): WeightReview {
+    val current = weights.filterNot { it.deleted }.sortedWith(compareBy({ it.measuredAt }, { it.createdAt }, { it.id }))
+
+    fun Weight.age() = ageInWeeks(birthDate, measuredAt.atZone(householdZone).toLocalDate())
+
+    fun Weight.enteredLate() = current.any { it.use != false && it.measuredAt > measuredAt && it.createdAt < createdAt }
+
+    fun fitsGrowth(weight: Weight): Boolean {
+        val area = growthArea(adultWeight, weight.age())
+        val margin = UNUSUAL_POINTS / 100
+        return weight.grams >= area.start - margin * adultWeight.lowGrams &&
+            weight.grams <= area.endInclusive + margin * adultWeight.highGrams
+    }
+
+    fun gainIsUnusual(
+        from: Weight,
+        to: Weight,
+    ): Boolean {
+        val adult = adultWeight.middleGrams
+        val gained = (to.grams - from.grams) / adult * 100
+        val expected = expectedPercentOfAdult(adult, to.age()) - expectedPercentOfAdult(adult, from.age())
+        return gained > 0 && gained - expected > UNUSUAL_POINTS
+    }
+
+    fun outcome(
+        weight: Weight,
+        inUse: Weight?,
+    ): WeightOutcome =
+        when {
+            weight.use == true -> WeightOutcome.ACCEPTED
+            weight.use == false -> WeightOutcome.REFUSED
+            weight.enteredLate() -> WeightOutcome.HELD_ENTERED_LATE
+            inUse == null -> if (fitsGrowth(weight)) WeightOutcome.ACCEPTED else WeightOutcome.HELD_UNEXPECTED_FIRST
+            lifeStage == LifeStage.Puppy && weight.grams < inUse.grams ->
+                if ((inUse.grams - weight.grams) * 100L > inUse.grams.toLong() * LOSS_TO_ASK_ABOUT_PERCENT) {
+                    WeightOutcome.HELD_LOWER
+                } else {
+                    WeightOutcome.HELD_SLIGHTLY_LOWER
+                }
+            gainIsUnusual(inUse, weight) -> WeightOutcome.HELD_UNUSUAL_GAIN
+            else -> WeightOutcome.ACCEPTED
+        }
+
+    var inUse: Weight? = null
+    val reviewed =
+        current.map { weight ->
+            val outcome = outcome(weight, inUse)
+            if (outcome == WeightOutcome.ACCEPTED) inUse = weight
+            ReviewedWeight(weight, outcome)
+        }
+    return WeightReview(inUse, reviewed)
+}
