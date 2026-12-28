@@ -1,0 +1,18 @@
+{
+  "name": "logre-firebase",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "emulators": "firebase emulators:start --project demo-logre",
+    "test": "firebase emulators:exec --project demo-logre --only firestore \"node --test 'test/*.test.js'\"",
+    "test:android": "firebase emulators:exec --project demo-logre \"./android-test.sh\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.1",
+    "firebase-tools": "16.0.1"
+  }
+}

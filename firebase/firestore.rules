@@ -1,0 +1,80 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function uid() { return request.auth.uid; }
+    function old() { return resource.data; }
+    function new() { return request.resource.data; }
+
+    function household(h) { return /databases/$(db)/documents/households/$(h); }
+    function member(h, u) { return /databases/$(db)/documents/households/$(h)/members/$(u); }
+
+    function active(h) {
+      return request.auth != null && get(member(h, uid())).data.status == 'active';
+    }
+
+    function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function day(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
+    function notFuture(v) { return v is timestamp && v < request.time + duration.value(1, 'd'); }
+    function optional(key, ok) { return !(key in new()) || new()[key] == null || ok; }
+
+    function stamped() {
+      return new().createdBy == uid() && new().updatedBy == uid()
+        && new().createdAt is timestamp && new().updatedAt is timestamp;
+    }
+
+    match /households/{h} {
+      allow get: if active(h);
+      allow create: if request.auth != null
+        && new().keys().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion',
+             'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && text(new().name, 60) && text(new().timeZone, 60)
+        && new().schemaVersion is int && new().minAppVersion is int
+        && stamped()
+        && getAfter(member(h, uid())).data.status == 'active';
+
+      match /members/{m} {
+        allow get: if request.auth != null && (m == uid() || active(h));
+        allow list: if active(h);
+        allow create: if request.auth != null && m == uid()
+          && new().keys().hasOnly(['name', 'status', 'joinedAt'])
+          && text(new().name, 40) && new().status == 'active' && new().joinedAt is timestamp
+          && getAfter(household(h)).data.createdBy == uid();
+      }
+
+      match /dogs/{dog} {
+        allow read: if active(h);
+        allow create: if active(h) && stamped()
+          && new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed',
+               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+          && text(new().name, 40) && day(new().birthDate)
+          && new().sex in ['female', 'male']
+          && optional('breed', text(new().breed, 60));
+
+        match /meals/{id} {
+          function entryOk(e) {
+            return e.by == uid() && e.doneBy is string && e.state in ['given', 'skipped']
+              && notFuture(e.at) && e.loggedAt is timestamp;
+          }
+          // Others' entries can be corrected, but only you can add yours, and none can be removed.
+          function entriesOk(before) {
+            let d = new().entries.diff(before);
+            return d.removedKeys().size() == 0
+              && d.addedKeys().hasOnly([uid()])
+              && d.affectedKeys().size() <= 1
+              && (!(uid() in d.affectedKeys()) || entryOk(new().entries[uid()]));
+          }
+          function mealOk(before) {
+            return id == new().date + '_' + new().slotId && day(new().date)
+              && new().keys().hasOnly(['date', 'slotId', 'entries', 'updatedBy', 'updatedAt'])
+              && new().updatedBy == uid() && new().updatedAt is timestamp
+              && new().entries is map && entriesOk(before);
+          }
+          allow read: if active(h);
+          allow create: if active(h) && mealOk({});
+          allow update: if active(h) && mealOk(old().entries);
+        }
+      }
+    }
+  }
+}

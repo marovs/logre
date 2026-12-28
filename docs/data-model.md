@@ -188,6 +188,10 @@ Ties go to the newest `createdAt`, then the ID.
 2. A background job waits for a connection and for Firestore to send its queue.
 3. It then reads the document from the server and compares. A match clears the note. Otherwise Today says "Dinner 17:02 was not saved", with a button to try again.
 
+### When the phone may be behind
+
+An offline phone can't know that someone else fed the dog. Today says so whenever a meal comes from the phone's own copy and not from the server.
+
 ## When two phones disagree
 
 | Both offline, then | Result |

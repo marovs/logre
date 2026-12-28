@@ -1,0 +1,25 @@
+package logre.app
+
+import android.app.Application
+import androidx.datastore.preferences.preferencesDataStore
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import java.time.Clock
+
+private val Application.settings by preferencesDataStore("settings")
+
+class LogreApplication : Application() {
+    lateinit var sessions: Sessions
+        private set
+    lateinit var meals: MealRepository
+        private set
+    val clock: Clock = Clock.systemUTC()
+
+    override fun onCreate() {
+        super.onCreate()
+        val firebase = Backend.connect(this)
+        val firestore = FirebaseFirestore.getInstance(firebase)
+        sessions = FirestoreSessions(FirebaseAuth.getInstance(firebase), firestore, settings, clock)
+        meals = FirestoreMealRepository(firestore, clock)
+    }
+}

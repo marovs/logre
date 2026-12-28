@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Logre</string>
+    <string name="today">Today</string>
+    <string name="dinner">Dinner</string>
+    <string name="not_given_yet">Not given yet</string>
+    <string name="given_at">Given %1$s</string>
+    <string name="skipped_at">Skipped %1$s</string>
+    <string name="unreadable">Logged, but this version of Logre can\'t read it</string>
+    <string name="logged_by_several">Logged by more than one person</string>
+    <string name="mark_given">Given</string>
+    <string name="not_synced">Not synced yet</string>
+    <string name="not_current">Not checked with the server. Someone else may have logged this.</string>
+    <string name="not_saved">The server refused the last log. It was not saved.</string>
+    <string name="cannot_start">Logre can\'t reach the server. The first start needs a connection.</string>
+    <string name="access_lost">This phone no longer has access to its household.</string>
+    <string name="try_again">Try again</string>
+</resources>

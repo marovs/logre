@@ -1,0 +1,79 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Logre is Martin's own private project: an Android app where a household shares a dog's meal plan, logs and reminders. Rules in the global CLAUDE.md about how work is run at a job (sprints, Production Ready, changesets, service upgrades, work plugins) don't apply here. The rest of the global file does.
+
+## Read first
+
+- `docs/plan.md`: decisions, order of work and why. Don't reopen a decision without new facts.
+- `docs/data-model.md`: every field, write and conflict. It wins where it differs from the plan. Its appendix holds the full approved rules. Move a part into `firebase/firestore.rules` when a feature needs it.
+- `REVIEW.md`: the mistakes that matter most here.
+
+## Issues
+
+The work is in GitHub issues, under #1 (v1 epic) and #16 (after-v1 epic). Blocked-by links give the order. Link the PR to its issue so that merging closes it.
+
+Write issues for agents, except the title and a summary of one to three sentences at the top, which are for Martin: plain words, what changes for the household. Put everything else under *For agents*.
+
+## Pull requests
+
+Martin doesn't read code in this repo. Every PR body starts with a risk level, the reason for it, and what could go wrong for the dog, the household or their data.
+
+- **High:** Martin reads the PR body and decides. Write it for someone who won't open the diff: what changes in use, the worst case, how it was tested, how to undo it. An agent reviews the code as well.
+- **Medium or low:** an agent review is enough. Fix or answer every finding before calling the PR ready, and put the result in a PR comment.
+
+Claude commits, pushes, opens and merges PRs here without asking each time. This replaces the global rules about stopping before a commit and leaving merges to others. Merge only when every check is green on the latest commit and every review finding is fixed or answered. A high-risk PR also needs Martin's yes on that PR. Never merge past a failing or skipped check, and never change branch protection to get a merge through.
+
+High is any of these, once the app is in real use or if it would take effect there:
+
+- Feeding numbers, or when food goes up or down
+- Security rules, sign-in, joining or removing members
+- Changing, moving or deleting stored data
+- Reminders that could stop arriving
+- applicationId, signing, or anything that forces a reinstall
+- Costs, or data sent to a new service
+
+When in doubt, choose the higher level.
+
+## Commands
+
+JDK 25 and Node 22 or newer. `README.md` covers setup and running the app.
+
+```sh
+./gradlew ktlintCheck :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug   # what CI's build job runs
+./gradlew ktlintFormat
+./gradlew :domain:test --tests 'logre.domain.MealKeyTest'
+
+cd firebase
+npm test                    # security rules
+npm run test:android        # app tests, needs a running emulator or phone. Uninstalls the debug app
+npx firebase emulators:exec --project demo-logre --only firestore "node --test --test-name-pattern='far in the future' test/meal.test.js"
+```
+
+One Android test class, with `npm run emulators` running and the `adb reverse` lines from the README done:
+
+```sh
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=logre.app.TwoPhonesTest
+```
+
+## How it fits together
+
+- `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
+- `LogreApplication` wires everything by hand. There is no DI framework.
+- `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
+- `FirestoreSessions` signs in anonymously and founds a household on first start. It saves the IDs first, so a retry finishes the same household.
+- Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException` and `RefusedException`.
+- The placeholder dog and the fixed `dinner` slot go away in step 3 of the plan.
+
+## Easy to get wrong
+
+- A meal is one document, `{date}_{slotId}`, with one entry per person. The date is the household's, not the phone's. Write only your own entry, with `mergeFieldPaths`. A plain `set` would erase the other person's entry.
+- An offline write doesn't return until the server answers. Never make the screen wait for it. Where failing is better than queueing, as when founding, use a transaction.
+- Offline, a cached meal can look like nobody fed the dog. Show when it wasn't read from the server.
+- `waitForPendingWrites` also succeeds when the server refuses the write. `TwoPhonesTest` proves it.
+- A household and its first member are created together, and the dog in a later write, because the rules only see the membership once it is stored.
+- AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
+- Every text needs both `values/` and `values-nb/`. A missing one fails lint.
+- `logre.applicationId` is a placeholder, and release builds fail on purpose until Martin chooses the real one.
+- Dogs are entered in the app. No real dog's data in code, tests or docs.
