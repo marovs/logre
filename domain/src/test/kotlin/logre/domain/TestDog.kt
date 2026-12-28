@@ -34,3 +34,15 @@ fun setting(
     deletedAt: Instant? = null,
     id: String = "$value@$from",
 ) = Setting(id, value, from, created, deletedAt)
+
+fun record(
+    weights: List<Weight>,
+    range: AdultWeight = AdultWeight(7_000, 9_000),
+    stage: LifeStage = LifeStage.Puppy,
+    rangeFrom: Instant = dayOld(50),
+) = DogRecord(
+    dog = Dog("dog", "Test", born, Sex.FEMALE, createdAt = dayOld(50)),
+    weights = weights,
+    settings = listOf(setting(range, rangeFrom), setting(stage)),
+    householdZone = oslo,
+)

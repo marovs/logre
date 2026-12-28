@@ -11,6 +11,7 @@ data class Weight(
     val createdAt: Instant,
     val decision: WeightDecision? = null,
     val deleted: Boolean = false,
+    val changedAt: Instant = createdAt,
 ) {
     init {
         require(grams in 50..120_000) { "Invalid weight: $grams g" }

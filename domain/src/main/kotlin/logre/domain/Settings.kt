@@ -176,6 +176,9 @@ private val oldestFirst = compareBy<Setting>({ it.effectiveFrom }, { it.createdA
 private inline fun <reified T : SettingValue> List<Setting>.newest(): T? =
     filter { it.value is T }.maxWithOrNull(oldestFirst)?.value as T?
 
+internal fun List<Setting>.adultWeightInForce(): Setting? =
+    filter { it.deletedAt == null && it.value is AdultWeight }.maxWithOrNull(oldestFirst)
+
 private fun List<Setting>.slotsAt(midnight: Instant): MealSlots? {
     val atMidnight = filter { it.effectiveFrom <= midnight && (it.deletedAt == null || it.deletedAt > midnight) }
     return atMidnight.newest<MealSlots>()

@@ -18,7 +18,7 @@ private val bands =
         Band(Double.POSITIVE_INFINITY, 36.61, 62.39),
     )
 
-private const val CURVE_STARTS_WEEK = 8.0
+internal const val CURVE_STARTS_WEEK = 8.0
 private const val CURVE_ENDS_WEEK = 52.0
 
 fun ageInWeeks(
