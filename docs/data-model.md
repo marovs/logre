@@ -143,14 +143,24 @@ Household ID, reminder choices, quiet hours, scheduled alarms and the list of un
 **1. The weight to use.** Go through the weights by `measuredAt`, skipping deleted ones, starting with nothing:
 - decision is yes: use it
 - decision is no: skip it
-- no decision, and it is the first weight: use it if it fits the age and adult range, otherwise hold it
+- no decision, and entered (`createdAt`) after a weight that was measured later: hold it. It is history and changes nothing unless someone says yes to it. A later weight that is deleted or refused doesn't count
+- no decision, and nothing is in use yet: use it if it is within 15 percentage points of the growth area, otherwise hold it and ask
 - no decision, puppy, lower than the weight in use: **hold it**. Ask for a decision if it is more than 2% lower
-- no decision, and the gain is unusual: hold it and ask
+- no decision, and the gain is more than 15 percentage points above the growth expected since the weight in use: hold it and ask. A small gain is used, because holding it would feed a slow-growing puppy too little
 - otherwise: use it
+
+Percentage points are of the adult weight: the middle of the range for a gain. For the first weight, the lower limit uses `lowGrams` and the upper `highGrams`. Today's adult range and life stage judge the whole history, so correcting a mistyped range also corrects what was held because of it. The growth curve keeps its week 8 and week 52 values outside that time.
+
+Two offline phones can still log contradicting weights in the right order. Syncing may then hold the higher one, and the app asks.
 
 **2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range, life stage, food mix and meal slots are required when adding a dog.
 
 **3. Kcal, foods and meals** as described in the plan.
+- **When it stops.** In the puppy stage, nothing is calculated while the dog weighs more than `highGrams`, until the range covers it. Saving the same range again is not enough. It also stops when the estimate is lower than for a low-activity adult of the same weight, which happens only when the range is wide. The app then asks for a narrower one.
+- These checks look at the estimate before the percentage. Ten percent less is always ten percent less, never "not calculated".
+- A pinned amount needs no estimate, so it works while the calculation is stopped. The treat share is taken from it too.
+- On day *d* of a food change, the new food's share is `fromPercent` + (100 − `fromPercent`) × *d* / `days`.
+- A deleted food that the mix still needs gives "not calculated".
 
 Ties go to the newest `createdAt`, then the ID.
 

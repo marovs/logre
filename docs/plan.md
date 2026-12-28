@@ -152,12 +152,15 @@ A wrong guess matters little early and a lot later. For a dog that really ends a
 - The expected growth is drawn as an area covering both ends, across bands where needed. The curves jump at band edges: at a 7 kg adult weight, week 8 is 2.32 or 1.99 kg. A single line would mislead.
 - The app asks for a review every month, and when the dog passes 90% of the entered weight before one year.
 - When the dog leaves the area, it asks whether the adult weight is wrong before anyone feeds more.
-- Above the entered adult weight it stops calculating until the range is confirmed.
+- Above the highest entered adult weight it stops calculating for a puppy until the range covers the dog. An adult's food uses the target weight, so the range doesn't stop it.
+- It also stops when a puppy would get less than a low-activity adult of the same weight, and asks for a narrower range. That happens above about 1.18 times the middle. Without it, a 13 kg puppy with the range 5 to 15 kg would get 538 kcal, where a quiet adult gets 650.
+- Both checks look at the estimate before the household's own percentage.
 
 ### Weight checks
 
-- Accepts "4,2" and "4.2". The first weight is checked against the entered age and adult range.
-- A gain more than 15 percentage points from the growth expected since the last weigh-in needs confirmation.
+- Accepts "4,2" and "4.2". The first weight must be within 15 percentage points of the growth area for the entered age and adult range.
+- A gain more than 15 percentage points above the growth expected since the weight in use needs confirmation. Slower growth than expected doesn't, because holding it would feed too little.
+- A weight entered after a newer one is history. It never changes the plan unless someone says yes to it.
 - **Before one year, a lower weight never lowers the food by itself.** Above 2% loss the app asks for a new weighing and says to contact a vet if it is confirmed. The plan keeps using the previous weight until a member decides.
 - Automatic changes are shown in Today as old and new grams, with undo.
 - Weekly weigh-in reminder, because an old weight underfeeds a growing puppy.

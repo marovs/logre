@@ -146,6 +146,17 @@ class DayPlanTest {
     }
 
     @Test
+    fun `the household's own percentage never stops the calculation`() {
+        val nearTheLimit =
+            puppy.with(AdultWeight(5_000, 15_000)).weighing(weight(11_785, dayOld(300), use = true))
+
+        fun kcal(percent: Int) = plan(nearTheLimit.with(Amount.Calculated(percent)), born.plusDays(300)).dailyKcal
+        assertEquals(604.3, kcal(0), 0.05)
+        assertEquals(543.8, kcal(-10), 0.05)
+        assertEquals(60.4, kcal(-90), 0.05)
+    }
+
+    @Test
     fun `missing settings are named`() {
         assertNotCalculated(NotCalculatedReason.ADULT_WEIGHT_MISSING, puppy.without<AdultWeight>())
         assertNotCalculated(NotCalculatedReason.LIFE_STAGE_MISSING, puppy.without<LifeStage>())
