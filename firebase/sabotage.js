@@ -147,6 +147,13 @@ const holes = [
   without("changing several entries", "&& d.affectedKeys().size() <= 1"),
 ];
 
+// CI splits the holes over several jobs, such as "2/4". Without a part, all of them are tried.
+const [part, parts] = (process.env.SABOTAGE_PART ?? "1/1").split("/").map(Number);
+if (!(Number.isInteger(part) && Number.isInteger(parts) && part >= 1 && part <= parts)) {
+  throw new Error(`Invalid SABOTAGE_PART: ${process.env.SABOTAGE_PART}`);
+}
+const mine = [...holes.entries()].filter(([index]) => index % parts === part - 1);
+
 const run = (name, text) => {
   const file = join(folder, `${name}.rules`);
   writeFileSync(file, text);
@@ -181,7 +188,7 @@ const checkHole = async (index, [name, find, replacement, kind = "too open"]) =>
 
 await checkIntact("before");
 if (!problems.length) {
-  const queue = holes.entries();
+  const queue = mine.values();
   const worker = async () => {
     for (const [index, hole] of queue) await checkHole(index, hole);
   };
@@ -189,5 +196,5 @@ if (!problems.length) {
   await checkIntact("after");
 }
 
-console.log(problems.length ? problems.join("\n") : `The tests notice all ${holes.length} holes.`);
+console.log(problems.length ? problems.join("\n") : `The tests notice all ${mine.length} holes in part ${part} of ${parts}. There are ${holes.length} in total.`);
 process.exit(problems.length ? 1 : 0);
