@@ -1,7 +1,7 @@
 import { after, before, beforeEach, test } from "node:test";
 import { assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from "firebase/firestore";
-import { DOG, dog, environment, found, HOME, household, membership, seed, updated } from "./support.js";
+import { DOG, dog, each, environment, found, HOME, household, membership, seed, updated } from "./support.js";
 
 let env;
 const as = (uid) => env.authenticatedContext(uid).firestore();
@@ -98,10 +98,10 @@ test("only active members can add a dog", async () => {
   await assertFails(setDoc(doc(as("rae"), `${HOME}/dogs/other`), dog("rae")));
 });
 
-test("a household, its members and its dogs can't be changed or deleted yet", async () => {
+test("a household and its members can't be changed or deleted yet", async () => {
   await seed(env);
   for (const uid of ["ann", "bo", "max"]) {
-    for (const path of [HOME, `${HOME}/members/bo`, DOG]) {
+    for (const path of [HOME, `${HOME}/members/bo`]) {
       const target = doc(as(uid), path);
       await assertFails(updateDoc(target, { name: "New", ...updated(uid) }));
       await assertFails(updateDoc(target, { name: "New" }));
@@ -121,8 +121,6 @@ const foundWith = (changes, memberChanges = {}) => {
     .commit();
 };
 
-const each = (fields) => Object.entries(fields).flatMap(([key, values]) => [values].flat().map((v) => ({ [key]: v })));
-
 test("households with invalid fields are refused", async () => {
   const bad = { ...badStamps, name: ["", long, 1], timeZone: ["", long], schemaVersion: "1", minAppVersion: 1.5, extra: 1 };
   for (const change of each(bad)) await assertFails(foundWith(change));
@@ -137,7 +135,8 @@ test("members with invalid fields are refused", async () => {
 test("dogs with invalid fields are refused", async () => {
   await seed(env);
   const other = doc(as("ann"), `${HOME}/dogs/other`);
-  const bad = { ...badStamps, name: ["", long], birthDate: ["1 May", 20260501], sex: "x", breed: ["", long], extra: 1 };
+  const bad = { ...badStamps, name: ["", long], birthDate: ["1 May", 20260501], sex: "x", breed: ["", long], deletedAt: "now", extra: 1 };
   for (const change of each(bad)) await assertFails(setDoc(other, { ...dog("ann"), ...change }));
   await assertSucceeds(setDoc(other, { ...dog("ann"), breed: "Mixed" }));
+  for (const change of each(bad)) await assertFails(updateDoc(other, { ...updated("ann"), ...change }));
 });

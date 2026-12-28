@@ -9,15 +9,29 @@ const folder = mkdtempSync(join(tmpdir(), "sabotage-"));
 
 const householdKeys = `&& new().keys().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion',
              'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])`;
-const dogKeys = `&& new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed',
-               'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])`;
 const householdAccess = "allow get: if active(h);\n      allow create";
-const dogAccess = "allow read: if active(h);\n        allow create: if active(h) && stamped()";
+const dogKeyCheck = "new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed'].concat(meta()))";
+const weightKeyCheck = "new().keys().hasOnly(['grams', 'measuredAt', 'decision'].concat(meta()))";
+const settingKeyCheck = "new().keys().hasOnly(['kind', 'value', 'effectiveFrom'].concat(meta()))";
+const dogKeys = `${dogKeyCheck} && deletedOk()`;
+const weightKeys = `${weightKeyCheck} && deletedOk()`;
+const settingKeys = `${settingKeyCheck} && deletedOk()`;
+const dogAccess = "allow read: if active(h);\n        allow create: if active(h) && stamped() && dogOk()";
+const dogUpdate = "allow update: if active(h) && restamped() && dogOk()";
+const weightAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && weightOk";
+const weightUpdate = "allow update: if active(h) && restamped() && weightOk";
+const settingAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && settingOk()";
+const settingUpdate = "allow update: if active(h) && restamped() && deletedOk()";
+const restamp = `new().createdBy == old().createdBy && new().createdAt == old().createdAt
+        && new().updatedBy == uid() && new().updatedAt is timestamp;`;
+const mealStamp = "&& new().updatedBy == uid() && new().updatedAt is timestamp\n";
 const mealAccess = "allow read: if active(h);\n          allow create: if active(h) && mealOk({})";
 const mealUpdate = "allow update: if active(h) && mealOk";
 const signedIn = "request.auth != null";
 
 const without = (name, text) => [name, text, ""];
+/** Weakens a part of a longer text, where the part alone is found in several rules. */
+const within = (name, text, part, replacement = "") => [name, text, text.replace(part, () => replacement)];
 
 const holes = [
   ["removed members count as active", "get(member(h, uid())).data.status == 'active'", "exists(member(h, uid()))"],
@@ -25,7 +39,11 @@ const holes = [
   without("false createdBy", "new().createdBy == uid() && "),
   without("false updatedBy", " && new().updatedBy == uid()\n"),
   without("createdAt that isn't a time", "&& new().createdAt is timestamp "),
-  ["updatedAt that isn't a time", "&& new().updatedAt is timestamp;", ";"],
+  ["updatedAt that isn't a time", "is timestamp && new().updatedAt is timestamp;", "is timestamp;"],
+  within("a change of createdBy", restamp, "new().createdBy == old().createdBy", "true"),
+  within("a change of createdAt", restamp, "&& new().createdAt == old().createdAt"),
+  within("a change in someone else's name", restamp, "&& new().updatedBy == uid() "),
+  within("a change with updatedAt that isn't a time", restamp, " && new().updatedAt is timestamp"),
 
   ["outsiders read a household", householdAccess, householdAccess.replace("active(h)", signedIn)],
   ["outsiders list households", householdAccess, `allow list: if ${signedIn};\n      ${householdAccess}`],
@@ -54,15 +72,60 @@ const holes = [
   ],
   ["member deletion", "allow list: if active(h);", "allow list: if active(h);\n        allow delete: if active(h);"],
 
-  ["outsiders add a dog", "allow create: if active(h) && stamped()", "allow create: if stamped()"],
-  ["outsiders read a dog", dogAccess, dogAccess.replace("active(h)", signedIn)],
-  ["dog changes", dogAccess, dogAccess.replace("read:", "read, update:")],
-  ["dog deletion", dogAccess, dogAccess.replace("read:", "read, delete:")],
-  without("unknown dog fields", dogKeys),
+  within("outsiders read a dog", dogAccess, "active(h)", signedIn),
+  within("outsiders add a dog", dogAccess, "create: if active(h)", `create: if ${signedIn}`),
+  within("a dog added in someone else's name", dogAccess, " && stamped()"),
+  within("outsiders change a dog", dogUpdate, "active(h)", signedIn),
+  within("a dog changed without a stamp", dogUpdate, " && restamped()"),
+  within("a dog changed to invalid fields", dogUpdate, " && dogOk()"),
+  within("dog deletion", dogAccess, "read:", "read, delete:"),
+  within("unknown dog fields", dogKeys, dogKeyCheck, "true"),
+  within("dog deletedAt", dogKeys, " && deletedOk()"),
   ["dog name", "&& text(new().name, 40) && day(new().birthDate)", "&& day(new().birthDate)"],
   ["dog birth date", "&& text(new().name, 40) && day(new().birthDate)", "&& text(new().name, 40)"],
   without("dog sex", "&& new().sex in ['female', 'male']"),
   without("dog breed", "&& optional('breed', text(new().breed, 60))"),
+
+  within("outsiders read weights", weightAccess, "active(h)", signedIn),
+  within("outsiders log a weight", weightAccess, "create: if active(h)", `create: if ${signedIn}`),
+  within("a weight logged in someone else's name", weightAccess, " && stamped()"),
+  within("outsiders change a weight", weightUpdate, "active(h)", signedIn),
+  within("a weight changed without a stamp", weightUpdate, " && restamped()"),
+  within("weight deletion", weightAccess, "read:", "read, delete:"),
+  within("unknown weight fields", weightKeys, weightKeyCheck, "true"),
+  within("weight deletedAt", weightKeys, " && deletedOk()"),
+  without("weight grams", "&& whole(new().grams, 50, 120000)"),
+  without("weight measuredAt", "&& notFuture(new().measuredAt)"),
+  without("invalid decisions", "&& optional('decision', decisionOk(decision))"),
+  ["changes to a weight someone else decided about", "d == before\n", "false\n", "too strict"],
+  ["unknown decision fields", "d.keys().hasOnly(['use', 'grams', 'by', 'at'])", "true"],
+  without("decision use", "d.use is bool && "),
+  without("decision grams", "d.grams is int && "),
+  without("a decision in someone else's name", "d.by == uid() && "),
+  without("decision time", " && d.at is timestamp"),
+
+  within("outsiders read settings", settingAccess, "active(h)", signedIn),
+  within("outsiders add a setting", settingAccess, "create: if active(h)", `create: if ${signedIn}`),
+  within("a setting added in someone else's name", settingAccess, " && stamped()"),
+  within("outsiders delete a setting", settingUpdate, "active(h)", signedIn),
+  within("a setting changed without a stamp", settingUpdate, " && restamped()"),
+  within("deletedAt when a setting is changed", settingUpdate, " && deletedOk()"),
+  without("editing a setting", "&& changed().hasOnly(['deletedAt', 'updatedBy', 'updatedAt'])"),
+  within("setting deletion", settingAccess, "read:", "read, delete:"),
+  within("unknown setting fields", settingKeys, settingKeyCheck, "true"),
+  within("setting deletedAt", settingKeys, " && deletedOk()"),
+  without("setting effectiveFrom", "&& notFuture(new().effectiveFrom)"),
+  ["lowest adult weight", "whole(v.lowGrams, 500, 120000)", "v.lowGrams is int"],
+  ["highest adult weight", "whole(v.highGrams, v.lowGrams, 120000)", "true"],
+  ["unknown life stage", "v.stage in ['puppy', 'adult']", "true"],
+  ["target weight", "whole(v.targetGrams, 500, 120000)", "true"],
+  ["activity", "v.activity in ['low', 'moderate', 'highImpact']", "true"],
+  ["percentage adjustment", "whole(v.percent, -90, 200)", "true"],
+  ["unknown amount", "v.mode == 'pinned' && ", ""],
+  ["pinned amount", "whole(v.dailyKcal, 1, 10000)", "true"],
+  ["foods in a mix", "v.parts is list && v.parts.size() >= 1 && v.parts.size() <= 4", "true"],
+  ["meal slots", "v.slots is list && v.slots.size() >= 1 && v.slots.size() <= 10", "true"],
+  ["treat share", "whole(v.percent, 0, 50)", "true"],
 
   ["outsiders read meals", mealAccess, mealAccess.replace("active(h)", signedIn)],
   ["outsiders log a first entry", mealAccess, mealAccess.replace("create: if active(h)", `create: if ${signedIn}`)],
@@ -71,8 +134,8 @@ const holes = [
   without("unknown meal fields", "&& new().keys().hasOnly(['date', 'slotId', 'entries', 'updatedBy', 'updatedAt'])"),
   ["meal ID", "id == new().date + '_' + new().slotId && day(new().date)", "day(new().date)"],
   ["meal date", "&& day(new().date)\n", "\n"],
-  without("false updatedBy on a meal", "&& new().updatedBy == uid() "),
-  ["meal updatedAt", "&& new().updatedAt is timestamp\n", "\n"],
+  within("false updatedBy on a meal", mealStamp, "&& new().updatedBy == uid() "),
+  within("meal updatedAt", mealStamp, " && new().updatedAt is timestamp"),
   without("entry in someone else's name", "e.by == uid() && "),
   without("entry without doneBy", "e.doneBy is string && "),
   ["unknown entry state", "e.state in ['given', 'skipped']", "true"],
