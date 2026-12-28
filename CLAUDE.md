@@ -39,7 +39,7 @@ When in doubt, choose the higher level.
 ## CI
 
 - `ci` is the check that counts. It passes when every other job in `ci.yml` passed, or was skipped because only text changed. Add new jobs to its `needs` and its condition.
-- Only runs on `main` save the Gradle cache. A PR that changes dependencies is therefore slower.
+- PRs read the Gradle and emulator caches that runs on `main` save. A PR that changes dependencies is therefore slower.
 - When a job fails, its reports and the device log are attached to the run for a week.
 
 ## Commands

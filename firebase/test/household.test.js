@@ -67,6 +67,11 @@ test("only active members can read", async () => {
   await assertSucceeds(getDocs(collection(as("bo"), `${HOME}/members`)));
 });
 
+test("nobody can list households", async () => {
+  await seed(env);
+  for (const uid of ["ann", "max"]) await assertFails(getDocs(collection(as(uid), "households")));
+});
+
 test("a removed member can see that they were removed, but not undo it", async () => {
   await seed(env);
   const own = doc(as("rae"), `${HOME}/members/rae`);
