@@ -13,10 +13,12 @@ export const now = (offsetHours = 0) => Timestamp.fromMillis(Date.now() + offset
 export const updated = (uid) => ({ updatedBy: uid, updatedAt: now() });
 export const stamps = (uid) => ({ createdBy: uid, createdAt: now(), ...updated(uid) });
 
+const rulesFile = process.env.RULES_FILE ?? new URL("../firestore.rules", import.meta.url);
+
 export const environment = (name) =>
   initializeTestEnvironment({
-    projectId: `demo-${name}`,
-    firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8") },
+    projectId: `demo-${name}${process.env.PROJECT_SUFFIX ?? ""}`,
+    firestore: { rules: readFileSync(rulesFile, "utf8") },
   });
 
 export const household = (uid) => ({
