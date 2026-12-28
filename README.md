@@ -51,3 +51,5 @@ The emulators forget everything when they stop, but the app remembers its househ
 | `domain/` | Plain Kotlin: meals, dates and later the calculator and reminders |
 | `app/` | Android app, Firestore and screens |
 | `firebase/` | Security rules and their tests |
+
+Throwaway line to test the checks.
