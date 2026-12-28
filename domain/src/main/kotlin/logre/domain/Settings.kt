@@ -3,6 +3,7 @@ package logre.domain
 import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -12,6 +13,7 @@ data class Setting(
     val effectiveFrom: Instant,
     val createdAt: Instant,
     val deletedAt: Instant? = null,
+    val updatedBy: String? = null,
 ) : Serializable
 
 sealed interface SettingValue : Serializable
@@ -83,7 +85,26 @@ data class MealSlots(
 data class MealSlot(
     val slotId: String,
     val percent: Int,
-) : Serializable
+    val name: MealName,
+    val time: LocalTime,
+) : Serializable {
+    init {
+        require(slotId.matches(SLOT_ID)) { "Invalid slot ID: $slotId" }
+    }
+}
+
+sealed interface MealName : Serializable {
+    /** Shown in the language of each phone. */
+    data class Usual(
+        val meal: UsualMeal,
+    ) : MealName
+
+    data class Own(
+        val text: String,
+    ) : MealName
+}
+
+enum class UsualMeal { BREAKFAST, LUNCH, DINNER, SUPPER }
 
 data class FoodMix(
     val parts: List<FoodPart>,
@@ -179,6 +200,8 @@ private inline fun <reified T : SettingValue> List<Setting>.newest(): T? =
 
 internal fun List<Setting>.adultWeightInForce(): Setting? =
     filter { it.deletedAt == null && it.value is AdultWeight }.maxWithOrNull(oldestFirst)
+
+internal fun List<Setting>.newestMealSlots(): MealSlots? = filter { it.deletedAt == null }.newest<MealSlots>()
 
 private fun List<Setting>.slotsAt(midnight: Instant): MealSlots? {
     val atMidnight = filter { it.effectiveFrom <= midnight && (it.deletedAt == null || it.deletedAt > midnight) }

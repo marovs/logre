@@ -1,0 +1,67 @@
+package logre.domain
+
+import java.io.Serializable
+
+private const val MOST_FOODS_IN_A_MIX = 4
+
+/** The typed share of each food, by its ID. Blank means that it isn't given. */
+data class FoodMixDraft(
+    val shares: Map<String, String>,
+) : Serializable {
+    /** Null when something typed isn't a whole number. */
+    val sum: Int? get() = percents()?.values?.sum()
+
+    internal fun percents(): Map<String, Int>? {
+        val parsed = shares.filterValues { it.isNotBlank() }.mapValues { parseWhole(it.value) ?: return null }
+        return parsed.filterValues { it > 0 }
+    }
+}
+
+enum class FoodMixProblem { NUMBER, SUM, TOO_MANY }
+
+fun FoodMixDraft.problem(): FoodMixProblem? {
+    val percents = percents() ?: return FoodMixProblem.NUMBER
+    return when {
+        percents.values.sum() != 100 -> FoodMixProblem.SUM
+        percents.size > MOST_FOODS_IN_A_MIX -> FoodMixProblem.TOO_MANY
+        else -> null
+    }
+}
+
+/** Keeps the food change of each part that stays, unless its new food is deleted. */
+fun FoodMixDraft.check(before: DogRecord): FoodMix? {
+    if (problem() != null) return null
+    val available = before.foods.filterNot { it.deleted }.map { it.id }
+    val percents = percents().orEmpty()
+    if (!available.containsAll(percents.keys)) return null
+    return FoodMix(
+        percents.map { (foodId, percent) ->
+            val change =
+                before.foodMix
+                    ?.parts
+                    ?.find { it.foodId == foodId }
+                    ?.change
+            FoodPart(foodId, percent, change?.takeIf { it.toFoodId in available })
+        },
+    )
+}
+
+fun DogRecord.toFoodMixDraft(): FoodMixDraft {
+    val available = foods.filterNot { it.deleted }.sortedWith(compareBy({ it.createdAt }, { it.id }))
+    val mix = foodMix
+    return FoodMixDraft(
+        available.associate { food ->
+            val percent =
+                mix
+                    ?.parts
+                    .orEmpty()
+                    .filter { it.foodId == food.id }
+                    .sumOf { it.percent }
+            food.id to if (percent > 0) percent.toString() else ""
+        },
+    )
+}
+
+/** The only possible mix for a dog's first food. Null when there is a choice to make, or one was made before. */
+fun DogRecord.mixForFirstFood(food: Food): FoodMix? =
+    FoodMix(listOf(FoodPart(food.id, 100))).takeIf { foodMix == null && foods.none { !it.deleted } }

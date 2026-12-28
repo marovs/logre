@@ -10,11 +10,8 @@ import kotlin.test.assertTrue
 
 class DayPlanTest {
     private val today = born.plusDays(84)
-    private val dry = Food("dry", 3_800)
-    private val wet = Food("wet", 900)
-    private val dryAndWet = FoodMix(listOf(FoodPart("dry", 70), FoodPart("wet", 30)))
-    private val threeMeals =
-        MealSlots(listOf(MealSlot("breakfast", 40), MealSlot("lunch", 35), MealSlot("dinner", 25)))
+    private val dry = food("dry", 3_800)
+    private val wet = food("wet", 900)
     private val puppy =
         FeedingData(
             birthDate = born,
@@ -97,7 +94,7 @@ class DayPlanTest {
         val data =
             puppy
                 .with(FoodMix(listOf(FoodPart("dry", 100, change))))
-                .copy(foods = listOf(dry, Food("new", 4_000)))
+                .copy(foods = listOf(dry, food("new", 4_000)))
         assertEquals(listOf(FoodAmount("dry", 65), FoodAmount("new", 62)), plan(data).foods)
     }
 
@@ -179,7 +176,7 @@ class DayPlanTest {
         )
         assertNotCalculated(
             NotCalculatedReason.MEAL_SLOTS_INVALID,
-            puppy.with(MealSlots(listOf(MealSlot("dinner", 90)))),
+            puppy.with(MealSlots(listOf(slot("dinner", 90)))),
         )
         assertNotCalculated(
             NotCalculatedReason.FOOD_MISSING,
@@ -204,6 +201,20 @@ class DayPlanTest {
         val plan = plan(data, born.plusDays(50))
         assertEquals(listOf(FoodAmount("dry", 66), FoodAmount("wet", 120)), plan.foods)
         assertIs<Estimate.NotCalculated>(plan.estimate)
+    }
+
+    @Test
+    fun `so little food that a meal would be empty is never shown as a plan`() {
+        assertNotCalculated(NotCalculatedReason.TOO_LITTLE_FOOD, puppy.with(Amount.Pinned(1)))
+        assertNotCalculated(NotCalculatedReason.TOO_LITTLE_FOOD, puppy.with(Amount.Pinned(5)))
+        assertCalculated(puppy.with(Amount.Pinned(60)))
+    }
+
+    @Test
+    fun `nothing is calculated from data this version can't read`() {
+        assertIs<DayPlan.Calculated>(fedPuppy().plan(today))
+        val plan = assertIs<DayPlan.NotCalculated>(fedPuppy().copy(hasUnreadable = true).plan(today))
+        assertEquals(setOf(NotCalculatedReason.UNREADABLE), plan.reasons)
     }
 
     @Test
@@ -237,7 +248,7 @@ class DayPlanTest {
                         TreatShare(random.nextInt(0, 51)),
                     ).copy(
                         weights = listOf(weight(random.nextInt(adult / 10, adult + 1), dayOld(84), use = true)),
-                        foods = listOf(dry, wet, Food("new", random.nextInt(2_500, 5_000))),
+                        foods = listOf(dry, wet, food("new", random.nextInt(2_500, 5_000))),
                     )
             val plan = plan(data)
             for (food in plan.foods) {
@@ -254,7 +265,7 @@ class DayPlanTest {
 
     @Test
     fun `a food change keeps the day's energy constant`() {
-        val foods = listOf(dry, wet, Food("new", 4_000)).associateBy { it.id }
+        val foods = listOf(dry, wet, food("new", 4_000)).associateBy { it.id }
         val change = FoodChange.Running("new", startsOn = today, days = 7)
         val mix = FoodMix(listOf(FoodPart("dry", 70, change), FoodPart("wet", 30)))
         for (day in -1L..8L) {

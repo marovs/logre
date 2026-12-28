@@ -1,13 +1,16 @@
 package logre.domain
 
+import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+internal val SLOT_ID = Regex("[A-Za-z0-9]{1,40}")
+
 data class MealKey(
     val date: LocalDate,
     val slotId: String,
-) {
+) : Serializable {
     init {
         require(slotId.matches(SLOT_ID)) { "Invalid slot ID: $slotId" }
     }
@@ -15,8 +18,6 @@ data class MealKey(
     val id: String get() = "${date}_$slotId"
 
     companion object {
-        private val SLOT_ID = Regex("[A-Za-z0-9]{1,40}")
-
         fun at(
             now: Instant,
             householdZone: ZoneId,

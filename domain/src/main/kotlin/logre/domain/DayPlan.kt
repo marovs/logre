@@ -8,16 +8,6 @@ const val CALCULATOR_VERSION = 1
 
 private const val YOUNGEST_WEEKS = 8.0
 
-data class Food(
-    val id: String,
-    val kcalPerKg: Int,
-    val deleted: Boolean = false,
-) {
-    init {
-        require(kcalPerKg in 100..9_000) { "Invalid energy: $kcalPerKg kcal/kg" }
-    }
-}
-
 data class FeedingData(
     val birthDate: LocalDate,
     val weights: List<Weight>,
@@ -38,6 +28,8 @@ enum class NotCalculatedReason {
     FOOD_MIX_INVALID,
     FOOD_MISSING,
     MEAL_SLOTS_INVALID,
+    TOO_LITTLE_FOOD,
+    UNREADABLE,
 }
 
 sealed interface Estimate {
@@ -132,6 +124,9 @@ fun planDay(
         slots.slots.mapIndexed { slot, meal ->
             PlannedMeal(meal.slotId, perDay.mapIndexed { food, day -> FoodAmount(day.foodId, perMeal[food][slot]) })
         }
+    if (meals.any { meal -> meal.foods.sumOf { it.grams } == 0 }) {
+        return DayPlan.NotCalculated(setOf(NotCalculatedReason.TOO_LITTLE_FOOD), estimate, settings, weights)
+    }
     return DayPlan.Calculated(dailyKcal, treatKcal, perDay, meals, estimate, settings, weights)
 }
 

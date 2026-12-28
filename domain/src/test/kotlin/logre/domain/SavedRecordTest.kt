@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
+import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -21,11 +22,16 @@ class SavedRecordTest {
                 Amount.Calculated(10),
                 Amount.Pinned(400),
                 TreatShare(5),
-                MealSlots(listOf(MealSlot("dinner", 100))),
+                threeMeals,
+                MealSlots(listOf(MealSlot("dinner", 100, MealName.Usual(UsualMeal.DINNER), LocalTime.of(17, 0)))),
                 FoodMix(parts),
             )
         val plain = record(listOf(weight(3_400, dayOld(84), use = true)))
-        val full = plain.copy(settings = plain.settings + values.map { setting(it, dayOld(60)) })
+        val full =
+            plain.copy(
+                settings = plain.settings + values.map { setting(it, dayOld(60)) },
+                foods = fedPuppy().foods,
+            )
         for (record in listOf(plain, full)) {
             val bytes = ByteArrayOutputStream()
             ObjectOutputStream(bytes).use { it.writeObject(record) }
