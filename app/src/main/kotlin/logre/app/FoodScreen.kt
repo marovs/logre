@@ -49,11 +49,11 @@ fun FoodScreen(
     val refused by viewModel.refused.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
-    if (open == null) {
+    if (open == null || state is FoodState.AccessLost) {
         BackHandler(onBack = onBack)
         FoodContent(state, refused, viewModel, onBack)
     } else {
-        key(open.id) { FoodFormScreen(open, viewModel) }
+        key(open.id) { FoodFormScreen(open, state as? FoodState.Ready, viewModel) }
     }
 }
 
@@ -138,7 +138,11 @@ private fun Feeding(
         }
     }
     (record.plan(state.today) as? DayPlan.Calculated)?.let { plan ->
-        for (check in record.bagChecks(plan, state.today)) key(check.food.id) { Bag(check) }
+        for (check in record.bagChecks(plan, state.today)) {
+            key(check.food.id) {
+                Bag(check) { actions.confirmBag(dogId, check.food) }
+            }
+        }
     }
 }
 
@@ -215,18 +219,25 @@ private fun FoodRow(
 }
 
 @Composable
-private fun Bag(check: BagCheck) =
-    Section(stringResource(R.string.bag_check, check.food.name)) {
-        Text(
-            stringResource(R.string.bag_says, check.bag.gramsPerDay, kilos(check.bag.dogGrams), kcal(check.bagKcal)),
-        )
-        check.estimateKcal?.let { Text(stringResource(R.string.logre_estimate, kcal(it))) }
-        Text(stringResource(R.string.bag_plan, kcal(check.planKcal)))
-        if (check.isOutdated) Text(stringResource(R.string.bag_outdated, day(check.bag.readOn)))
-        if (check.differs) {
-            Text(
-                stringResource(R.string.bag_differs, BAG_DIFFERENCE_PERCENT),
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
+private fun Bag(
+    check: BagCheck,
+    onStillRight: () -> Unit,
+) = Section(stringResource(R.string.bag_check, check.food.name)) {
+    Text(
+        stringResource(R.string.bag_says, check.bag.gramsPerDay, kilos(check.bag.dogGrams), kcal(check.bagKcal)),
+    )
+    check.estimateKcal?.let { Text(stringResource(R.string.logre_estimate, kcal(it))) }
+    Text(stringResource(R.string.bag_plan, kcal(check.planKcal)))
+    if (check.isForAnotherWeight) {
+        Text(stringResource(R.string.bag_other_weight))
+    } else if (check.isOld) {
+        Text(stringResource(R.string.bag_old, day(check.bag.readOn)))
+        OutlinedButton(onClick = onStillRight) { Text(stringResource(R.string.still_right)) }
     }
+    if (check.differs) {
+        Text(
+            stringResource(R.string.bag_differs, BAG_DIFFERENCE_PERCENT),
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}

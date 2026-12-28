@@ -194,7 +194,6 @@
     <string name="bag_says">Posen: %1$d g per dag til en hund på %2$s, hvis den ikke får noe annet. Det er %3$s.</string>
     <string name="logre_estimate">Anslaget til Logre: %1$s</string>
     <string name="bag_plan">Planen nå: %1$s</string>
-    <string name="bag_outdated">Posen ble lest %1$s, og hunden har vokst siden. Les av på nytt og oppdater fôret.</string>
     <string name="bag_differs">Planen avviker mer enn %1$d %% fra posen. Sjekk at fôret, vekten og voksenvekten stemmer. Spør veterinæren hvis dere er i tvil.</string>
     <string name="change_shares">Endre andelene</string>
     <string name="shares_help">Andelene sier hvor mye av energien som kommer fra hvert fôr. Til sammen må de bli 100 %.</string>
@@ -233,6 +232,17 @@
     <string name="amount_unusual">Dette er langt fra det Logre beregner. Er det meningen?</string>
     <string name="amount_unchecked">Logre har ikke noe anslag å sammenligne med. Sjekk mengden mot posen eller med veterinæren.</string>
     <string name="amount_is_meant">Ja, denne mengden er riktig</string>
+    <string name="changed_meanwhile">Noen andre har endret dette siden du åpnet det. Nå: %1$s</string>
+    <string name="save_again">Lagre for å erstatte det med ditt. Gå tilbake for å beholde det.</string>
+    <string name="only_yours_saved">Bare det du selv har endret, blir lagret.</string>
+    <string name="save_anyway">Lagre likevel</string>
+    <string name="not_set">ikke satt</string>
+    <string name="fed_as_puppy">får mat som valp</string>
+    <string name="fed_as_adult">får mat som voksen, målvekt %1$s, aktivitet: %2$s</string>
+    <string name="food_with_bag">%1$s, %2$s. %3$s</string>
+    <string name="bag_short">Posen: %1$d g per dag for %2$s</string>
+    <string name="bag_other_weight">Posen ble lest for en annen vekt enn hunden har nå, så tallene kan ikke sammenlignes. Les av på nytt og oppdater fôret.</string>
+    <string name="bag_old">Posen ble lest %1$s, og tallene kan være utdaterte. Les av på nytt og oppdater fôret, eller si at de fortsatt stemmer.</string>
     <plurals name="weeks">
         <item quantity="one">%1$d uke</item>
         <item quantity="other">%1$d uker</item>

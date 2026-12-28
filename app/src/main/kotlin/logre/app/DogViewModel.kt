@@ -29,6 +29,7 @@ import logre.domain.Weight
 import logre.domain.WeightDraft
 import logre.domain.WeightOutcome
 import logre.domain.adultWeightQuestions
+import logre.domain.basis
 import logre.domain.changeDog
 import logre.domain.changeWeight
 import logre.domain.check
@@ -37,6 +38,7 @@ import logre.domain.decided
 import logre.domain.measuredAt
 import logre.domain.parseWeight
 import logre.domain.problems
+import logre.domain.wouldReplaceUnseen
 import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
@@ -97,8 +99,13 @@ data class DogForm(
     val before: DogRecord?,
     /** Opened to answer whether the adult weight is still right. */
     val reviewsAdultWeight: Boolean = false,
+    /** The newest that the person has been told about. */
+    val seen: DogRecord? = before,
     val id: String = UUID.randomUUID().toString(),
-) : Serializable
+) : Serializable {
+    /** The person has pressed save once, and been told what somebody else has changed. */
+    val isWarned: Boolean get() = seen?.basis != before?.basis
+}
 
 /** A change names the dog it was made for, and is not saved if another dog is shown by then. */
 interface DogActions {
@@ -252,9 +259,13 @@ class DogViewModel(
         val today = clock.today(form.session)
         val checked = draft.check(today, form.before) ?: return
         if (form.before != null) {
-            val now = shown(form.before.dog.id)?.second
-            val confirms = form.reviewsAdultWeight && now?.adultWeight == form.before.adultWeight
-            val change = form.before.changeDog(checked, confirms)
+            val now = shown(form.before.dog.id)?.second ?: return
+            val seen = form.seen ?: form.before
+            if (form.before.wouldReplaceUnseen(checked, form.reviewsAdultWeight, seen.basis, now.basis)) {
+                openForm.value = form.copy(seen = now)
+                return
+            }
+            val change = form.before.changeDog(checked, form.reviewsAdultWeight, now)
             showUsed(change.after.id, change.usedBefore, change.usedAfter, undo = null)
             store { dogs.change(form.session, change) }
         } else {

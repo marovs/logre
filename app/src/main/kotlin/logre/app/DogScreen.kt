@@ -72,11 +72,14 @@ fun DogScreen(
     val kept by viewModel.kept.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
-    if (open == null) {
+    if (open == null || state is DogState.AccessLost) {
         BackHandler(onBack = onBack)
         DogContent(state, refused, notice, kept, viewModel, onFood, onBack)
     } else {
-        key(open.id) { DogFormScreen(open, onSave = viewModel::save, onClose = viewModel::closeForm) }
+        val ready = state as? DogState.Ready
+        val now = ready?.shown?.takeIf { it.dog.id == open.before?.dog?.id }
+        val today = ready?.today ?: open.today
+        key(open.id) { DogFormScreen(open, now, today, onSave = viewModel::save, onClose = viewModel::closeForm) }
     }
 }
 

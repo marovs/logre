@@ -34,6 +34,7 @@ import logre.domain.savedMealSlots
 import logre.domain.uses
 import java.io.Serializable
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -55,20 +56,36 @@ sealed interface FoodState {
         /** Foods and meals that aren't on this phone may still be on the server, and must not be entered twice. */
         val isMissingHere: Boolean
             get() = !current && record != null && (record.foodMix == null || record.savedMealSlots == null)
+
+        /** The form's dog as it is now. Null while it is being read. */
+        fun recordFor(form: FoodForm): DogRecord? = record?.takeIf { it.dog.id == form.before.dog.id }
     }
 }
 
 data class FoodForm(
     val kind: Kind,
     val session: Session,
-    val today: LocalDate,
-    /** What the person was shown when they opened the form. */
+    /** What the person was shown when they opened the form. It only tells what they changed, not how things are. */
     val before: DogRecord,
     /** Null for a new food, and when the form is about something else. */
     val food: Food? = null,
+    /** The newest that the person has been told about. */
+    val seen: DogRecord = before,
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     enum class Kind { FOOD, SHARES, MEALS, AMOUNT }
+
+    /** The person has pressed save once, and been told what somebody else has changed. */
+    val isWarned: Boolean get() = edited(seen) != edited(before)
+
+    /** What this form changes, as it is in [record]. */
+    fun edited(record: DogRecord): Any? =
+        when (kind) {
+            Kind.FOOD -> record.foods.find { it.id == food?.id }?.copy(updatedAt = Instant.EPOCH, updatedBy = null)
+            Kind.SHARES -> record.foodMix
+            Kind.MEALS -> record.savedMealSlots
+            Kind.AMOUNT -> record.amount
+        }
 }
 
 /** A change names the dog it was made for, and is not saved if another dog is shown by then. */
@@ -85,6 +102,12 @@ interface FoodActions {
         dogId: String,
         shown: Food,
         deleted: Boolean,
+    )
+
+    /** Somebody has read the bag again, and it says the same. */
+    fun confirmBag(
+        dogId: String,
+        shown: Food,
     )
 }
 
@@ -151,38 +174,57 @@ class FoodViewModel(
         food: Food?,
     ) {
         val (ready, record) = shown(dogId) ?: return
-        openForm.value = FoodForm(kind, ready.session, clock.today(ready.session), record, food)
+        openForm.value = FoodForm(kind, ready.session, record, food)
     }
 
     fun closeForm() {
         openForm.value = null
     }
 
+    /** Null while the dog is being read, and when the person must first be told what somebody else has changed. */
+    private fun readyToSave(form: FoodForm): DogRecord? {
+        val now = (state.value as? FoodState.Ready)?.recordFor(form) ?: return null
+        if (form.edited(now) == form.edited(form.seen)) return now
+        openForm.value = form.copy(seen = now)
+        return null
+    }
+
     fun save(draft: FoodDraft) {
         val form = openForm.value ?: return
-        val dogId = form.before.dog.id
+        val now = readyToSave(form) ?: return
         val food = draft.check(form.food, dogs.newId(), clock.today(form.session)) ?: return
-        val isNew = form.food == null
-        val mix = if (isNew) shown(dogId)?.takeIf { it.first.current }?.second?.mixForFirstFood(food) else null
-        if (food != form.food) store { dogs.saveFood(form.session, dogId, form.food, food, mix) }
+        val isCurrent = (state.value as? FoodState.Ready)?.current == true
+        val mix = if (form.food == null && isCurrent) now.mixForFirstFood(food) else null
+        if (food != form.food) store { dogs.saveFood(form.session, now.dog.id, form.food, food, mix) }
         closeForm()
     }
 
-    fun save(draft: FoodMixDraft) = saveSetting({ it.foodMix }) { draft.check(it.before) }
+    fun save(draft: FoodMixDraft) = saveSetting({ it.foodMix }) { _, now -> draft.check(now) }
 
-    fun save(draft: MealSlotsDraft) = saveSetting({ it.savedMealSlots }) { draft.check() }
+    fun save(draft: MealSlotsDraft) = saveSetting({ it.savedMealSlots }) { _, _ -> draft.check() }
 
-    fun save(draft: AmountDraft) = saveSetting({ it.amount }) { draft.check(it.before, clock.today(it.session)) }
+    fun save(draft: AmountDraft) =
+        saveSetting({ it.amount }) { form, now -> draft.check(now, clock.today(form.session)) }
 
-    /** Stores nothing if the person kept what was shown, so that a newer change by someone else stays. */
     private fun saveSetting(
-        shown: (DogRecord) -> SettingValue?,
-        checked: (FoodForm) -> SettingValue?,
+        inForce: (DogRecord) -> SettingValue?,
+        checked: (FoodForm, DogRecord) -> SettingValue?,
     ) {
         val form = openForm.value ?: return
-        val value = checked(form) ?: return
-        if (value != shown(form.before)) store { dogs.addSetting(form.session, form.before.dog.id, value) }
+        val now = readyToSave(form) ?: return
+        val value = checked(form, now) ?: return
+        if (value != inForce(now)) store { dogs.addSetting(form.session, now.dog.id, value) }
         closeForm()
+    }
+
+    override fun confirmBag(
+        dogId: String,
+        shown: Food,
+    ) {
+        val (ready, _) = shown(dogId) ?: return tellNotSaved()
+        val bag = shown.bag ?: return
+        val read = shown.copy(bag = bag.copy(readOn = clock.today(ready.session)))
+        store { dogs.saveFood(ready.session, dogId, shown, read) }
     }
 
     override fun setDeleted(

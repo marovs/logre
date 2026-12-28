@@ -195,7 +195,6 @@
     <string name="bag_says">The bag: %1$d g a day for a dog of %2$s, if it gets nothing else. That is %3$s.</string>
     <string name="logre_estimate">Logre\'s estimate: %1$s</string>
     <string name="bag_plan">The plan now: %1$s</string>
-    <string name="bag_outdated">The bag was read %1$s, and the dog has grown since. Read it again and update the food.</string>
     <string name="bag_differs">The plan is more than %1$d%% from the bag. Check that the food, the weight and the adult weight are right. Ask the vet if you are unsure.</string>
     <string name="change_shares">Change the shares</string>
     <string name="shares_help">The shares say how much of the dog\'s energy comes from each food. They must add up to 100%.</string>
@@ -234,6 +233,17 @@
     <string name="amount_unusual">This is far from what Logre calculates. Is it meant?</string>
     <string name="amount_unchecked">Logre has no estimate to compare this with. Check it with the bag or the vet.</string>
     <string name="amount_is_meant">Yes, this amount is meant</string>
+    <string name="changed_meanwhile">Somebody else has changed this since you opened it. Now: %1$s</string>
+    <string name="save_again">To replace it with yours, save. To keep it, go back.</string>
+    <string name="only_yours_saved">Only what you have changed yourself is saved.</string>
+    <string name="save_anyway">Save anyway</string>
+    <string name="not_set">not set</string>
+    <string name="fed_as_puppy">fed as a puppy</string>
+    <string name="fed_as_adult">fed as an adult, target weight %1$s, activity: %2$s</string>
+    <string name="food_with_bag">%1$s, %2$s. %3$s</string>
+    <string name="bag_short">The bag: %1$d g a day for %2$s</string>
+    <string name="bag_other_weight">The bag was read for another weight than the dog has now, so the two can\'t be compared. Read it again and update the food.</string>
+    <string name="bag_old">The bag was read %1$s, and the figures may be out of date. Read it again and update the food, or say that they are still right.</string>
     <plurals name="weeks">
         <item quantity="one">%1$d week</item>
         <item quantity="other">%1$d weeks</item>

@@ -60,18 +60,55 @@ import logre.domain.toDraft
 import logre.domain.toFoodMixDraft
 import logre.domain.uses
 import logre.domain.with
+import logre.domain.withChanges
 import java.time.LocalDate
 
 @Composable
 fun FoodFormScreen(
     form: FoodForm,
+    state: FoodState.Ready?,
     viewModel: FoodViewModel,
-) = when (form.kind) {
-    FoodForm.Kind.FOOD -> FoodFields(form, viewModel::save, viewModel::setDeleted, viewModel::closeForm)
-    FoodForm.Kind.SHARES -> Shares(form, viewModel::save, viewModel::closeForm)
-    FoodForm.Kind.MEALS -> Meals(form, viewModel::save, viewModel::closeForm)
-    FoodForm.Kind.AMOUNT -> AmountFields(form, viewModel::save, viewModel::closeForm)
+) {
+    val now = state?.recordFor(form)?.let { Now(it, state.today) }
+    when (form.kind) {
+        FoodForm.Kind.FOOD -> FoodFields(form, now, viewModel::save, viewModel::setDeleted, viewModel::closeForm)
+        FoodForm.Kind.SHARES -> Shares(form, now, viewModel::save, viewModel::closeForm)
+        FoodForm.Kind.MEALS -> Meals(form, now, viewModel::save, viewModel::closeForm)
+        FoodForm.Kind.AMOUNT -> AmountFields(form, now, viewModel::save, viewModel::closeForm)
+    }
 }
+
+/** What a form shows as "now" comes from here, never from when the form was opened. */
+private class Now(
+    val record: DogRecord,
+    val today: LocalDate,
+)
+
+@Composable
+private fun SaveButton(
+    form: FoodForm,
+    now: Now?,
+    onClick: () -> Unit,
+) = Button(onClick = onClick, enabled = now != null) {
+    Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save))
+}
+
+/** Tells what somebody else has made of the thing this form changes. */
+@Composable
+private fun ChangedMeanwhile(
+    form: FoodForm,
+    now: Now?,
+    value: @Composable (DogRecord) -> String,
+) {
+    if (now == null || form.edited(now.record) == form.edited(form.before)) return
+    ChangedMeanwhile(value(now.record))
+    val help = if (form.kind == FoodForm.Kind.FOOD) R.string.only_yours_saved else R.string.save_again
+    Text(stringResource(help))
+}
+
+@Composable
+internal fun ChangedMeanwhile(value: String) =
+    Text(stringResource(R.string.changed_meanwhile, value), color = MaterialTheme.colorScheme.error)
 
 @Composable
 private fun Form(
@@ -97,12 +134,12 @@ private fun Form(
 /** What the day's food is now, and what it becomes. Nothing is said about what can't be calculated. */
 @Composable
 private fun Preview(
-    before: DogRecord,
-    after: DogRecord?,
-    today: LocalDate,
+    now: Now?,
+    changed: (DogRecord) -> DogRecord?,
 ) {
-    val new = after?.let { perDay(it, today) } ?: return
-    val old = perDay(before, today)
+    if (now == null) return
+    val new = changed(now.record)?.let { perDay(it, now.today) } ?: return
+    val old = perDay(now.record, now.today)
     if (old != null) Text(stringResource(R.string.per_day_before, old))
     Text(stringResource(R.string.per_day_after, new), style = MaterialTheme.typography.titleMedium)
 }
@@ -110,6 +147,7 @@ private fun Preview(
 @Composable
 private fun FoodFields(
     form: FoodForm,
+    now: Now?,
     onSave: (FoodDraft) -> Unit,
     onSetDeleted: (String, Food, Boolean) -> Unit,
     onClose: () -> Unit,
@@ -126,6 +164,7 @@ private fun FoodFields(
     ) = if (isChecked && field in problems) stringResource(text) else null
 
     Form(stringResource(if (food == null) R.string.add_food else R.string.edit_food), onClose) {
+        ChangedMeanwhile(form, now) { record -> described(record.foods.find { it.id == food?.id }) }
         Field(
             label = stringResource(R.string.food_name),
             value = draft.name,
@@ -171,21 +210,21 @@ private fun FoodFields(
         if (food == null) {
             if (form.before.foodMix != null) Small(stringResource(R.string.new_food_not_used))
         } else {
-            val changed = draft.check(food, food.id, form.today)?.takeIf { it.kcalPerKg != food.kcalPerKg }
+            val changed = now?.let { draft.check(food, food.id, it.today) }?.takeIf { it.kcalPerKg != food.kcalPerKg }
             if (changed != null) {
-                val foods = form.before.foods.map { if (it.id == food.id) changed else it }
-                Preview(form.before, form.before.copy(foods = foods), form.today)
+                Preview(now) { record ->
+                    val foods = record.foods.map { if (it.id == food.id) it.withChanges(food, changed) else it }
+                    record.copy(foods = foods)
+                }
             }
         }
         if (isChecked && problems.isNotEmpty()) Problem(stringResource(R.string.form_has_problems))
-        Button(
-            onClick = {
-                isChecked = true
-                if (problems.isEmpty()) onSave(draft)
-            },
-        ) { Text(stringResource(R.string.save)) }
-        if (food != null) {
-            if (form.before.uses(food.id)) {
+        SaveButton(form, now) {
+            isChecked = true
+            if (problems.isEmpty()) onSave(draft)
+        }
+        if (food != null && now != null) {
+            if (now.record.uses(food.id)) {
                 Small(stringResource(R.string.food_in_use))
             } else {
                 TextButton(
@@ -229,6 +268,7 @@ private fun EnergyQuestion(
 @Composable
 private fun Shares(
     form: FoodForm,
+    now: Now?,
     onSave: (FoodMixDraft) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -236,6 +276,7 @@ private fun Shares(
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
     Form(stringResource(R.string.change_shares), onClose) {
+        ChangedMeanwhile(form, now) { shares(it) }
         Text(stringResource(R.string.shares_help))
         for ((foodId, share) in draft.shares) {
             val name =
@@ -252,7 +293,10 @@ private fun Shares(
             }
         }
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
-        Preview(form.before, draft.check(form.before)?.let { form.before.with(it) }, form.today)
+        Preview(now) { record -> draft.check(record)?.let { record.with(it) } }
+        if (problem == null && now != null && draft.check(now.record) == null) {
+            Problem(stringResource(R.string.stopped_food_deleted))
+        }
         if (isChecked && problem != null) {
             Problem(
                 stringResource(
@@ -264,18 +308,17 @@ private fun Shares(
                 ),
             )
         }
-        Button(
-            onClick = {
-                isChecked = true
-                if (problem == null) onSave(draft)
-            },
-        ) { Text(stringResource(R.string.save)) }
+        SaveButton(form, now) {
+            isChecked = true
+            if (problem == null) onSave(draft)
+        }
     }
 }
 
 @Composable
 private fun Meals(
     form: FoodForm,
+    now: Now?,
     onSave: (MealSlotsDraft) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -284,6 +327,7 @@ private fun Meals(
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
     Form(stringResource(if (saved == null) R.string.choose_meals else R.string.change_meals), onClose) {
+        ChangedMeanwhile(form, now) { meals(it) }
         Text(stringResource(R.string.meals_help))
         if (saved != null) Text(stringResource(R.string.meals_from_tomorrow))
         for (slot in draft.slots) {
@@ -307,12 +351,10 @@ private fun Meals(
             val text = if (problem == MealSlotsProblem.SUM) R.string.sum_problem else R.string.form_has_problems
             Problem(stringResource(text))
         }
-        Button(
-            onClick = {
-                isChecked = true
-                if (problem == null) onSave(draft)
-            },
-        ) { Text(stringResource(R.string.save)) }
+        SaveButton(form, now) {
+            isChecked = true
+            if (problem == null) onSave(draft)
+        }
     }
 }
 
@@ -362,14 +404,16 @@ private fun MealFields(
 @Composable
 private fun AmountFields(
     form: FoodForm,
+    now: Now?,
     onSave: (AmountDraft) -> Unit,
     onClose: () -> Unit,
 ) {
     var draft by rememberSaved { form.before.amount.toDraft() }
     var isChecked by rememberSaveable { mutableStateOf(false) }
-    val problem = draft.problem(form.before, form.today)
-    val estimate = form.before.plan(form.today).estimate as? Estimate.Calculated
+    val problem = now?.let { draft.problem(it.record, it.today) }
+    val estimate = now?.run { record.plan(today).estimate } as? Estimate.Calculated
     Form(stringResource(R.string.change_amount), onClose) {
+        ChangedMeanwhile(form, now) { amount(it.amount) }
         Text(stringResource(R.string.amount_help))
         if (estimate != null) Text(stringResource(R.string.logre_estimate, kcal(estimate.kcal)))
         Choice(
@@ -406,7 +450,7 @@ private fun AmountFields(
             )
             if (isPinned) Small(stringResource(R.string.pinned_help))
         }
-        Preview(form.before, draft.preview(form.before), form.today)
+        Preview(now) { draft.preview(it) }
         if (isChecked && problem == AmountProblem.TOO_LITTLE_FOOD) Problem(stringResource(R.string.stopped_too_little))
         if (isChecked && (problem == AmountProblem.UNUSUAL || draft.isConfirmed)) {
             Text(
@@ -415,12 +459,10 @@ private fun AmountFields(
             )
             Confirmation(draft.isConfirmed) { draft = draft.copy(isConfirmed = it) }
         }
-        Button(
-            onClick = {
-                isChecked = true
-                if (problem == null) onSave(draft)
-            },
-        ) { Text(stringResource(R.string.save)) }
+        SaveButton(form, now) {
+            isChecked = true
+            if (problem == null) onSave(draft)
+        }
     }
 }
 
@@ -439,3 +481,37 @@ private fun Confirmation(
     Checkbox(isConfirmed, onCheckedChange = null)
     Text(stringResource(R.string.amount_is_meant))
 }
+
+@Composable
+private fun described(food: Food?): String {
+    if (food == null || food.deleted) return stringResource(R.string.weight_is_deleted)
+    val kind = stringResource(if (food.kind == FoodKind.DRY) R.string.dry_food else R.string.wet_food)
+    val details = stringResource(R.string.food_details, kind, food.kcalPerKg)
+    val bag = food.bag ?: return stringResource(R.string.name_and_time, food.name, details)
+    return stringResource(
+        R.string.food_with_bag,
+        food.name,
+        details,
+        stringResource(R.string.bag_short, bag.gramsPerDay, kilos(bag.dogGrams)),
+    )
+}
+
+@Composable
+private fun shares(record: DogRecord): String =
+    record.foodMix
+        ?.parts
+        .orEmpty()
+        .map { part ->
+            val name = record.foods.find { it.id == part.foodId }?.name ?: stringResource(R.string.weight_is_deleted)
+            stringResource(R.string.name_and_share, name, part.percent)
+        }.joinToString()
+
+@Composable
+private fun meals(record: DogRecord): String =
+    record.savedMealSlots
+        ?.slots
+        .orEmpty()
+        .map {
+            val name = stringResource(R.string.name_and_time, mealName(it.name), time(it.time))
+            stringResource(R.string.name_and_share, name, it.percent)
+        }.joinToString()

@@ -134,16 +134,21 @@ class FoodRecreationTest {
     }
 
     @Test
-    fun anOpenFormDoesNotUndoWhatSomebodyElseChangedInTheMeantime() {
+    fun anOpenFormTellsWhatSomebodyElseChangedBeforeItReplacesIt() {
         tap(text(R.string.change_amount))
         waiting {
             FirestoreDogRepository(phone.firestore, clock).addSetting(session, "Bob", Amount.Calculated(-10))
             phone.firestore.waitForPendingWrites().await()
         }
         endTheProcess()
-        waitFor(text(R.string.amount_as_calculated))
+        val theirs = text(R.string.changed_meanwhile, text(R.string.amount_percent_less, 10))
+        waitFor(theirs)
+        waitFor("447\u00A0kcal")
         saveForm()
         assertEquals(Amount.Calculated(-10), stored("Bob").amount)
+        tap(text(R.string.save_anyway))
+        compose.waitForIdle()
+        assertEquals(Amount.Calculated(0), stored("Bob").amount)
     }
 
     @Test

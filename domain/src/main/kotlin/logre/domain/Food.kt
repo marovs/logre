@@ -52,13 +52,19 @@ enum class EnergyUnit(
 
 private const val KJ_PER_KCAL = 4.184
 
-/** Narrow enough that the same food in another unit falls outside. */
-private fun FoodKind.isLikely(kcalPerKg: Int) =
-    kcalPerKg in
+/** The energy that food of this kind has. */
+private val FoodKind.range: IntRange
+    get() =
         when (this) {
             FoodKind.DRY -> 2_500..5_000
             FoodKind.WET -> 600..1_600
         }
+
+private const val LOWEST_CERTAIN_WET = 670
+
+/** Whether the number can only be kcal per kg. For wet food, 600 to 669 may as well be kJ per 100 g. */
+private fun FoodKind.isCertain(kcalPerKg: Int) =
+    kcalPerKg in range && (this != FoodKind.WET || kcalPerKg >= LOWEST_CERTAIN_WET)
 
 private val WHOLE_NUMBER = Regex("""\d{1,3}(\s\d{3})+|\d{1,6}""")
 
@@ -73,7 +79,7 @@ data class FoodDraft(
     val name: String = "",
     val kind: FoodKind? = null,
     val energy: String = "",
-    /** What an unlikely number turned out to mean. */
+    /** What a number turned out to mean, when the app had to ask. */
     val unit: EnergyUnit? = null,
     val bagGrams: String = "",
     val bagKilos: String = "",
@@ -81,20 +87,20 @@ data class FoodDraft(
 
 enum class FoodField { NAME, KIND, ENERGY, ENERGY_UNIT, BAG_GRAMS, BAG_KILOS }
 
-/** What the typed number could mean, when it is unlikely as kcal per kg. Empty when there is nothing to ask about. */
+/** What the typed number could mean, when it may not be kcal per kg. Empty when there is nothing to ask about. */
 fun FoodDraft.energyQuestion(): List<EnergyUnit> {
     val typed = parseWhole(energy) ?: return emptyList()
-    if (kind == null || kind.isLikely(typed)) return emptyList()
+    if (kind == null || kind.isCertain(typed)) return emptyList()
     return EnergyUnit.entries.filter {
         val kcalPerKg = it.toKcalPerKg(typed)
-        if (it == EnergyUnit.KCAL_PER_KG) kcalPerKg in 100..9_000 else kind.isLikely(kcalPerKg)
+        if (it == EnergyUnit.KCAL_PER_KG) kcalPerKg in 100..9_000 else kcalPerKg in kind.range
     }
 }
 
 private fun FoodDraft.kcalPerKg(): Int? {
     val typed = parseWhole(energy) ?: return null
     if (kind == null) return null
-    if (kind.isLikely(typed)) return typed
+    if (kind.isCertain(typed)) return typed
     return unit?.takeIf { it in energyQuestion() }?.toKcalPerKg(typed)
 }
 
@@ -140,6 +146,18 @@ fun Food.toDraft(decimalSeparator: Char): FoodDraft =
         bagKilos = bag?.let { kilosText(it.dogGrams, decimalSeparator) }.orEmpty(),
     )
 
+/** This food with what a person changed from [before] to [after], and nothing else. */
+fun Food.withChanges(
+    before: Food,
+    after: Food,
+): Food =
+    copy(
+        name = if (after.name == before.name) name else after.name,
+        kind = if (after.kind == before.kind) kind else after.kind,
+        kcalPerKg = if (after.kcalPerKg == before.kcalPerKg) kcalPerKg else after.kcalPerKg,
+        bag = if (after.bag == before.bag) bag else after.bag,
+    )
+
 /** Deleting a food that is in use would stop the plan. */
 fun DogRecord.uses(foodId: String): Boolean =
     foodMix?.parts.orEmpty().any { it.foodId == foodId || it.change?.toFoodId == foodId }
@@ -151,9 +169,12 @@ data class BagCheck(
     val bagKcal: Double,
     val planKcal: Double,
     val estimateKcal: Double?,
-    /** The dog has grown or got older since, so the figures can't be compared. */
-    val isOutdated: Boolean,
+    /** The dog's weight is another than the bag was read for. */
+    val isForAnotherWeight: Boolean,
+    /** So long since that somebody should look at the bag again. The same figures may still be right. */
+    val isOld: Boolean,
 ) {
+    val isOutdated: Boolean get() = isForAnotherWeight || isOld
     val differs: Boolean get() = !isOutdated && abs(planKcal - bagKcal) * 100 > bagKcal * BAG_DIFFERENCE_PERCENT
 }
 
@@ -169,16 +190,16 @@ fun DogRecord.bagChecks(
         val food = foods.first { it.id == amount.foodId }
         val bag = food.bag ?: return@mapNotNull null
         val weight = review?.inUse?.grams
-        val hasGrown =
+        val isForAnotherWeight =
             weight != null && abs(weight - bag.dogGrams) * 100L > bag.dogGrams.toLong() * BAG_WEIGHT_CHANGE_PERCENT
-        val isOld = isOldForAPuppy(bag, today)
         BagCheck(
             food = food,
             bag = bag,
             bagKcal = bag.gramsPerDay * food.kcalPerKg / 1000.0,
             planKcal = plan.dailyKcal,
             estimateKcal = (plan.estimate as? Estimate.Calculated)?.kcal,
-            isOutdated = hasGrown || isOld,
+            isForAnotherWeight = isForAnotherWeight,
+            isOld = isOldForAPuppy(bag, today),
         )
     }
 

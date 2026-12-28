@@ -1,5 +1,6 @@
 package logre.domain
 
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,20 +51,31 @@ class FoodTest {
 
     @Test
     fun `the same food in another unit is never taken for kcal per kg`() {
-        for ((kind, ordinary) in mapOf(FoodKind.DRY to 2_800..4_600, FoodKind.WET to 700..1_400)) {
-            for (kcalPerKg in ordinary) {
-                assertEquals(kcalPerKg, draft("$kcalPerKg", kind).kcal())
+        for ((kind, possible) in mapOf(FoodKind.DRY to 2_500..5_000, FoodKind.WET to 600..1_600)) {
+            for (kcalPerKg in possible) {
+                assertTrue(draft("$kcalPerKg", kind, EnergyUnit.KCAL_PER_KG).kcal() == kcalPerKg, "$kcalPerKg $kind")
                 val typed =
                     mapOf(
-                        EnergyUnit.KCAL_PER_100_G to kcalPerKg / 10,
-                        EnergyUnit.KJ_PER_KG to (kcalPerKg * 4.184).toInt(),
-                        EnergyUnit.KJ_PER_100_G to (kcalPerKg * 0.4184).toInt(),
+                        EnergyUnit.KCAL_PER_100_G to kcalPerKg / 10.0,
+                        EnergyUnit.KJ_PER_KG to kcalPerKg * 4.184,
+                        EnergyUnit.KJ_PER_100_G to kcalPerKg * 0.4184,
                     )
                 for ((unit, number) in typed) {
-                    assertTrue(unit in draft("$number", kind).energyQuestion(), "$number for $kind is $unit")
+                    val draft = draft("${number.roundToInt()}", kind)
+                    assertNull(draft.kcal(), "$number for $kind is $unit")
+                    assertTrue(unit in draft.energyQuestion(), "$number for $kind is $unit")
                 }
             }
         }
+    }
+
+    @Test
+    fun `640 on a tin is asked about, because it may be kJ per 100 g`() {
+        val tin = draft("640", FoodKind.WET)
+        assertEquals(listOf(EnergyUnit.KCAL_PER_KG, EnergyUnit.KJ_PER_100_G), tin.energyQuestion())
+        assertEquals(setOf(FoodField.ENERGY_UNIT), tin.problems())
+        assertEquals(1_530, tin.copy(unit = EnergyUnit.KJ_PER_100_G).kcal())
+        assertEquals(670, draft("670", FoodKind.WET).kcal())
     }
 
     @Test

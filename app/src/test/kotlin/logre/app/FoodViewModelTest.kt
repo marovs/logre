@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.setMain
 import logre.domain.Amount
 import logre.domain.AmountDraft
 import logre.domain.AmountKind
+import logre.domain.AmountProblem
+import logre.domain.BagReading
 import logre.domain.DayPlan
 import logre.domain.DogRecord
 import logre.domain.FoodDraft
@@ -23,6 +25,10 @@ import logre.domain.FoodMixDraft
 import logre.domain.FoodPart
 import logre.domain.MealSlots
 import logre.domain.MealSlotsDraft
+import logre.domain.Weight
+import logre.domain.bagChecks
+import logre.domain.check
+import logre.domain.problem
 import logre.domain.savedMealSlots
 import logre.domain.toDraft
 import java.time.Instant
@@ -148,20 +154,102 @@ class FoodViewModelTest {
         }
 
     @Test
-    fun `saving what was shown stores nothing, so that a newer change stays`() =
+    fun `saving what was shown stores nothing`() =
         runTest {
             val viewModel = open()
             viewModel.open("Ada", FoodForm.Kind.AMOUNT)
-            val shown = assertNotNull(viewModel.form.value).before
-            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
-            runCurrent()
-            viewModel.save(shown.amount.toDraft())
-            assertEquals(Amount.Calculated(-10), record().amount)
+            viewModel.save(record().amount.toDraft())
             viewModel.open("Ada", FoodForm.Kind.MEALS)
             viewModel.save(assertNotNull(record().savedMealSlots).toDraft())
             viewModel.open("Ada", FoodForm.Kind.SHARES)
             viewModel.save(FoodMixDraft(mapOf("dry" to "70", "wet" to "30")))
-            assertEquals(5, record().settings.size)
+            assertNull(viewModel.form.value)
+            assertEquals(4, record().settings.size)
+        }
+
+    @Test
+    fun `a newer change by somebody else stays when the person goes back after being told`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada", FoodForm.Kind.AMOUNT)
+            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            runCurrent()
+            viewModel.save(Amount.Calculated(0).toDraft())
+            assertTrue(assertNotNull(viewModel.form.value).isWarned)
+            viewModel.closeForm()
+            assertEquals(Amount.Calculated(-10), record().amount)
+        }
+
+    @Test
+    fun `shares and meals that somebody else has changed are told about before they are replaced`() =
+        runTest {
+            val viewModel = open()
+            val half = FoodMix(listOf(FoodPart("dry", 50), FoodPart("wet", 50)))
+            viewModel.open("Ada", FoodForm.Kind.SHARES)
+            dogs.addSetting(session, "Ada", half)
+            runCurrent()
+            val typed = FoodMixDraft(mapOf("dry" to "80", "wet" to "20"))
+            viewModel.save(typed)
+            assertEquals(half, record().foodMix)
+            viewModel.save(typed)
+            assertEquals(listOf(80, 20), record().foodMix?.parts?.map { it.percent })
+            viewModel.open("Ada", FoodForm.Kind.MEALS)
+            val theirs = assertNotNull(MealSlotsDraft.threeMeals().check())
+            dogs.addSetting(session, "Ada", theirs)
+            runCurrent()
+            val mine = MealSlotsDraft.threeMeals().plusMeal()
+            viewModel.save(mine)
+            assertEquals(theirs, record().savedMealSlots)
+            viewModel.save(mine)
+            assertEquals(4, record().savedMealSlots?.slots?.size)
+        }
+
+    @Test
+    fun `a food that somebody else corrects keeps their correction and gets the new name`() =
+        runTest {
+            val viewModel = open()
+            val food = record().foods.first { it.id == "dry" }
+            viewModel.open("Ada", FoodForm.Kind.FOOD, food)
+            dogs.saveFood(session, "Ada", food, food.copy(kcalPerKg = 3_900, updatedAt = clock.now))
+            runCurrent()
+            val typed = food.toDraft(',').copy(name = "Better name")
+            viewModel.save(typed)
+            assertNotNull(viewModel.form.value)
+            viewModel.save(typed)
+            assertNull(viewModel.form.value)
+            val stored = record().foods.first { it.id == "dry" }
+            assertEquals("Better name" to 3_900, stored.name to stored.kcalPerKg)
+        }
+
+    @Test
+    fun `a form that comes back days later is judged by today and by the newest weight`() =
+        runTest {
+            val first = open()
+            first.open("Ada", FoodForm.Kind.AMOUNT)
+            clock.now = clock.now.plusSeconds(5 * 86_400)
+            weigh(3_900)
+            val second = open()
+            val ready = assertIs<FoodState.Ready>(second.state.value)
+            assertEquals(today.plusDays(5), ready.today)
+            assertEquals(record(), ready.recordFor(assertNotNull(second.form.value)))
+            second.save(AmountDraft(AmountKind.PINNED, "360"))
+            assertEquals(Amount.Calculated(0), record().amount)
+        }
+
+    @Test
+    fun `a bag that still says the same is read today, and the comparison is back`() =
+        runTest {
+            val read = BagReading(100, 3_470, today.minusWeeks(5))
+            dogs.edit("Ada") { it.copy(foods = it.foods.map { food -> food.copy(bag = read) }) }
+            val viewModel = open()
+
+            fun check() = record().bagChecks(assertIs<DayPlan.Calculated>(record().plan(today)), today).first()
+            assertTrue(check().isOld)
+            assertFalse(check().differs)
+            viewModel.confirmBag("Ada", check().food)
+            assertFalse(check().isOutdated)
+            assertTrue(check().differs)
+            assertEquals(read.copy(readOn = today), check().bag)
         }
 
     @Test
@@ -208,5 +296,39 @@ class FoodViewModelTest {
             dogs.server.completeExceptionally(RefusedException())
             runCurrent()
             assertTrue(viewModel.refused.value)
+        }
+
+    private fun weigh(grams: Int) =
+        dogs.edit("Ada") { it.copy(weights = it.weights + Weight("new", grams, clock.now, clock.now)) }
+
+    @Test
+    fun `an amount is judged against the estimate now, not the one from when the form was opened`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada", FoodForm.Kind.AMOUNT)
+            assertEquals(null, AmountDraft(AmountKind.PINNED, "360").problem(record(), today))
+            weigh(3_900)
+            runCurrent()
+            assertEquals(AmountProblem.UNUSUAL, AmountDraft(AmountKind.PINNED, "360").problem(record(), today))
+            viewModel.save(AmountDraft(AmountKind.PINNED, "360"))
+            assertEquals(Amount.Calculated(0), record().amount)
+            assertNotNull(viewModel.form.value)
+            viewModel.save(AmountDraft(AmountKind.PINNED, "360", isConfirmed = true))
+            assertEquals(Amount.Pinned(360), record().amount)
+        }
+
+    @Test
+    fun `an amount that somebody else has changed is not replaced without a word`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada", FoodForm.Kind.AMOUNT)
+            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            runCurrent()
+            viewModel.save(AmountDraft(AmountKind.MORE, "5"))
+            assertEquals(Amount.Calculated(-10), record().amount)
+            assertNotNull(viewModel.form.value)
+            viewModel.save(AmountDraft(AmountKind.MORE, "5"))
+            assertEquals(Amount.Calculated(5), record().amount)
+            assertNull(viewModel.form.value)
         }
 }

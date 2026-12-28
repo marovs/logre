@@ -20,6 +20,7 @@ import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
 import logre.domain.ShownMeal
+import logre.domain.Weight
 import logre.domain.mealsOn
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -82,7 +83,15 @@ class TodayContentTest {
 
     @Before
     fun setUp() =
-        compose.setContent { TodayContent(state, refused, actions, onDogs = {}, onFood = { calls += "food $it" }) }
+        compose.setContent {
+            TodayContent(
+                state = state,
+                refused = refused,
+                actions = actions,
+                onDogs = { calls += "dogs $it" },
+                onFood = { calls += "food $it" },
+            )
+        }
 
     private fun text(
         @StringRes id: Int,
@@ -165,6 +174,17 @@ class TodayContentTest {
         for (advice in listOf(R.string.stopped_no_food, R.string.stopped_no_meals, R.string.settings_missing)) {
             assertShown(text(advice), 0)
         }
+    }
+
+    @Test
+    fun aWeightThatWaitsForAnAnswerIsToldAboutWhileTheOldGramsStillShow() {
+        assertShown(text(R.string.stopped_weight_question), 0)
+        val now = puppy.dog.createdAt.plusSeconds(86_400)
+        state = ready(puppy.copy(weights = puppy.weights + Weight("low", 3_200, now, now)))
+        assertShown(text(R.string.stopped_weight_question))
+        assertGramsShown(6)
+        compose.onNodeWithText(text(R.string.open_dog, puppy.dog.name)).performScrollTo().performClick()
+        assertEquals(listOf("dogs ${puppy.dog.id}"), calls)
     }
 
     @Test

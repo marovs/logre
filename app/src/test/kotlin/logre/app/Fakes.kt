@@ -29,6 +29,7 @@ import logre.domain.UsualMeal
 import logre.domain.Weight
 import logre.domain.WeightChange
 import logre.domain.decided
+import logre.domain.withChanges
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -131,8 +132,10 @@ class FakeDogs(
         mix: FoodMix?,
     ) {
         edit(dogId) { record ->
+            val stored = record.foods.find { it.id == after.id }
+            val new = if (stored == null || before == null) after else stored.withChanges(before, after)
             record.copy(
-                foods = record.foods.filter { it.id != after.id } + after,
+                foods = record.foods.filter { it.id != after.id } + new.copy(deleted = after.deleted),
                 settings = record.settings + listOfNotNull(mix?.stored()),
             )
         }

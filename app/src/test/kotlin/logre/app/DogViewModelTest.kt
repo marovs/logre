@@ -21,6 +21,7 @@ import logre.domain.DogRecord
 import logre.domain.LifeStage
 import logre.domain.Setting
 import logre.domain.Sex
+import logre.domain.Weight
 import logre.domain.WeightDraft
 import logre.domain.WeightOutcome
 import java.time.Instant
@@ -360,5 +361,42 @@ class DogViewModelTest {
             viewModel.save(puppy.copy(low = "7", high = "9"), null)
             runCurrent()
             assertEquals(AdultWeight(8_000, 9_000), viewModel.record().adultWeight)
+        }
+
+    @Test
+    fun `an adult weight that somebody else has changed is not replaced without a word`() =
+        runTest {
+            val viewModel = open()
+            viewModel.add("3,4", puppy.copy(low = "7", high = "9"))
+            runCurrent()
+            viewModel.startEditing(viewModel.id(), reviewsAdultWeight = false)
+            clock.now = clock.now.plusSeconds(1)
+            dogs.edit(viewModel.id()) { it.copy(settings = it.settings + range(8_000)) }
+            runCurrent()
+            val typed = puppy.copy(low = "6", high = "9")
+            viewModel.save(typed, null)
+            runCurrent()
+            assertEquals(AdultWeight(8_000, 9_000), viewModel.record().adultWeight)
+            assertTrue(assertNotNull(viewModel.form.value).isWarned)
+            clock.now = clock.now.plusSeconds(1)
+            viewModel.save(typed, null)
+            runCurrent()
+            assertEquals(AdultWeight(6_000, 9_000), viewModel.record().adultWeight)
+        }
+
+    @Test
+    fun `an edit tells which weight is used now, also when it was logged after the form was opened`() =
+        runTest {
+            val viewModel = open()
+            viewModel.add("3,4", puppy.copy(low = "7", high = "9"))
+            runCurrent()
+            viewModel.startEditing(viewModel.id(), reviewsAdultWeight = false)
+            clock.now = clock.now.plusSeconds(1)
+            dogs.edit(viewModel.id()) { it.copy(weights = it.weights + Weight("new", 3_500, clock.now, clock.now)) }
+            runCurrent()
+            viewModel.save(puppy.copy(low = "7,5", high = "9"), null)
+            runCurrent()
+            val edit = dogs.edits.single()
+            assertEquals("new" to "new", edit.usedBefore?.id to edit.usedAfter?.id)
         }
 }

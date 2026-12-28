@@ -32,6 +32,7 @@ import logre.domain.MealEntry
 import logre.domain.MealStatus
 import logre.domain.ServedFood
 import logre.domain.ShownMeal
+import logre.domain.question
 
 @Composable
 fun TodayScreen(
@@ -125,6 +126,10 @@ private fun Day(
     val plan = shown.plan
     if (plan is DayPlan.NotCalculated) {
         NotCalculated(plan.reasons, state.current)
+    } else if (shown.record.review?.question != null) {
+        Text(stringResource(R.string.stopped_weight_question), color = MaterialTheme.colorScheme.error)
+    }
+    if (plan is DayPlan.NotCalculated || shown.record.review?.question != null) {
         OutlinedButton(onClick = { onDogs(dog.id) }) { Text(stringResource(R.string.open_dog, dog.name)) }
     }
     for (meal in shown.meals) {

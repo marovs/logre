@@ -73,7 +73,7 @@ Everything below lives inside a dog.
 |---|---|---|
 | `name`, `kind` | text, `dry` or `wet` | |
 | `kcalPerKg` | 100 to 9,000 | The app asks about unlikely values, such as 380 for dry food |
-| `bag`? | `gramsPerDay`, `dogGrams`, `readOn` | What the bag said, for which weight, and when. The app asks for a new reading when the dog's weight has moved more than 10%, and for a puppy after four weeks |
+| `bag`? | `gramsPerDay`, `dogGrams`, `readOn` | What the bag said, for which weight, and when. The app asks for a new reading when the dog's weight has moved more than 10%, and for a puppy after four weeks. If the bag still says the same, a person can confirm it, and that only changes `readOn` |
 
 The first food becomes the whole mix in the same write, because there is nothing to choose. After that, adding a food changes no amounts until someone changes the shares. The app doesn't offer to delete a food that the mix uses.
 
