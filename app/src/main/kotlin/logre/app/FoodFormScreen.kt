@@ -49,7 +49,9 @@ import logre.domain.MealSlotDraft
 import logre.domain.MealSlotsDraft
 import logre.domain.MealSlotsProblem
 import logre.domain.UsualMeal
+import logre.domain.changesBag
 import logre.domain.check
+import logre.domain.confirmation
 import logre.domain.energyQuestion
 import logre.domain.parseWhole
 import logre.domain.preview
@@ -71,10 +73,18 @@ fun FoodFormScreen(
 ) {
     val now = state?.recordFor(form)?.let { Now(it, state.today) }
     when (form.kind) {
-        FoodForm.Kind.FOOD -> FoodFields(form, now, viewModel::save, viewModel::setDeleted, viewModel::closeForm)
-        FoodForm.Kind.SHARES -> Shares(form, now, viewModel::save, viewModel::closeForm)
-        FoodForm.Kind.MEALS -> Meals(form, now, viewModel::save, viewModel::closeForm)
-        FoodForm.Kind.AMOUNT -> AmountFields(form, now, viewModel::save, viewModel::closeForm)
+        FoodForm.Kind.FOOD ->
+            FoodFields(
+                form,
+                now,
+                viewModel::save,
+                viewModel::setDeleted,
+                viewModel::tryAgain,
+                viewModel::closeForm,
+            )
+        FoodForm.Kind.SHARES -> Shares(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        FoodForm.Kind.MEALS -> Meals(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        FoodForm.Kind.AMOUNT -> AmountFields(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
     }
 }
 
@@ -88,9 +98,20 @@ private class Now(
 private fun SaveButton(
     form: FoodForm,
     now: Now?,
+    onTryAgain: () -> Unit,
     onClick: () -> Unit,
-) = Button(onClick = onClick, enabled = now != null) {
-    Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save))
+) {
+    if (now == null) CannotSaveYet(onTryAgain)
+    Button(onClick = onClick, enabled = now != null) {
+        Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save))
+    }
+}
+
+/** Shown while the dog is being read, and when that fails. */
+@Composable
+internal fun CannotSaveYet(onTryAgain: () -> Unit) {
+    Text(stringResource(R.string.cannot_save_yet))
+    OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
 }
 
 /** Tells what somebody else has made of the thing this form changes. */
@@ -150,6 +171,7 @@ private fun FoodFields(
     now: Now?,
     onSave: (FoodDraft) -> Unit,
     onSetDeleted: (String, Food, Boolean) -> Unit,
+    onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
     val food = form.food
@@ -165,6 +187,10 @@ private fun FoodFields(
 
     Form(stringResource(if (food == null) R.string.add_food else R.string.edit_food), onClose) {
         ChangedMeanwhile(form, now) { record -> described(record.foods.find { it.id == food?.id }) }
+        val bagNow = now?.run { record.foods.find { it.id == food?.id }?.bag }
+        if (food != null && now != null && bagNow != food.bag && draft.changesBag(food)) {
+            Text(stringResource(R.string.bag_replaced))
+        }
         Field(
             label = stringResource(R.string.food_name),
             value = draft.name,
@@ -219,7 +245,7 @@ private fun FoodFields(
             }
         }
         if (isChecked && problems.isNotEmpty()) Problem(stringResource(R.string.form_has_problems))
-        SaveButton(form, now) {
+        SaveButton(form, now, onTryAgain) {
             isChecked = true
             if (problems.isEmpty()) onSave(draft)
         }
@@ -270,6 +296,7 @@ private fun Shares(
     form: FoodForm,
     now: Now?,
     onSave: (FoodMixDraft) -> Unit,
+    onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
     var draft by rememberSaved { form.before.toFoodMixDraft() }
@@ -308,7 +335,7 @@ private fun Shares(
                 ),
             )
         }
-        SaveButton(form, now) {
+        SaveButton(form, now, onTryAgain) {
             isChecked = true
             if (problem == null) onSave(draft)
         }
@@ -320,6 +347,7 @@ private fun Meals(
     form: FoodForm,
     now: Now?,
     onSave: (MealSlotsDraft) -> Unit,
+    onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
     val saved = form.before.savedMealSlots
@@ -351,7 +379,7 @@ private fun Meals(
             val text = if (problem == MealSlotsProblem.SUM) R.string.sum_problem else R.string.form_has_problems
             Problem(stringResource(text))
         }
-        SaveButton(form, now) {
+        SaveButton(form, now, onTryAgain) {
             isChecked = true
             if (problem == null) onSave(draft)
         }
@@ -406,16 +434,19 @@ private fun AmountFields(
     form: FoodForm,
     now: Now?,
     onSave: (AmountDraft) -> Unit,
+    onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
     var draft by rememberSaved { form.before.amount.toDraft() }
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = now?.let { draft.problem(it.record, it.today) }
-    val estimate = now?.run { record.plan(today).estimate } as? Estimate.Calculated
+    val estimate = now?.run { record.plan(today).estimate }
+    val confirmation = estimate?.let { confirmation(it) }
+    val isConfirmed = confirmation != null && draft.confirmation == confirmation
     Form(stringResource(R.string.change_amount), onClose) {
         ChangedMeanwhile(form, now) { amount(it.amount) }
         Text(stringResource(R.string.amount_help))
-        if (estimate != null) Text(stringResource(R.string.logre_estimate, kcal(estimate.kcal)))
+        if (estimate is Estimate.Calculated) Text(stringResource(R.string.logre_estimate, kcal(estimate.kcal)))
         Choice(
             label = stringResource(R.string.amount),
             options =
@@ -433,7 +464,7 @@ private fun AmountFields(
             Field(
                 label = stringResource(if (isPinned) R.string.kcal_per_day else R.string.percent),
                 value = draft.number,
-                onChange = { draft = draft.copy(number = it, isConfirmed = false) },
+                onChange = { draft = draft.copy(number = it, confirmation = null) },
                 problem =
                     if (isChecked && problem == AmountProblem.NUMBER) {
                         stringResource(
@@ -452,14 +483,16 @@ private fun AmountFields(
         }
         Preview(now) { draft.preview(it) }
         if (isChecked && problem == AmountProblem.TOO_LITTLE_FOOD) Problem(stringResource(R.string.stopped_too_little))
-        if (isChecked && (problem == AmountProblem.UNUSUAL || draft.isConfirmed)) {
+        if (isChecked && (problem == AmountProblem.UNUSUAL || isConfirmed)) {
             Text(
-                stringResource(if (estimate == null) R.string.amount_unchecked else R.string.amount_unusual),
+                stringResource(
+                    if (estimate is Estimate.Calculated) R.string.amount_unusual else R.string.amount_unchecked,
+                ),
                 color = MaterialTheme.colorScheme.error,
             )
-            Confirmation(draft.isConfirmed) { draft = draft.copy(isConfirmed = it) }
+            Confirmation(isConfirmed) { draft = draft.copy(confirmation = confirmation.takeIf { _ -> it }) }
         }
-        SaveButton(form, now) {
+        SaveButton(form, now, onTryAgain) {
             isChecked = true
             if (problem == null) onSave(draft)
         }

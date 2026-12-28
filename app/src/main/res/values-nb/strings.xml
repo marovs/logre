@@ -235,6 +235,8 @@
     <string name="changed_meanwhile">Noen andre har endret dette siden du åpnet det. Nå: %1$s</string>
     <string name="save_again">Lagre for å erstatte det med ditt. Gå tilbake for å beholde det.</string>
     <string name="only_yours_saved">Bare det du selv har endret, blir lagret.</string>
+    <string name="bag_replaced">Begge tallene fra posen erstattes med dine.</string>
+    <string name="cannot_save_yet">Du kan lagre når hunden er lest inn.</string>
     <string name="save_anyway">Lagre likevel</string>
     <string name="not_set">ikke satt</string>
     <string name="fed_as_puppy">får mat som valp</string>

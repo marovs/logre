@@ -136,6 +136,10 @@ fun FoodDraft.check(
         ?: Food(id, name, kind, kcalPerKg, bag)
 }
 
+/** The figures from the bag are stored together, so a change of either replaces both. */
+fun FoodDraft.changesBag(before: Food): Boolean =
+    parseWhole(bagGrams) != before.bag?.gramsPerDay || parseWeight(bagKilos) != before.bag?.dogGrams
+
 fun Food.toDraft(decimalSeparator: Char): FoodDraft =
     FoodDraft(
         name = name,

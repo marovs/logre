@@ -364,6 +364,25 @@ class DogViewModelTest {
         }
 
     @Test
+    fun `confirming an untouched adult weight never replaces a newer one, however often it is saved`() =
+        runTest {
+            val viewModel = open()
+            viewModel.add("3,4", puppy.copy(low = "7", high = "9"))
+            runCurrent()
+            viewModel.startEditing(viewModel.id(), reviewsAdultWeight = true)
+            clock.now = clock.now.plusSeconds(1)
+            dogs.edit(viewModel.id()) { it.copy(settings = it.settings + range(8_000)) }
+            runCurrent()
+            clock.now = clock.now.plusSeconds(1)
+            repeat(2) {
+                viewModel.save(puppy.copy(low = "7", high = "9"), null)
+                runCurrent()
+            }
+            assertNull(viewModel.form.value)
+            assertEquals(AdultWeight(8_000, 9_000), viewModel.record().adultWeight)
+        }
+
+    @Test
     fun `an adult weight that somebody else has changed is not replaced without a word`() =
         runTest {
             val viewModel = open()

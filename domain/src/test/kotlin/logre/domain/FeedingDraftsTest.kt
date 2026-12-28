@@ -34,7 +34,8 @@ class FeedingDraftsTest {
             record: DogRecord = puppy,
         ) {
             assertEquals(if (isAsked) AmountProblem.UNUSUAL else null, draft.problem(record, today), "$draft")
-            assertNotNull(draft.copy(isConfirmed = true).check(record, today))
+            val confirmed = draft.copy(confirmation = confirmation(record.plan(today).estimate))
+            assertNotNull(confirmed.check(record, today))
         }
         assertAsked(false, AmountDraft(AmountKind.LESS, "30"))
         assertAsked(true, AmountDraft(AmountKind.LESS, "31"))
@@ -46,8 +47,17 @@ class FeedingDraftsTest {
     }
 
     @Test
+    fun `a confirmed amount is asked about again when the estimate has moved`() {
+        val draft = AmountDraft(AmountKind.PINNED, "300", confirmation = confirmation(puppy.plan(today).estimate))
+        assertNull(draft.problem(puppy, today))
+        val heavier = puppy.copy(weights = puppy.weights.map { it.copy(grams = it.grams + 300) })
+        assertIs<DayPlan.Calculated>(heavier.plan(today))
+        assertEquals(AmountProblem.UNUSUAL, draft.problem(heavier, today))
+    }
+
+    @Test
     fun `an amount that leaves meals empty is refused, also when it is confirmed`() {
-        val draft = AmountDraft(AmountKind.PINNED, "1", isConfirmed = true)
+        val draft = AmountDraft(AmountKind.PINNED, "1", confirmation = confirmation(puppy.plan(today).estimate))
         assertEquals(AmountProblem.TOO_LITTLE_FOOD, draft.problem(puppy, today))
         assertNull(draft.check(puppy, today))
     }

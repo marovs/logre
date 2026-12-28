@@ -17,12 +17,19 @@ fun Amount.isUnusual(estimate: Estimate): Boolean =
 
 enum class AmountKind { AS_CALCULATED, LESS, MORE, PINNED }
 
+/** The estimate that a person was shown when they said that an unusual amount is meant. Null if there was none. */
+data class AmountConfirmation(
+    val estimateKcal: Double?,
+) : Serializable
+
+fun confirmation(estimate: Estimate) = AmountConfirmation((estimate as? Estimate.Calculated)?.kcal)
+
 /** What a person has typed about the amount, before any of it is checked. */
 data class AmountDraft(
     val kind: AmountKind,
     val number: String = "",
-    /** The person has said that an unusual amount is meant. */
-    val isConfirmed: Boolean = false,
+    /** Counts only while the estimate is the same. */
+    val confirmation: AmountConfirmation? = null,
 ) : Serializable
 
 enum class AmountProblem { NUMBER, TOO_LITTLE_FOOD, UNUSUAL }
@@ -46,7 +53,7 @@ fun AmountDraft.problem(
     return when {
         plan is DayPlan.NotCalculated && NotCalculatedReason.TOO_LITTLE_FOOD in plan.reasons ->
             AmountProblem.TOO_LITTLE_FOOD
-        !isConfirmed && amount.isUnusual(plan.estimate) -> AmountProblem.UNUSUAL
+        confirmation != confirmation(plan.estimate) && amount.isUnusual(plan.estimate) -> AmountProblem.UNUSUAL
         else -> null
     }
 }

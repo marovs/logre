@@ -3,8 +3,10 @@ package logre.app
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import logre.domain.Amount
+import logre.domain.BagReading
 import logre.domain.DogRecord
 import logre.domain.savedMealSlots
 import org.junit.Assert.assertEquals
@@ -102,6 +105,7 @@ class FoodRecreationTest {
     ) = compose.onNode(hasSetTextAction() and hasText(text(label))).performScrollTo()
 
     private fun saveForm() {
+        compose.waitUntilAtLeastOneExists(hasText(text(R.string.save)) and isEnabled(), 20_000)
         tap(text(R.string.save))
         compose.waitForIdle()
     }
@@ -149,6 +153,20 @@ class FoodRecreationTest {
         tap(text(R.string.save_anyway))
         compose.waitForIdle()
         assertEquals(Amount.Calculated(0), stored("Bob").amount)
+    }
+
+    @Test
+    fun aFoodFormSaysThatBothFiguresFromTheBagAreReplaced() {
+        val bob = puppy("Bob")
+        val dry = bob.foods.first { it.id == "dry" }
+        val read = dry.copy(bag = BagReading(170, 3_400, clock.today(session)))
+        compose.runOnIdle { viewModel.open("Bob", FoodForm.Kind.FOOD, dry) }
+        waitFor(text(R.string.bag_grams))
+        waiting { FirestoreDogRepository(phone.firestore, clock).saveFood(session, "Bob", dry, read) }
+        waitFor(text(R.string.only_yours_saved))
+        compose.onAllNodes(hasText(text(R.string.bag_replaced))).assertCountEquals(0)
+        field(R.string.bag_grams).performTextInput("180")
+        waitFor(text(R.string.bag_replaced))
     }
 
     @Test

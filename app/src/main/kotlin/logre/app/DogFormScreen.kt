@@ -28,6 +28,8 @@ import logre.domain.DogRecord
 import logre.domain.LifeStage
 import logre.domain.Sex
 import logre.domain.WeightDraft
+import logre.domain.changesAdultWeight
+import logre.domain.changesLifeStage
 import logre.domain.needsAdultFields
 import logre.domain.problems
 import logre.domain.toDraft
@@ -40,6 +42,7 @@ fun DogFormScreen(
     now: DogRecord?,
     today: LocalDate,
     onSave: (DogDraft, WeightDraft?) -> Unit,
+    onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
     val before = form.before
@@ -81,7 +84,9 @@ fun DogFormScreen(
                 onChange = { draft = draft.copy(birthDate = it) },
                 problem = problem(DogField.BIRTH_DATE, R.string.birth_date_problem),
             )
-            if (now != null && now.dog.birthDate != before?.dog?.birthDate) Changed(day(now.dog.birthDate))
+            if (before != null && now != null && now.dog.birthDate != before.dog.birthDate) {
+                Changed(day(now.dog.birthDate), isReplaced = draft.birthDate != before.dog.birthDate)
+            }
             Choice(
                 label = stringResource(R.string.sex),
                 options =
@@ -101,8 +106,9 @@ fun DogFormScreen(
             )
             Text(stringResource(R.string.adult_weight), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.adult_weight_hint))
-            if (now != null && now.adultWeight != before?.adultWeight) {
-                Changed(now.adultWeight?.let { kilos(it) } ?: stringResource(R.string.not_set))
+            if (before != null && now != null && now.adultWeight != before.adultWeight) {
+                val range = now.adultWeight?.let { kilos(it) } ?: stringResource(R.string.not_set)
+                Changed(range, isReplaced = draft.changesAdultWeight(before))
             }
             Field(
                 label = stringResource(R.string.lowest),
@@ -117,7 +123,9 @@ fun DogFormScreen(
                 problem = problem(DogField.ADULT_WEIGHT, R.string.adult_weight_problem),
                 keyboard = KeyboardType.Decimal,
             )
-            if (now != null && now.lifeStage != before?.lifeStage) Changed(stage(now.lifeStage))
+            if (before != null && now != null && now.lifeStage != before.lifeStage) {
+                Changed(stage(now.lifeStage), isReplaced = draft.changesLifeStage(today, before))
+            }
             if (draft.needsAdultFields(today, before)) {
                 Text(stringResource(R.string.adult_dog))
                 Field(
@@ -141,8 +149,10 @@ fun DogFormScreen(
             }
             val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
             if (hasProblems) Problem(stringResource(R.string.form_has_problems))
+            val canSave = before == null || now != null
+            if (!canSave) CannotSaveYet(onTryAgain)
             Button(
-                enabled = before == null || now != null,
+                enabled = canSave,
                 onClick = {
                     isChecked = true
                     if (problems.isEmpty() && weightProblems.isEmpty()) {
@@ -155,9 +165,12 @@ fun DogFormScreen(
 }
 
 @Composable
-private fun Changed(value: String) {
+private fun Changed(
+    value: String,
+    isReplaced: Boolean,
+) {
     ChangedMeanwhile(value)
-    Text(stringResource(R.string.only_yours_saved))
+    Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
 }
 
 @Composable

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.domain.DogRecord
+import logre.domain.FoodMix
 import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
@@ -185,6 +186,16 @@ class TodayContentTest {
         assertGramsShown(6)
         compose.onNodeWithText(text(R.string.open_dog, puppy.dog.name)).performScrollTo().performClick()
         assertEquals(listOf("dogs ${puppy.dog.id}"), calls)
+    }
+
+    @Test
+    fun aWeightThatWaitsForAnAnswerIsToldAboutAlsoWhenThereIsNoFoodYet() {
+        val now = puppy.dog.createdAt.plusSeconds(86_400)
+        val waiting = puppy.copy(weights = puppy.weights + Weight("low", 3_200, now, now))
+        state = ready(waiting.copy(settings = waiting.settings.filterNot { it.value is FoodMix }))
+        assertShown(text(R.string.stopped_no_food))
+        assertShown(text(R.string.stopped_weight_question))
+        assertShown(text(R.string.open_dog, puppy.dog.name))
     }
 
     @Test

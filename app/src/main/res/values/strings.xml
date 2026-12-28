@@ -236,6 +236,8 @@
     <string name="changed_meanwhile">Somebody else has changed this since you opened it. Now: %1$s</string>
     <string name="save_again">To replace it with yours, save. To keep it, go back.</string>
     <string name="only_yours_saved">Only what you have changed yourself is saved.</string>
+    <string name="bag_replaced">Both figures from the bag are replaced with yours.</string>
+    <string name="cannot_save_yet">You can save once the dog has been read.</string>
     <string name="save_anyway">Save anyway</string>
     <string name="not_set">not set</string>
     <string name="fed_as_puppy">fed as a puppy</string>

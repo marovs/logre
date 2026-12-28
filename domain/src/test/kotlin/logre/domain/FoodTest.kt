@@ -115,4 +115,15 @@ class FoodTest {
         assertTrue(check(fedPuppy(), BagReading(100, 3_470, today.minusWeeks(4))).isOutdated)
         assertFalse(check(fedPuppy(), BagReading(100, 3_470, today.minusDays(27))).isOutdated)
     }
+
+    @Test
+    fun `the figures from the bag are replaced together`() {
+        val shown = food("dry", 3_800).copy(bag = BagReading(170, 3_400, born))
+        val draft = shown.toDraft(',')
+        assertFalse(draft.changesBag(shown))
+        assertFalse(draft.copy(energy = "3900", bagKilos = "3,40").changesBag(shown))
+        assertTrue(draft.copy(bagGrams = "180").changesBag(shown))
+        assertTrue(draft.copy(bagGrams = "", bagKilos = "").changesBag(shown))
+        assertFalse(food("dry", 3_800).run { toDraft(',').changesBag(this) })
+    }
 }

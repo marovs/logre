@@ -28,6 +28,7 @@ import logre.domain.MealSlotsDraft
 import logre.domain.Weight
 import logre.domain.bagChecks
 import logre.domain.check
+import logre.domain.confirmation
 import logre.domain.problem
 import logre.domain.savedMealSlots
 import logre.domain.toDraft
@@ -252,6 +253,8 @@ class FoodViewModelTest {
             assertEquals(read.copy(readOn = today), check().bag)
         }
 
+    private fun confirmed() = confirmation(record().plan(today).estimate)
+
     @Test
     fun `mistakes and unlikely amounts store nothing and keep the form open`() =
         runTest {
@@ -265,7 +268,7 @@ class FoodViewModelTest {
             assertNotNull(viewModel.form.value)
             viewModel.open("Ada", FoodForm.Kind.AMOUNT)
             viewModel.save(AmountDraft(AmountKind.PINNED, "50"))
-            viewModel.save(AmountDraft(AmountKind.PINNED, "1", isConfirmed = true))
+            viewModel.save(AmountDraft(AmountKind.PINNED, "1", confirmed()))
             assertNotNull(viewModel.form.value)
             assertEquals(before, record())
         }
@@ -313,7 +316,7 @@ class FoodViewModelTest {
             viewModel.save(AmountDraft(AmountKind.PINNED, "360"))
             assertEquals(Amount.Calculated(0), record().amount)
             assertNotNull(viewModel.form.value)
-            viewModel.save(AmountDraft(AmountKind.PINNED, "360", isConfirmed = true))
+            viewModel.save(AmountDraft(AmountKind.PINNED, "360", confirmed()))
             assertEquals(Amount.Pinned(360), record().amount)
         }
 

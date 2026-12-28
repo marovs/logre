@@ -79,7 +79,9 @@ fun DogScreen(
         val ready = state as? DogState.Ready
         val now = ready?.shown?.takeIf { it.dog.id == open.before?.dog?.id }
         val today = ready?.today ?: open.today
-        key(open.id) { DogFormScreen(open, now, today, onSave = viewModel::save, onClose = viewModel::closeForm) }
+        key(open.id) {
+            DogFormScreen(open, now, today, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        }
     }
 }
 

@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.domain.DayPlan
 import logre.domain.MealEntry
 import logre.domain.MealStatus
+import logre.domain.NotCalculatedReason
 import logre.domain.ServedFood
 import logre.domain.ShownMeal
 import logre.domain.question
@@ -124,12 +125,13 @@ private fun Day(
     )
     if (!state.current) Small(stringResource(R.string.not_current))
     val plan = shown.plan
-    if (plan is DayPlan.NotCalculated) {
-        NotCalculated(plan.reasons, state.current)
-    } else if (shown.record.review?.question != null) {
+    val reasons = (plan as? DayPlan.NotCalculated)?.reasons.orEmpty()
+    if (reasons.isNotEmpty()) NotCalculated(reasons, state.current)
+    val weightWaits = shown.record.review?.question != null
+    if (weightWaits && NotCalculatedReason.WEIGHT_NEEDS_DECISION !in reasons) {
         Text(stringResource(R.string.stopped_weight_question), color = MaterialTheme.colorScheme.error)
     }
-    if (plan is DayPlan.NotCalculated || shown.record.review?.question != null) {
+    if (reasons.isNotEmpty() || weightWaits) {
         OutlinedButton(onClick = { onDogs(dog.id) }) { Text(stringResource(R.string.open_dog, dog.name)) }
     }
     for (meal in shown.meals) {

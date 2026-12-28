@@ -105,14 +105,26 @@ fun DogDraft.check(
         sex = sex ?: return null,
         breed = breed.trim().ifEmpty { null },
         adultWeight = parseAdultWeight(low, high) ?: return null,
-        lifeStage =
-            if (needsAdultFields(today, before)) {
-                LifeStage.Adult(parseAdultGrams(target) ?: return null, activity ?: return null)
-            } else {
-                LifeStage.Puppy
-            },
+        lifeStage = lifeStage(today, before) ?: return null,
     )
 }
+
+private fun DogDraft.lifeStage(
+    today: LocalDate,
+    before: DogRecord?,
+): LifeStage? {
+    if (!needsAdultFields(today, before)) return LifeStage.Puppy
+    return LifeStage.Adult(parseAdultGrams(target) ?: return null, activity ?: return null)
+}
+
+/** Lowest and highest are one setting, so a change of either replaces both. */
+fun DogDraft.changesAdultWeight(before: DogRecord): Boolean = parseAdultWeight(low, high) != before.adultWeight
+
+/** Target weight and activity are one setting, so a change of either replaces both. */
+fun DogDraft.changesLifeStage(
+    today: LocalDate,
+    before: DogRecord,
+): Boolean = lifeStage(today, before) != before.lifeStage
 
 data class DogChange(
     val before: Dog,
@@ -146,14 +158,15 @@ fun DogRecord.wouldReplaceUnseen(
 /**
  * Compares with this record, which must be the one the person was shown when they started. What it leads to is worked
  * out from [now]. With [confirmsAdultWeight] the range is stored even if it is the same, because saving it answers
- * the questions about it.
+ * the questions about it. That doesn't go for a range that somebody else has replaced.
  */
 fun DogRecord.changeDog(
     checked: CheckedDog,
     confirmsAdultWeight: Boolean = false,
     now: DogRecord = this,
 ): DogChange {
-    val adultWeight = checked.adultWeight.takeIf { it != adultWeight || confirmsAdultWeight }
+    val confirms = confirmsAdultWeight && now.adultWeight == adultWeight
+    val adultWeight = checked.adultWeight.takeIf { it != adultWeight || confirms }
     val lifeStage = checked.lifeStage.takeIf { it != lifeStage }
     val birthDate = if (checked.birthDate == dog.birthDate) now.dog.birthDate else checked.birthDate
     return DogChange(
@@ -167,7 +180,7 @@ fun DogRecord.changeDog(
             ),
         settings =
             listOfNotNull(
-                adultWeight?.takeIf { it != now.adultWeight || confirmsAdultWeight },
+                adultWeight?.takeIf { it != now.adultWeight || confirms },
                 lifeStage?.takeIf { it != now.lifeStage },
             ),
         usedBefore = now.review?.inUse,
