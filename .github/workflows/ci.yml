@@ -71,11 +71,18 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # The runner's preinstalled tools can't read API level 37.0. Without them, the next step installs newer ones.
       - run: sudo rm -rf "$ANDROID_HOME/cmdline-tools"
+      - name: Make room for the emulator
+        run: |
+          ./gradlew --stop
+          sudo rm -rf "$ANDROID_HOME/ndk" /usr/share/dotnet
+          df -h "$HOME"
+          free -m
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: "37.0"
           target: google_apis
           arch: x86_64
           profile: medium_phone
+          emulator-boot-timeout: 300
           working-directory: firebase
           script: npm run test:android
