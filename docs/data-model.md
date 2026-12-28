@@ -143,14 +143,29 @@ Household ID, reminder choices, quiet hours, scheduled alarms and the list of un
 **1. The weight to use.** Go through the weights by `measuredAt`, skipping deleted ones, starting with nothing:
 - decision is yes: use it
 - decision is no: skip it
-- no decision, and it is the first weight: use it if it fits the age and adult range, otherwise hold it
+- no decision, and entered (`createdAt`) after a weight that was measured later: hold it as history until someone says yes to it. A later weight that is deleted or refused doesn't count, so deleting or refusing one can let this weight in. See *Keeping the weight in use* below
+- no decision, and nothing is in use yet: use it if it is within 15 percentage points of the growth area, otherwise hold it and ask
 - no decision, puppy, lower than the weight in use: **hold it**. Ask for a decision if it is more than 2% lower
-- no decision, and the gain is unusual: hold it and ask
+- no decision, and the gain is more than 15 percentage points above the growth expected since the weight in use: hold it and ask. A small gain is used, because holding it would feed a slow-growing puppy too little
 - otherwise: use it
+
+Percentage points are of the adult weight: the middle of the range for a gain. For the first weight, the lower limit uses `lowGrams` and the upper `highGrams`. Today's adult range and life stage judge the whole history, so correcting a mistyped range also corrects what was held because of it. Changing the range can hold a weight that was in use, too, and the plan then follows an older weight until someone answers. The growth curve keeps its week 8 and week 52 values outside that time.
+
+**Keeping the weight in use.** Changing one weight can change how the others are judged. If a change to a weight that is *not* in use would leave a puppy with a lower weight in use, or none, the app stores `decision` yes on the weight that was in use, in the same write. The food then stays where it was. `weightToConfirm` in `:domain` finds that weight and says whether to ask about it.
+- If the weight that was in use would now need a decision, the app also asks about it at once. No answer keeps it.
+- A change that raises the weight in use goes through.
+- Changing the weight that is in use, saying yes to a lower one, or moving an approved one to a later day is a person's own choice. It takes effect, with old and new grams shown.
+
+Two offline phones can still lower the weight in use when they sync: by logging contradicting weights, or when one corrects an old weight and the other logs the newest. The app then asks.
 
 **2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range, life stage, food mix and meal slots are required when adding a dog.
 
 **3. Kcal, foods and meals** as described in the plan.
+- **When it stops.** In the puppy stage, nothing is calculated while the dog weighs more than `highGrams`, until the range covers it. Saving the same range again is not enough. It also stops when the estimate is lower than for a low-activity adult of the same weight, which happens only when the range is wide. The app then asks for a narrower one.
+- These checks look at the estimate before the percentage. Ten percent less is always ten percent less, never "not calculated".
+- A pinned amount needs no estimate, so it works while the calculation is stopped. The treat share is taken from it too.
+- On day *d* of a food change, the new food's share is `fromPercent` + (100 − `fromPercent`) × *d* / `days`.
+- A deleted food that the mix still needs gives "not calculated".
 
 Ties go to the newest `createdAt`, then the ID.
 
@@ -176,7 +191,8 @@ Ties go to the newest `createdAt`, then the ID.
 | Add a dog | Dog, foods, first settings and weight, together | Yes |
 | Log or correct a meal | Your entry only, replaced as a whole | Yes |
 | Log a weight, event or setting | One new document | Yes |
-| Correct an event, weight or food | The changed fields | Yes |
+| Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
+| Correct an event or food | The changed fields | Yes |
 | Undo | `deletedAt` | Yes |
 | Invite | Invite | No |
 | Join | Member and invite, in a transaction | No |
@@ -205,8 +221,9 @@ An offline phone can't know that someone else fed the dog. Today says so wheneve
 | **7.** A changes the meal slots, B logs a meal from the old ones | The meal still shows, marked as no longer in the plan |
 | **8.** Both start a nap | Two open naps. Someone deletes one |
 | **9.** A deletes an event, B corrects it | It stays deleted with B's correction, and undo brings that back |
-| **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **This is the one case where a correction can be lost.** Both are about the same entry, and the result is visible to both |
+| **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **A correction can be lost here, and a decision in example 12, but nowhere else.** Both are about the same entry, and the result is visible to both |
 | **11.** B is removed while offline and has unsent logs | The server rejects them and B's phone says so. It then clears its local copy |
+| **12.** A corrects an old weight, which confirms the one in use, while B refuses that one | The decision that reaches the server last wins, so B's "no" can be lost. Both see which weight is used, and B can refuse it again |
 
 ## Changing the model later
 
