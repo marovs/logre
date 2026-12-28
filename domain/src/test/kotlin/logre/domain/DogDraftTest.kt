@@ -116,4 +116,12 @@ class DogDraftTest {
         assertEquals(4_300, change.usedBefore?.grams)
         assertEquals(2_300, change.usedAfter?.grams)
     }
+
+    @Test
+    fun `the same range is stored only when the person was asked about it`() {
+        val shown = record(listOf(weight(3_400, dayOld(84))))
+        val checked = checkNotNull(shown.toDraft(',').check(born.plusDays(90), shown))
+        assertEquals(emptyList(), shown.changeDog(checked).settings)
+        assertEquals(listOf<SettingValue>(AdultWeight(7_000, 9_000)), shown.changeDog(checked, true).settings)
+    }
 }

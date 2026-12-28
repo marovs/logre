@@ -35,14 +35,18 @@ enum class AdultWeightQuestion { A_MONTH_HAS_PASSED, OUTSIDE_THE_GROWTH_AREA, NE
 
 private const val NEAR_ADULT_PERCENT = 90
 
+/** When somebody last saved the range in force, also if it was the same one again. */
+val DogRecord.adultWeightSavedAt: Instant? get() = settings.adultWeightInForce()?.effectiveFrom
+
 /**
  * Why to ask whether the adult weight is still right. Saving a range, also the same one, answers every question
- * raised so far. The two about growth come back when the dog leaves the area or passes the limit again.
+ * raised so far. The two about growth come back when the dog leaves the area or passes the limit again. Going from
+ * above the area to below it, or the other way, also counts as leaving it.
  */
 fun DogRecord.adultWeightQuestions(clock: Clock): Set<AdultWeightQuestion> {
     val adultWeight = adultWeight ?: return emptySet()
     if (lifeStage != LifeStage.Puppy) return emptySet()
-    val answered = settings.adultWeightInForce()?.effectiveFrom ?: return emptySet()
+    val answered = adultWeightSavedAt ?: return emptySet()
 
     fun Instant.day() = atZone(householdZone).toLocalDate()
 
@@ -58,7 +62,8 @@ fun DogRecord.adultWeightQuestions(clock: Clock): Set<AdultWeightQuestion> {
 
     return buildSet {
         if (clock.instant().day() >= answered.day().plusMonths(1)) add(AdultWeightQuestion.A_MONTH_HAS_PASSED)
-        if (startedSinceAnswer { growthAt(it)?.position in OUTSIDE }) {
+        val position = used.lastOrNull()?.let { growthAt(it)?.position }
+        if (position in OUTSIDE && startedSinceAnswer { growthAt(it)?.position == position }) {
             add(AdultWeightQuestion.OUTSIDE_THE_GROWTH_AREA)
         }
         if (

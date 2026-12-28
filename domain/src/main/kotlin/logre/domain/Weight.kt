@@ -1,5 +1,6 @@
 package logre.domain
 
+import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -12,7 +13,7 @@ data class Weight(
     val decision: WeightDecision? = null,
     val deleted: Boolean = false,
     val changedAt: Instant = createdAt,
-) {
+) : Serializable {
     init {
         require(grams in 50..120_000) { "Invalid weight: $grams g" }
     }
@@ -23,7 +24,7 @@ data class Weight(
 data class WeightDecision(
     val use: Boolean,
     val grams: Int,
-)
+) : Serializable
 
 enum class WeightOutcome(
     val needsDecision: Boolean,
@@ -40,12 +41,12 @@ enum class WeightOutcome(
 data class ReviewedWeight(
     val weight: Weight,
     val outcome: WeightOutcome,
-)
+) : Serializable
 
 data class WeightReview(
     val inUse: Weight?,
     val weights: List<ReviewedWeight>,
-)
+) : Serializable
 
 private const val UNUSUAL_POINTS = 15.0
 private const val LOSS_TO_ASK_ABOUT_PERCENT = 2

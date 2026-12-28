@@ -1,5 +1,6 @@
 package logre.domain
 
+import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -11,9 +12,9 @@ data class Setting(
     val effectiveFrom: Instant,
     val createdAt: Instant,
     val deletedAt: Instant? = null,
-)
+) : Serializable
 
-sealed interface SettingValue
+sealed interface SettingValue : Serializable
 
 data class AdultWeight(
     val lowGrams: Int,
@@ -82,7 +83,7 @@ data class MealSlots(
 data class MealSlot(
     val slotId: String,
     val percent: Int,
-)
+) : Serializable
 
 data class FoodMix(
     val parts: List<FoodPart>,
@@ -114,9 +115,9 @@ data class FoodPart(
     val foodId: String,
     val percent: Int,
     val change: FoodChange? = null,
-)
+) : Serializable
 
-sealed interface FoodChange {
+sealed interface FoodChange : Serializable {
     val toFoodId: String
     val isValid: Boolean
 
@@ -153,7 +154,7 @@ data class SettingsInForce(
     val foodMix: FoodMix?,
     val mealSlots: MealSlots?,
     val treatShare: TreatShare,
-)
+) : Serializable
 
 fun settingsInForce(
     settings: List<Setting>,

@@ -123,8 +123,14 @@ data class DogChange(
     val usedAfter: Weight?,
 )
 
-/** Compares with this record, which must be the one the person was shown when they started. */
-fun DogRecord.changeDog(checked: CheckedDog): DogChange =
+/**
+ * Compares with this record, which must be the one the person was shown when they started. With [confirmsAdultWeight]
+ * the range is stored even if it is the same, because saving it answers the questions about it.
+ */
+fun DogRecord.changeDog(
+    checked: CheckedDog,
+    confirmsAdultWeight: Boolean = false,
+): DogChange =
     DogChange(
         before = dog,
         after =
@@ -134,7 +140,11 @@ fun DogRecord.changeDog(checked: CheckedDog): DogChange =
                 sex = checked.sex,
                 breed = checked.breed,
             ),
-        settings = listOf(checked.adultWeight, checked.lifeStage).filter { it != adultWeight && it != lifeStage },
+        settings =
+            listOfNotNull(
+                checked.adultWeight.takeIf { it != adultWeight || confirmsAdultWeight },
+                checked.lifeStage.takeIf { it != lifeStage },
+            ),
         usedBefore = review?.inUse,
         usedAfter = judge(weights, checked.birthDate, checked.adultWeight, checked.lifeStage)?.inUse,
     )

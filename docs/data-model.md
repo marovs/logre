@@ -159,7 +159,13 @@ Percentage points are of the adult weight: the middle of the range for a gain. F
 
 Two offline phones can still lower the weight in use when they sync: by logging contradicting weights, or when one corrects an old weight and the other logs the newest. The app then asks.
 
-**Asking about the adult weight.** For a puppy, `adultWeightQuestions` in `:domain` asks when a calendar month has passed since the range was saved, when a weight in use leaves the growth area, and when one passes 90% of the middle of the range before the first birthday. Saving a range, also the same one, answers all three. The last two come back when the dog has been inside the area, or below the limit, and leaves it again, or when the weight that raised the question is changed. Below 8 weeks there is no curve to compare with.
+**Asking about the adult weight.** For a puppy, `adultWeightQuestions` in `:domain` asks when a calendar month has passed since the range was saved, when a weight in use leaves the growth area, and when one passes 90% of the middle of the range before the first birthday. Saving a range, also the same one, answers all three. The last two come back when the dog has been inside the area, or below the limit, and leaves it again, or when the weight that raised the question is changed. Going straight from above the area to below it, or the other way, also counts as leaving it. Below 8 weeks there is no curve to compare with.
+
+Three limits are accepted for v1:
+
+- "Still right" is stamped with the phone's clock. While that clock is behind the one that saved the range or the weight, the question stays.
+- "Still right" tapped offline can put back a range that someone else just changed. The newest wins. The question shows when the range was last saved.
+- An answer given before an older offline weight arrives also counts for that weight.
 
 **2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range, life stage, food mix and meal slots are required when adding a dog.
 

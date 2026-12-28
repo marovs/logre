@@ -74,6 +74,15 @@ class AdultWeightReviewTest {
     }
 
     @Test
+    fun `an answer about growing above the area says nothing about falling below it`() {
+        val answered = record(listOf(inside, weight(4_300, dayOld(85))), rangeFrom = dayOld(86))
+        assertEquals(emptySet(), answered.questionsAt(dayOld(87)))
+        val below = answered.copy(weights = answered.weights + weight(4_320, dayOld(150)))
+        assertEquals(Growth.Position.BELOW, below.growthAt(below.weights.last())?.position)
+        assertEquals(true, OUTSIDE_THE_GROWTH_AREA in below.questionsAt(dayOld(151)))
+    }
+
+    @Test
     fun `a first weight outside the area is asked about at once`() {
         val dog = record(listOf(weight(2_900, dayOld(84))), rangeFrom = dayOld(84))
         assertEquals(setOf(OUTSIDE_THE_GROWTH_AREA), dog.questionsAt(dayOld(84)))
