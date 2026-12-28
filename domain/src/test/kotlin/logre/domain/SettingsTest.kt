@@ -15,7 +15,7 @@ class SettingsTest {
 
     private fun inForce(vararg settings: Setting) = settingsInForce(settings.toList(), today, oslo)
 
-    private fun slots(vararg ids: String) = MealSlots(ids.map { MealSlot(it, 100 / ids.size) })
+    private fun slots(vararg ids: String) = MealSlots(ids.map { slot(it, 100 / ids.size) })
 
     private fun assertSlots(
         expected: Setting,
@@ -142,7 +142,7 @@ class SettingsTest {
         assertLimits(1..10_000) { Amount.Pinned(it) }
         assertLimits(0..50) { TreatShare(it) }
         assertLimits(50..120_000) { weight(it, dayOld(60)) }
-        assertLimits(100..9_000) { Food("dry", it) }
+        assertLimits(100..9_000) { food("dry", it) }
     }
 
     @Test
@@ -155,7 +155,7 @@ class SettingsTest {
         assertFalse(FoodMix(listOf(FoodPart("dry", 100, FoodChange.Paused("wet", 101)))).isValid)
         assertTrue(slots("breakfast", "dinner").isValid)
         assertFalse(slots("dinner", "dinner").isValid)
-        assertFalse(MealSlots(listOf(MealSlot("dinner", 90))).isValid)
+        assertFalse(MealSlots(listOf(slot("dinner", 90))).isValid)
         assertFalse(MealSlots(emptyList()).isValid)
     }
 }

@@ -74,12 +74,16 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `FirestoreSessions` signs in anonymously and founds a household on first start. It saves the IDs first, so a retry finishes the same household.
 - Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException` and `RefusedException`.
 - `DogRecord` in `:domain` holds a dog with its weights and settings. `changeWeight` works out everything one weight change must store together, so never write a weight without it.
-- The placeholder dog and the fixed `dinner` slot go away in step 3 of the plan. Until then `Session.dogId` is the placeholder, and `FirestoreDogRepository` leaves it out of the household's dogs.
+- `DogRecord.plan(date)` is where every amount of food comes from. It is worked out on each phone and never stored, except as `planned` in the entry of a logged meal. `DogRecord.mealsOn` pairs the plan with what was logged.
+- What a person types is a draft in `:domain` (`FoodDraft`, `MealSlotsDraft`, `AmountDraft`). What was shown when the form was opened only tells what the person changed. Every figure called "now", every estimate and every check comes from the record as it is now. If somebody else has changed the same thing meanwhile, the form says so and shows the new value before it saves.
+- Everything saved for a restart goes through `savedValue` or `rememberSaved`. They drop state from another version of the app instead of crashing.
 
 ## Easy to get wrong
 
 - A meal is one document, `{date}_{slotId}`, with one entry per person. The date is the household's, not the phone's. Write only your own entry, with `mergeFieldPaths`. A plain `set` would erase the other person's entry.
 - An offline write doesn't return until the server answers. Never make the screen wait for it. Where failing is better than queueing, as when founding, use a transaction.
+- Food, mix or meals missing from the phone may still be on the server. Never ask for them to be entered while the read is not current.
+- `Settings.mealSlots` are the meals as they were when the household's day began. `savedMealSlots` are the newest. The first ones apply at once.
 - Offline, a cached meal can look like nobody fed the dog. Show when it wasn't read from the server.
 - `waitForPendingWrites` also succeeds when the server refuses the write. `TwoPhonesTest` proves it.
 - A household and its first member are created together, and the dog in a later write, because the rules only see the membership once it is stored.

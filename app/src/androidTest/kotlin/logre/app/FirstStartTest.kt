@@ -13,6 +13,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.net.ServerSocket
@@ -21,6 +22,9 @@ import kotlin.time.Duration.Companion.seconds
 
 @RunWith(AndroidJUnit4::class)
 class FirstStartTest {
+    @get:Rule
+    val phones = Phones()
+
     private val clock = Clock.systemUTC()
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60.seconds, block) }
@@ -29,14 +33,14 @@ class FirstStartTest {
     fun aFirstStartWhereTheServerComesBackLaterFoundsOneHousehold() =
         test {
             val port = ServerSocket(0).use { it.localPort }
-            val phone = Phone.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val phone = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
             val settings = newSettings()
 
             suspend fun start() = runCatching { FirestoreSessions(phone.auth, phone.firestore, settings, clock).open() }
 
             assertTrue(start().exceptionOrNull() is NoConnectionException)
             val saved = settings.data.first()
-            assertEquals(4, saved.asMap().size)
+            assertEquals(3, saved.asMap().size)
 
             Relay(port, Backend.FIRESTORE_PORT).use {
                 var attempt = start()
@@ -44,7 +48,6 @@ class FirstStartTest {
                 val session = attempt.getOrThrow()
                 phone.firestore.waitForPendingWrites().await()
                 assertTrue(session.householdId in saved.asMap().values)
-                assertTrue(session.dogId in saved.asMap().values)
             }
             assertEquals(1, Admin.countHouseholdsFoundedBy(phone.uid))
         }
@@ -52,7 +55,7 @@ class FirstStartTest {
     @Test
     fun startingAgainAfterBeingInterruptedKeepsTheSameHousehold() =
         test {
-            val phone = Phone.start()
+            val phone = phones.start()
             val settings = newSettings()
             val first = FirestoreSessions(phone.auth, phone.firestore, settings, clock).open()
             settings.edit { it.remove(booleanPreferencesKey("founded")) }
@@ -66,7 +69,7 @@ class FirstStartTest {
     @Test
     fun aPhoneThatLostItsIdentityDoesNotStartOver() =
         test {
-            val phone = Phone.start()
+            val phone = phones.start()
             val settings = newSettings()
             val sessions = FirestoreSessions(phone.auth, phone.firestore, settings, clock)
             sessions.open()

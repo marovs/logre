@@ -1,12 +1,29 @@
 package logre.app
 
 import com.google.firebase.Timestamp
+import logre.domain.AdultWeight
+import logre.domain.Amount
+import logre.domain.FoodChange
+import logre.domain.FoodMix
+import logre.domain.FoodPart
+import logre.domain.LifeStage
+import logre.domain.MealEntry
 import logre.domain.MealKey
+import logre.domain.MealName
+import logre.domain.MealSlot
+import logre.domain.MealSlots
 import logre.domain.MealStatus
+import logre.domain.PlannedServing
+import logre.domain.ServedFood
+import logre.domain.TreatShare
+import logre.domain.UsualMeal
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 class MealFromFirestoreTest {
     private val key = MealKey(LocalDate.of(2026, 12, 28), "dinner")
@@ -23,8 +40,70 @@ class MealFromFirestoreTest {
     }
 
     @Test
+    fun `an entry from before the app had amounts is read without them`() {
+        val read = mealFrom(key, mapOf("ann" to entry)).entries.single()
+        assertEquals(emptyList(), read.foods)
+        assertNull(read.planned)
+    }
+
+    @Test
+    fun `everything in an entry is read back the same`() {
+        val served = ServedFood("dry", "Test", 62, 3_800)
+        val settings =
+            listOf(
+                AdultWeight(7_000, 9_000),
+                LifeStage.Puppy,
+                Amount.Pinned(400),
+                FoodMix(listOf(FoodPart("dry", 100, FoodChange.Paused("new", 20)))),
+                MealSlots(listOf(MealSlot("dinner", 100, MealName.Usual(UsualMeal.DINNER), LocalTime.of(17, 0)))),
+                TreatShare(5),
+            )
+        val now = Instant.parse("2026-12-28T17:00:00Z")
+        for (name in listOf(MealName.Own("Late"), MealName.Usual(UsualMeal.SUPPER), null)) {
+            for (weight in listOf(3_470, null)) {
+                val planned = PlannedServing(listOf(served), name, 497, weight, settings)
+                val full =
+                    MealEntry(
+                        by = "ann",
+                        doneBy = "bo",
+                        state = MealEntry.State.SKIPPED,
+                        at = now,
+                        deleted = true,
+                        loggedAt = now.plusSeconds(60),
+                        foods = listOf(served, served.copy(foodId = "wet")),
+                        planned = planned,
+                    )
+                val stored = full.fields(Timestamp(now)).stored()
+                assertEquals(full, mealFrom(key, mapOf("ann" to stored)).entries.single())
+            }
+        }
+    }
+
+    @Test
+    fun `a meal document is read by its date and slot, or not at all`() {
+        val stored = mapOf("date" to "2026-12-28", "slotId" to "dinner", "entries" to mapOf("ann" to entry))
+        assertEquals(key, mealFrom(stored)?.key)
+        for (bad in listOf("date" to "today", "date" to null, "slotId" to "a/b", "slotId" to 1L)) {
+            assertNull(mealFrom(stored + bad), "$bad")
+        }
+    }
+
+    @Test
+    fun `a plan this version can't read does not hide that the meal was given`() {
+        val meal = mealFrom(key, mapOf("ann" to entry + ("planned" to mapOf("calculator" to "new"))))
+        assertIs<MealStatus.Logged>(meal.status)
+        assertNull(meal.entries.single().planned)
+    }
+
+    @Test
     fun `entries this version can't read never look like a meal that wasn't given`() {
-        for (bad in listOf(emptyMap<String, Any>(), entry - "at", entry + ("state" to "new"), "text")) {
+        for (bad in listOf(
+            emptyMap<String, Any>(),
+            entry - "at",
+            entry + ("state" to "new"),
+            entry + ("foods" to "62 g"),
+            "text",
+        )) {
             assertEquals(MealStatus.Unreadable, mealFrom(key, mapOf("ann" to bad)).status)
         }
     }

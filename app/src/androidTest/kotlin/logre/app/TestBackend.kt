@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import org.junit.Assert.assertEquals
+import org.junit.rules.ExternalResource
 import java.io.Closeable
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -18,21 +20,26 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /** A separate Firebase client with its own identity and cache, like a second phone. */
-class Phone private constructor(
+class Phone(
     val auth: FirebaseAuth,
     val firestore: FirebaseFirestore,
 ) {
     val uid: String get() = checkNotNull(auth.uid)
+}
 
-    companion object {
-        fun create(firestorePort: Int = Backend.FIRESTORE_PORT): Phone {
-            val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val app = Backend.connect(context, name = UUID.randomUUID().toString(), firestorePort)
-            return Phone(FirebaseAuth.getInstance(app), FirebaseFirestore.getInstance(app))
-        }
+/** Shuts the phones down after each test. Android allows an app 100 network callbacks, and every phone holds some. */
+class Phones : ExternalResource() {
+    private val open = mutableListOf<Phone>()
 
-        suspend fun start(): Phone = create().also { it.auth.signInAnonymously().await() }
+    fun create(firestorePort: Int = Backend.FIRESTORE_PORT): Phone {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = Backend.connect(context, name = UUID.randomUUID().toString(), firestorePort)
+        return Phone(FirebaseAuth.getInstance(app), FirebaseFirestore.getInstance(app)).also { open += it }
     }
+
+    suspend fun start(): Phone = create().also { it.auth.signInAnonymously().await() }
+
+    override fun after() = runBlocking { for (phone in open) phone.firestore.terminate().await() }
 }
 
 fun newSettings(): DataStore<Preferences> {

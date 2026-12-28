@@ -38,7 +38,7 @@ class DogContentTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
-    private val session = Session("ann", "home", "placeholder", ZoneOffset.UTC)
+    private val session = Session("ann", "home", ZoneOffset.UTC)
     private val calls = mutableListOf<String>()
 
     private val actions =
@@ -124,7 +124,10 @@ class DogContentTest {
     private var kept: KeptWeight? by mutableStateOf(null)
 
     @Before
-    fun setUp() = compose.setContent { DogContent(state, refused, notice, kept, actions, onBack = {}) }
+    fun setUp() =
+        compose.setContent {
+            DogContent(state, refused, notice, kept, actions, onFood = { calls += "food $it" }, onBack = {})
+        }
 
     private fun text(
         @StringRes id: Int,
@@ -182,17 +185,22 @@ class DogContentTest {
 
     @Test
     fun aPuppysLossAsksForANewWeighingAndAVet() {
-        assertShown(text(R.string.amounts_later))
         state = ready(first, used, weight("low", 4_000, 1))
-        assertShown(text(R.string.question_lower, "4.0 kg", "4.3 kg"))
+        assertShown(text(R.string.question_lower, text(R.string.kilos, "4.0"), text(R.string.kilos, "4.3")))
         tap(R.string.yes_use_it)
         tap(R.string.no_it_is_wrong)
         assertEquals(listOf("decide low true", "decide low false"), calls)
     }
 
     @Test
+    fun foodAndMealsOpenForTheDogThatIsShown() {
+        tap(R.string.food_and_meals)
+        assertEquals(listOf("food dog"), calls)
+    }
+
+    @Test
     fun aKeptWeightIsAskedAboutOnlyWhileItIsStillUsed() {
-        val question = text(R.string.kept_gain, "4.3 kg")
+        val question = text(R.string.kept_gain, text(R.string.kilos, "4.3"))
         kept = KeptWeight("dog", used, WeightOutcome.HELD_UNUSUAL_GAIN)
         assertShown(question)
         tap(R.string.no_it_is_wrong)

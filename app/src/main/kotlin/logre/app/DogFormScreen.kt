@@ -24,24 +24,33 @@ import androidx.compose.ui.unit.dp
 import logre.domain.Activity
 import logre.domain.DogDraft
 import logre.domain.DogField
+import logre.domain.DogRecord
+import logre.domain.LifeStage
 import logre.domain.Sex
 import logre.domain.WeightDraft
+import logre.domain.changesAdultWeight
+import logre.domain.changesLifeStage
 import logre.domain.needsAdultFields
 import logre.domain.problems
 import logre.domain.toDraft
+import java.time.LocalDate
 
 @Composable
 fun DogFormScreen(
     form: DogForm,
+    /** The dog as it is now. Null for a new dog, and while it is being read. */
+    now: DogRecord?,
+    today: LocalDate,
     onSave: (DogDraft, WeightDraft?) -> Unit,
+    onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
     val before = form.before
-    var draft by rememberSaveable { mutableStateOf(before?.toDraft(decimalSeparator) ?: DogDraft()) }
-    var weight by rememberSaveable { mutableStateOf(WeightDraft("", form.today)) }
+    var draft by rememberSaved { before?.toDraft(decimalSeparator) ?: DogDraft() }
+    var weight by rememberSaved { WeightDraft("", today) }
     var isChecked by rememberSaveable { mutableStateOf(false) }
-    val problems = draft.problems(form.today, before)
-    val weightProblems = if (before == null) weight.problems(draft.birthDate, form.today) else emptySet()
+    val problems = draft.problems(today, before)
+    val weightProblems = if (before == null) weight.problems(draft.birthDate, today) else emptySet()
     BackHandler(onBack = onClose)
 
     @Composable
@@ -71,10 +80,13 @@ fun DogFormScreen(
             DateField(
                 label = stringResource(R.string.birth_date),
                 date = draft.birthDate,
-                today = form.today,
+                today = today,
                 onChange = { draft = draft.copy(birthDate = it) },
                 problem = problem(DogField.BIRTH_DATE, R.string.birth_date_problem),
             )
+            if (before != null && now != null && now.dog.birthDate != before.dog.birthDate) {
+                Changed(day(now.dog.birthDate), isReplaced = draft.birthDate != before.dog.birthDate)
+            }
             Choice(
                 label = stringResource(R.string.sex),
                 options =
@@ -94,6 +106,10 @@ fun DogFormScreen(
             )
             Text(stringResource(R.string.adult_weight), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.adult_weight_hint))
+            if (before != null && now != null && now.adultWeight != before.adultWeight) {
+                val range = now.adultWeight?.let { kilos(it) } ?: stringResource(R.string.not_set)
+                Changed(range, isReplaced = draft.changesAdultWeight(before))
+            }
             Field(
                 label = stringResource(R.string.lowest),
                 value = draft.low,
@@ -107,7 +123,10 @@ fun DogFormScreen(
                 problem = problem(DogField.ADULT_WEIGHT, R.string.adult_weight_problem),
                 keyboard = KeyboardType.Decimal,
             )
-            if (draft.needsAdultFields(form.today, before)) {
+            if (before != null && now != null && now.lifeStage != before.lifeStage) {
+                Changed(stage(now.lifeStage), isReplaced = draft.changesLifeStage(today, before))
+            }
+            if (draft.needsAdultFields(today, before)) {
                 Text(stringResource(R.string.adult_dog))
                 Field(
                     label = stringResource(R.string.target_weight),
@@ -118,12 +137,7 @@ fun DogFormScreen(
                 )
                 Choice(
                     label = stringResource(R.string.activity),
-                    options =
-                        listOf(
-                            Activity.LOW to stringResource(R.string.activity_low),
-                            Activity.MODERATE to stringResource(R.string.activity_moderate),
-                            Activity.HIGH_IMPACT to stringResource(R.string.activity_high_impact),
-                        ),
+                    options = Activity.entries.map { it to stringResource(it.label()) },
                     chosen = draft.activity,
                     onChoose = { draft = draft.copy(activity = it) },
                     problem = problem(DogField.ACTIVITY, R.string.activity_problem),
@@ -131,18 +145,39 @@ fun DogFormScreen(
             }
             if (before == null) {
                 Text(stringResource(R.string.first_weight), style = MaterialTheme.typography.titleMedium)
-                WeightFields(weight, form.today, if (isChecked) weightProblems else emptySet()) { weight = it }
+                WeightFields(weight, today, if (isChecked) weightProblems else emptySet()) { weight = it }
             }
             val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
             if (hasProblems) Problem(stringResource(R.string.form_has_problems))
+            val canSave = before == null || now != null
+            if (!canSave) CannotSaveYet(onTryAgain)
             Button(
+                enabled = canSave,
                 onClick = {
                     isChecked = true
                     if (problems.isEmpty() && weightProblems.isEmpty()) {
                         onSave(draft, weight.takeIf { before == null })
                     }
                 },
-            ) { Text(stringResource(R.string.save)) }
+            ) { Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save)) }
         }
     }
 }
+
+@Composable
+private fun Changed(
+    value: String,
+    isReplaced: Boolean,
+) {
+    ChangedMeanwhile(value)
+    Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
+}
+
+@Composable
+private fun stage(stage: LifeStage?): String =
+    when (stage) {
+        null -> stringResource(R.string.not_set)
+        LifeStage.Puppy -> stringResource(R.string.fed_as_puppy)
+        is LifeStage.Adult ->
+            stringResource(R.string.fed_as_adult, kilos(stage.targetGrams), stringResource(stage.activity.label()))
+    }

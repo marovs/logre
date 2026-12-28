@@ -6,7 +6,6 @@ import java.time.ZoneId
 data class Session(
     val uid: String,
     val householdId: String,
-    val dogId: String,
     val timeZone: ZoneId,
 ) : Serializable
 

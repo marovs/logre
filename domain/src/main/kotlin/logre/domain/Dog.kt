@@ -27,13 +27,29 @@ data class DogRecord(
     val weights: List<Weight>,
     val settings: List<Setting>,
     val householdZone: ZoneId,
+    val foods: List<Food> = emptyList(),
+    /** Something was left out because this version of the app can't read it, so no amount can be trusted. */
+    val hasUnreadable: Boolean = false,
 ) : Serializable {
     private val inForce = settingsInForce(settings, LocalDate.EPOCH, householdZone)
     val adultWeight: AdultWeight? = inForce.adultWeight
     val lifeStage: LifeStage? = inForce.lifeStage
+    val foodMix: FoodMix? = inForce.foodMix
+    val amount: Amount = inForce.amount
 
     /** Null when the adult weight or life stage is missing. Then nothing says which weights to trust. */
     val review: WeightReview? = judge(weights)
+
+    fun plan(date: LocalDate): DayPlan {
+        val plan = planDay(FeedingData(dog.birthDate, weights, settings, foods), date, householdZone)
+        if (!hasUnreadable) return plan
+        return DayPlan.NotCalculated(
+            setOf(NotCalculatedReason.UNREADABLE),
+            plan.estimate,
+            plan.settings,
+            plan.weights,
+        )
+    }
 
     internal fun judge(
         weights: List<Weight>,

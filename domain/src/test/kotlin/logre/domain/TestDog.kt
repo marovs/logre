@@ -2,6 +2,7 @@ package logre.domain
 
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 val oslo: ZoneId = ZoneId.of("Europe/Oslo")
@@ -46,3 +47,28 @@ fun record(
     settings = listOf(setting(range, rangeFrom), setting(stage)),
     householdZone = oslo,
 )
+
+fun food(
+    id: String,
+    kcalPerKg: Int,
+    kind: FoodKind = FoodKind.DRY,
+    bag: BagReading? = null,
+) = Food(id, "Food $id", kind, kcalPerKg, bag)
+
+fun slot(
+    id: String,
+    percent: Int,
+) = MealSlot(id, percent, MealName.Own(id), LocalTime.NOON)
+
+val dryAndWet = FoodMix(listOf(FoodPart("dry", 70), FoodPart("wet", 30)))
+val threeMeals = MealSlots(listOf(slot("breakfast", 40), slot("lunch", 35), slot("dinner", 25)))
+
+/** A puppy of 3.47 kg that gets 497.2 kcal a day when it is 12 weeks old, like the reference case. */
+fun fedPuppy(vararg values: SettingValue): DogRecord {
+    val plain = record(listOf(weight(3_470, dayOld(84))), range = adult8kg)
+    return plain.copy(
+        settings =
+            plain.settings + listOf(dryAndWet, threeMeals).map { setting(it) } + values.map { setting(it, dayOld(60)) },
+        foods = listOf(food("dry", 3_800), food("wet", 900, FoodKind.WET)),
+    )
+}

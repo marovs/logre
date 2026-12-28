@@ -11,7 +11,9 @@ import {
   setDoc,
   updateDoc,
 } from "firebase/firestore";
-import { DOG, entry, environment, logMeal, MEAL, now, seed, updated } from "./support.js";
+import { DOG, each, entry, environment, logMeal, MEAL, now, seed, updated } from "./support.js";
+
+const SERVED = { foodId: "dry", name: "Test", grams: 62, kcalPerKg: 3800 };
 
 let env;
 const as = (uid) => env.authenticatedContext(uid).firestore();
@@ -102,8 +104,31 @@ test("the ID must match the date and slot", () =>
 test("a meal can't be far in the future", () => assertFails(logMeal(as("ann"), "ann", { at: now(48) })));
 
 test("entries with invalid fields are refused", async () => {
-  const bad = [{ state: "eaten" }, { doneBy: 1 }, { at: "now" }, { loggedAt: "now" }];
+  const bad = each({
+    state: "eaten",
+    doneBy: 1,
+    at: "now",
+    loggedAt: "now",
+    extra: 1,
+    foods: ["62 g", { grams: 62 }],
+    planned: "62 g",
+    note: "x".repeat(501),
+    deletedAt: true,
+  });
   for (const change of bad) await assertFails(logMeal(as("ann"), "ann", change));
+  await assertFails(logMeal(as("ann"), "ann", { foods: Array(11).fill(SERVED) }));
+});
+
+test("an entry holds the foods given and the plan behind them, and can be undone", async () => {
+  const planned = { foods: [SERVED], dailyKcal: 497, weightGrams: 3470, settings: [], calculator: 1 };
+  await assertSucceeds(logMeal(as("ann"), "ann", { foods: [SERVED], planned }));
+  await assertSucceeds(updateDoc(doc(as("ann"), MEAL), { "entries.ann.deletedAt": now(), ...updated("ann") }));
+  await assertSucceeds(updateDoc(doc(as("ann"), MEAL), { "entries.ann.deletedAt": deleteField(), ...updated("ann") }));
+});
+
+test("an entry from before the app had amounts can still be changed", async () => {
+  await logMeal(as("ann"), "ann");
+  await assertSucceeds(updateDoc(doc(as("ann"), MEAL), { "entries.ann.deletedAt": now(), ...updated("ann") }));
 });
 
 test("meals with invalid fields are refused", async () => {

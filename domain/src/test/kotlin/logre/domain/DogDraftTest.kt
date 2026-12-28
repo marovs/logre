@@ -2,8 +2,10 @@ package logre.domain
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DogDraftTest {
     private val today = born.plusDays(84)
@@ -123,5 +125,32 @@ class DogDraftTest {
         val checked = checkNotNull(shown.toDraft(',').check(born.plusDays(90), shown))
         assertEquals(emptyList(), shown.changeDog(checked).settings)
         assertEquals(listOf<SettingValue>(AdultWeight(7_000, 9_000)), shown.changeDog(checked, true).settings)
+    }
+
+    @Test
+    fun `an untouched range that was confirmed never replaces one that somebody else has saved`() {
+        val shown = record(listOf(weight(3_400, dayOld(84))))
+        val checked = checkNotNull(shown.toDraft(',').check(born.plusDays(90), shown))
+        val now = record(listOf(weight(3_400, dayOld(84))), range = AdultWeight(8_000, 10_000))
+        val change = shown.changeDog(checked, confirmsAdultWeight = true, now = now)
+        assertEquals(emptyList(), change.settings)
+    }
+
+    @Test
+    fun `target and activity are replaced together, and so are lowest and highest`() {
+        val shown = record(emptyList(), stage = LifeStage.Adult(8_000, Activity.MODERATE))
+        val draft = shown.toDraft(',')
+        assertFalse(draft.changesLifeStage(today, shown))
+        assertFalse(draft.changesAdultWeight(shown))
+        assertFalse(draft.copy(target = "8,0").changesLifeStage(today, shown))
+        val lower = draft.copy(activity = Activity.LOW)
+        assertTrue(lower.changesLifeStage(today, shown))
+        assertTrue(draft.copy(high = "9,5").changesAdultWeight(shown))
+
+        val now = record(emptyList(), stage = LifeStage.Adult(7_000, Activity.MODERATE))
+        val checked = assertNotNull(lower.check(today, shown))
+        assertTrue(shown.wouldReplaceUnseen(checked, false, seen = shown.basis, now = now.basis))
+        val change = shown.changeDog(checked, now = now)
+        assertEquals(listOf<SettingValue>(LifeStage.Adult(8_000, Activity.LOW)), change.settings)
     }
 }

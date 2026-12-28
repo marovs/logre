@@ -8,7 +8,6 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,12 +15,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.domain.AdultWeightQuestion
@@ -32,6 +29,7 @@ import logre.domain.Weight
 import logre.domain.WeightDraft
 import logre.domain.WeightOutcome
 import logre.domain.adultWeightQuestions
+import logre.domain.basis
 import logre.domain.changeDog
 import logre.domain.changeWeight
 import logre.domain.check
@@ -40,11 +38,11 @@ import logre.domain.decided
 import logre.domain.measuredAt
 import logre.domain.parseWeight
 import logre.domain.problems
+import logre.domain.wouldReplaceUnseen
 import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
-import kotlin.time.Duration.Companion.seconds
 
 sealed interface DogState {
     data object Loading : DogState
@@ -101,8 +99,13 @@ data class DogForm(
     val before: DogRecord?,
     /** Opened to answer whether the adult weight is still right. */
     val reviewsAdultWeight: Boolean = false,
+    /** The newest that the person has been told about. */
+    val seen: DogRecord? = before,
     val id: String = UUID.randomUUID().toString(),
-) : Serializable
+) : Serializable {
+    /** The person has pressed save once, and been told what somebody else has changed. */
+    val isWarned: Boolean get() = seen?.basis != before?.basis
+}
 
 /** A change names the dog it was made for, and is not saved if another dog is shown by then. */
 interface DogActions {
@@ -160,12 +163,12 @@ class DogViewModel(
     private val lastChangeRefused = MutableStateFlow(false)
     private val lastNotice = MutableStateFlow<DogNotice?>(null)
     private val keptWeight = MutableStateFlow<KeptWeight?>(null)
-    private val openForm = saved.getMutableStateFlow<DogForm?>("form", null)
+    private val openForm = saved.savedValue<DogForm>("form")
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val notice: StateFlow<DogNotice?> = lastNotice.asStateFlow()
     val kept: StateFlow<KeptWeight?> = keptWeight.asStateFlow()
-    val form: StateFlow<DogForm?> = openForm.asStateFlow()
+    val form: StateFlow<DogForm?> = openForm.flow
 
     val state: StateFlow<DogState> =
         attempts
@@ -173,7 +176,7 @@ class DogViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), DogState.Loading)
 
     init {
-        openForm.value = openForm.value?.let { it.copy(today = today(it.session)) }
+        openForm.value = openForm.value?.let { it.copy(today = clock.today(it.session)) }
     }
 
     private fun observe(): Flow<DogState> =
@@ -182,11 +185,14 @@ class DogViewModel(
             val session = sessions.open()
             val list = dogs.observeDogs(session)
             val record =
-                combine(list, selected) { read, id -> read.value.find { it.id == id } ?: read.value.firstOrNull() }
-                    .onEach { shown -> if (shown != null) selected.compareAndSet(null, shown.id) }
-                    .distinctUntilChanged()
-                    .flatMapLatest { dog -> if (dog == null) flowOf(null) else dogs.observeRecord(session, dog) }
-            emitAll(combine(list, record, days(session)) { read, shown, today -> ready(session, read, shown, today) })
+                list.shown(selected).flatMapLatest { dog ->
+                    if (dog == null) flowOf(null) else dogs.observeRecord(session, dog)
+                }
+            emitAll(
+                combine(list, record, clock.days(session)) { read, shown, today ->
+                    ready(session, read, shown, today)
+                },
+            )
         }.catch {
             when (it) {
                 is NoConnectionException -> emit(DogState.CannotStart)
@@ -211,19 +217,11 @@ class DogViewModel(
         incomplete = list.incomplete || record?.incomplete == true,
     )
 
-    private fun today(session: Session) = clock.instant().atZone(session.timeZone).toLocalDate()
-
-    private fun days(session: Session) =
-        flow {
-            while (true) {
-                emit(today(session))
-                delay(DAY_CHECK)
-            }
-        }.distinctUntilChanged()
-
     override fun tryAgain() {
         attempts.value++
     }
+
+    val selectedId: String? get() = selected.value
 
     override fun select(dogId: String) {
         selected.value = dogId
@@ -231,7 +229,7 @@ class DogViewModel(
 
     override fun startAdding() {
         val session = (state.value as? DogState.Ready)?.session ?: return
-        openForm.value = DogForm(session, today(session), before = null)
+        openForm.value = DogForm(session, clock.today(session), before = null)
     }
 
     override fun startEditing(
@@ -239,7 +237,7 @@ class DogViewModel(
         reviewsAdultWeight: Boolean,
     ) {
         val (ready, record) = shown(dogId) ?: return
-        openForm.value = DogForm(ready.session, today(ready.session), record, reviewsAdultWeight)
+        openForm.value = DogForm(ready.session, clock.today(ready.session), record, reviewsAdultWeight)
     }
 
     private fun shown(dogId: String): Pair<DogState.Ready, DogRecord>? {
@@ -258,12 +256,16 @@ class DogViewModel(
         weight: WeightDraft?,
     ) {
         val form = openForm.value ?: return
-        val today = today(form.session)
+        val today = clock.today(form.session)
         val checked = draft.check(today, form.before) ?: return
         if (form.before != null) {
-            val now = shown(form.before.dog.id)?.second
-            val confirms = form.reviewsAdultWeight && now?.adultWeight == form.before.adultWeight
-            val change = form.before.changeDog(checked, confirms)
+            val now = shown(form.before.dog.id)?.second ?: return
+            val seen = form.seen ?: form.before
+            if (form.before.wouldReplaceUnseen(checked, form.reviewsAdultWeight, seen.basis, now.basis)) {
+                openForm.value = form.copy(seen = now)
+                return
+            }
+            val change = form.before.changeDog(checked, form.reviewsAdultWeight, now)
             showUsed(change.after.id, change.usedBefore, change.usedAfter, undo = null)
             store { dogs.change(form.session, change) }
         } else {
@@ -330,7 +332,7 @@ class DogViewModel(
     private fun WeightDraft.isValidFor(
         record: DogRecord,
         session: Session,
-    ) = problems(record.dog.birthDate, today(session)).isEmpty()
+    ) = problems(record.dog.birthDate, clock.today(session)).isEmpty()
 
     private fun DogRecord.latest(shown: Weight) = weights.find { it.id == shown.id }
 
@@ -396,9 +398,6 @@ class DogViewModel(
     }
 
     companion object {
-        private const val STOP_AFTER_MILLIS = 5_000L
-        private val DAY_CHECK = 30.seconds
-
         val Factory =
             viewModelFactory {
                 initializer {

@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import logre.domain.AdultWeight
 import logre.domain.AdultWeightQuestion
+import logre.domain.Dog
 import logre.domain.DogRecord
 import logre.domain.Growth
 import logre.domain.LifeStage
@@ -62,6 +63,7 @@ import java.time.ZoneId
 @Composable
 fun DogScreen(
     onBack: () -> Unit,
+    onFood: (String) -> Unit,
     viewModel: DogViewModel = viewModel(factory = DogViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -70,11 +72,16 @@ fun DogScreen(
     val kept by viewModel.kept.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
-    if (open == null) {
+    if (open == null || state is DogState.AccessLost) {
         BackHandler(onBack = onBack)
-        DogContent(state, refused, notice, kept, viewModel, onBack)
+        DogContent(state, refused, notice, kept, viewModel, onFood, onBack)
     } else {
-        key(open.id) { DogFormScreen(open, onSave = viewModel::save, onClose = viewModel::closeForm) }
+        val ready = state as? DogState.Ready
+        val now = ready?.shown?.takeIf { it.dog.id == open.before?.dog?.id }
+        val today = ready?.today ?: open.today
+        key(open.id) {
+            DogFormScreen(open, now, today, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        }
     }
 }
 
@@ -97,6 +104,7 @@ fun DogContent(
     notice: DogNotice?,
     kept: KeptWeight?,
     actions: DogActions,
+    onFood: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val shown = (state as? DogState.Ready)?.shown
@@ -122,10 +130,24 @@ fun DogContent(
                             Button(onClick = actions::startAdding) { Text(stringResource(R.string.add_dog)) }
                         }
                         shown == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                        else -> key(shown.dog.id) { ShownDog(state, shown, notice, kept, actions) }
+                        else -> key(shown.dog.id) { ShownDog(state, shown, notice, kept, actions, onFood) }
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DogChips(
+    dogs: List<Dog>,
+    shownId: String,
+    onSelect: (String) -> Unit,
+) {
+    if (dogs.size > 1) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (dog in dogs) FilterChip(dog.id == shownId, { onSelect(dog.id) }, { Text(dog.name) })
         }
     }
 }
@@ -137,7 +159,6 @@ private fun Trust(state: DogState.Ready) {
     if (!state.current) Text(stringResource(R.string.dog_not_current), style = MaterialTheme.typography.bodySmall)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShownDog(
     state: DogState.Ready,
@@ -145,14 +166,9 @@ private fun ShownDog(
     notice: DogNotice?,
     kept: KeptWeight?,
     actions: DogActions,
+    onFood: (String) -> Unit,
 ) {
-    if (state.dogs.size > 1) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (dog in state.dogs) {
-                FilterChip(dog.id == record.dog.id, { actions.select(dog.id) }, { Text(dog.name) })
-            }
-        }
-    }
+    DogChips(state.dogs, record.dog.id, actions::select)
     val dogId = record.dog.id
     val review = record.review
     val adultWeight = record.adultWeight
@@ -178,7 +194,10 @@ private fun ShownDog(
         GrowthCard(record, adultWeight, review.inUse)
         LogWeight(record, state.today, actions)
     }
-    Text(stringResource(R.string.amounts_later))
+    if (review != null) {
+        Text(stringResource(R.string.food_and_meals_help))
+        Button(onClick = { onFood(dogId) }) { Text(stringResource(R.string.food_and_meals)) }
+    }
     if (review != null) Weights(record, state.today, actions)
     if (missing == null || missing == MissingSettings.NOT_STORED) {
         OutlinedButton(onClick = { actions.startEditing(dogId, reviewsAdultWeight = false) }) {
@@ -450,7 +469,7 @@ private fun CorrectWeight(
     actions: DogActions,
     onClose: () -> Unit,
 ) {
-    val shown = rememberSaveable { weight }
+    val shown by rememberSaved { weight }
     WeightDialog(
         title = stringResource(R.string.correct_weight, record.dog.name),
         initial = WeightDraft(kilosText(shown.grams, decimalSeparator), shown.day(record.householdZone)),

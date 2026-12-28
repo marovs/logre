@@ -20,7 +20,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +37,7 @@ import logre.domain.WeightField
 import logre.domain.problems
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneOffset
 
 private const val OLDEST_YEARS = 30
@@ -124,6 +127,36 @@ internal fun DateField(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TimeField(
+    label: String,
+    time: LocalTime,
+    onChange: (LocalTime) -> Unit,
+) {
+    var isOpen by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(onClick = { isOpen = true }) { Text(stringResource(R.string.label_and_value, label, time(time))) }
+    if (isOpen) {
+        val state = rememberTimePickerState(time.hour, time.minute)
+        AlertDialog(
+            onDismissRequest = { isOpen = false },
+            title = { Text(label) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { TimeInput(state) } },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onChange(LocalTime.of(state.hour, state.minute))
+                        isOpen = false
+                    },
+                ) { Text(stringResource(R.string.ok)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { isOpen = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
 private fun LocalDate.toUtcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 
 private fun dateFromUtcMillis(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
@@ -160,7 +193,7 @@ internal fun WeightDialog(
     onSave: (WeightDraft) -> Unit,
     onClose: () -> Unit,
 ) {
-    var draft by rememberSaveable { mutableStateOf(initial) }
+    var draft by rememberSaved { initial }
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = draft.problems(birthDate, today)
     AlertDialog(

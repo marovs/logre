@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -33,10 +34,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.ObjectInputStream
-import java.io.ObjectOutputStream
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -47,6 +44,9 @@ import kotlin.time.Duration.Companion.seconds
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class DogRecreationTest {
+    @get:Rule
+    val phones = Phones()
+
     @get:Rule
     val compose = createComposeRule()
 
@@ -99,7 +99,7 @@ class DogRecreationTest {
     @Before
     fun setUp() {
         waiting {
-            phone = Phone.start()
+            phone = phones.start()
             session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).open()
         }
         saved = SavedStateHandle()
@@ -107,20 +107,14 @@ class DogRecreationTest {
 
     private fun open() {
         viewModel = newViewModel()
-        screen.setContent { DogScreen(onBack = {}, viewModel) }
+        screen.setContent { DogScreen(onBack = {}, onFood = {}, viewModel) }
     }
 
     /** The view model is lost, and what was saved has been written out and read back. */
     private fun endTheProcess() {
-        saved = SavedStateHandle(saved.keys().associateWith { copy(saved[it]) })
+        saved = saved.writtenAndRead()
         viewModel = newViewModel()
         screen.emulateSavedInstanceStateRestore()
-    }
-
-    private fun copy(value: Any?): Any? {
-        val bytes = ByteArrayOutputStream()
-        ObjectOutputStream(bytes).use { it.writeObject(value) }
-        return ObjectInputStream(ByteArrayInputStream(bytes.toByteArray())).use { it.readObject() }
     }
 
     private fun text(
@@ -144,7 +138,10 @@ class DogRecreationTest {
 
     private fun saveWeight() = compose.onNodeWithText(text(R.string.save)).performClick()
 
-    private fun saveForm() = tap(text(R.string.save))
+    private fun saveForm() {
+        compose.waitUntilAtLeastOneExists(hasText(text(R.string.save)) and isEnabled(), 20_000)
+        tap(text(R.string.save))
+    }
 
     @Test
     fun aWeightTypedBeforeTheAppWasEndedStaysWithItsDog() {
@@ -226,7 +223,7 @@ class DogRecreationTest {
         waitFor("3.9")
         val before = stored("Ada").weights.single()
         waiting { dogs().change(session, "Ada", WeightChange(before, before.copy(grams = 4_100))) }
-        waitFor("4.1 kg")
+        waitFor(text(R.string.kilos, "4.1"))
         screen.emulateSavedInstanceStateRestore()
         waitFor("3.9")
         saveWeight()
@@ -239,7 +236,7 @@ class DogRecreationTest {
         add("Ada", 4_000, days = 7)
         val other = phone
         waiting {
-            phone = Phone.start()
+            phone = phones.start()
             Admin.setMember(session.householdId, phone.uid, "active")
             session = session.copy(uid = phone.uid)
             dogs().observeDogs(session).first { it.current && it.value.isNotEmpty() }

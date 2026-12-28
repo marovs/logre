@@ -1,16 +1,23 @@
 package logre.app
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import logre.domain.Activity
 import logre.domain.AdultWeight
+import logre.domain.MealName
+import logre.domain.ServedFood
+import logre.domain.UsualMeal
 import logre.domain.ageInWeeks
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 
 internal val decimalSeparator: Char get() = DecimalFormatSymbols.getInstance().decimalSeparator
 
@@ -37,6 +44,39 @@ internal fun kilos(range: IntRange): String =
 internal fun kilos(range: AdultWeight): String = kilos(range.lowGrams..range.highGrams)
 
 internal fun day(date: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date)
+
+internal fun time(time: LocalTime): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(time)
+
+@Composable
+internal fun kcal(kcal: Double): String = stringResource(R.string.kcal, kcal.roundToInt())
+
+@Composable
+internal fun grams(food: ServedFood): String = stringResource(R.string.grams_of, food.grams, food.name)
+
+@Composable
+internal fun mealName(name: MealName?): String =
+    when (name) {
+        null -> stringResource(R.string.meal)
+        is MealName.Own -> name.text
+        is MealName.Usual -> stringResource(name.meal.label())
+    }
+
+@StringRes
+internal fun UsualMeal.label(): Int =
+    when (this) {
+        UsualMeal.BREAKFAST -> R.string.breakfast
+        UsualMeal.LUNCH -> R.string.lunch
+        UsualMeal.DINNER -> R.string.dinner
+        UsualMeal.SUPPER -> R.string.supper
+    }
+
+@StringRes
+internal fun Activity.label(): Int =
+    when (this) {
+        Activity.LOW -> R.string.activity_low
+        Activity.MODERATE -> R.string.activity_moderate
+        Activity.HIGH_IMPACT -> R.string.activity_high_impact
+    }
 
 @Composable
 internal fun age(

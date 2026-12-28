@@ -4,15 +4,28 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import logre.domain.Activity
 import logre.domain.AdultWeight
+import logre.domain.Amount
+import logre.domain.BagReading
 import logre.domain.Dog
+import logre.domain.Food
+import logre.domain.FoodChange
+import logre.domain.FoodKind
+import logre.domain.FoodMix
+import logre.domain.FoodPart
 import logre.domain.LifeStage
+import logre.domain.MealName
+import logre.domain.MealSlot
+import logre.domain.MealSlots
 import logre.domain.Setting
 import logre.domain.SettingValue
 import logre.domain.Sex
+import logre.domain.TreatShare
+import logre.domain.UsualMeal
 import logre.domain.Weight
 import logre.domain.WeightDecision
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 
 internal fun dogFrom(
     id: String,
@@ -48,27 +61,74 @@ internal fun weightFrom(
     }
 
 /** The settings this version of the app uses. */
-internal val readKinds = setOf("adultWeight", "lifeStage")
+internal val readKinds = setOf("adultWeight", "lifeStage", "amount", "foodMix", "mealSlots", "treatShare")
 
 internal fun settingFrom(
     id: String,
     stored: Map<String, Any?>,
 ): Setting? =
     readable {
-        val value = stored["value"] as Map<*, *>
         Setting(
             id = id,
-            value =
-                when (stored["kind"]) {
-                    "adultWeight" -> AdultWeight(value.whole("lowGrams"), value.whole("highGrams"))
-                    "lifeStage" -> lifeStageFrom(value)
-                    else -> error("Unknown kind")
-                },
+            value = settingValueFrom(stored),
             effectiveFrom = stored.time("effectiveFrom"),
             createdAt = stored.time("createdAt"),
             deletedAt = (stored["deletedAt"] as Timestamp?)?.toInstant(),
+            updatedBy = stored["updatedBy"] as String?,
         )
     }
+
+internal fun settingValueFrom(stored: Map<*, *>): SettingValue {
+    val value = stored["value"] as Map<*, *>
+    return when (stored["kind"]) {
+        "adultWeight" -> AdultWeight(value.whole("lowGrams"), value.whole("highGrams"))
+        "lifeStage" -> lifeStageFrom(value)
+        "amount" ->
+            when (value["mode"]) {
+                "calculated" -> Amount.Calculated(value.whole("percent"))
+                "pinned" -> Amount.Pinned(value.whole("dailyKcal"))
+                else -> error("Unknown amount")
+            }
+        "foodMix" -> FoodMix(value.maps("parts").map { foodPartFrom(it) })
+        "mealSlots" -> MealSlots(value.maps("slots").map { mealSlotFrom(it) })
+        "treatShare" -> TreatShare(value.whole("percent"))
+        else -> error("Unknown kind")
+    }
+}
+
+private fun foodPartFrom(stored: Map<*, *>): FoodPart {
+    val change = stored["change"] as Map<*, *>?
+    return FoodPart(
+        foodId = stored["foodId"] as String,
+        percent = stored.whole("percent"),
+        change =
+            when {
+                change == null -> null
+                change["holdPercent"] != null ->
+                    FoodChange.Paused(change["toFoodId"] as String, change.whole("holdPercent"))
+                else ->
+                    FoodChange.Running(
+                        toFoodId = change["toFoodId"] as String,
+                        startsOn = LocalDate.parse(change["startsOn"] as String),
+                        days = change.whole("days"),
+                        fromPercent = change.whole("fromPercent"),
+                    )
+            },
+    )
+}
+
+private fun mealSlotFrom(stored: Map<*, *>) =
+    MealSlot(
+        slotId = stored["slotId"] as String,
+        percent = stored.whole("percent"),
+        name = mealNameFrom(stored),
+        time = LocalTime.parse(stored["time"] as String),
+    )
+
+internal fun mealNameFrom(stored: Map<*, *>): MealName {
+    val usual = stored["usual"] ?: return MealName.Own(stored["name"] as String)
+    return MealName.Usual(usualMeals.entries.first { it.value == usual }.key)
+}
 
 private fun lifeStageFrom(value: Map<*, *>): LifeStage =
     when (value["stage"]) {
@@ -95,8 +155,71 @@ internal fun SettingValue.fields(): Map<String, Any> =
                 "targetGrams" to targetGrams,
                 "activity" to activities.getValue(activity),
             )
-        else -> error("Not stored yet: $this")
+        is Amount.Calculated -> setting("amount", "mode" to "calculated", "percent" to percent)
+        is Amount.Pinned -> setting("amount", "mode" to "pinned", "dailyKcal" to dailyKcal)
+        is FoodMix -> setting("foodMix", "parts" to parts.map { it.fields() })
+        is MealSlots -> setting("mealSlots", "slots" to slots.map { it.fields() })
+        is TreatShare -> setting("treatShare", "percent" to percent)
     }
+
+private fun FoodPart.fields(): Map<String, Any> {
+    val change =
+        when (val change = change) {
+            null -> null
+            is FoodChange.Paused -> mapOf("toFoodId" to change.toFoodId, "holdPercent" to change.holdPercent)
+            is FoodChange.Running ->
+                mapOf(
+                    "toFoodId" to change.toFoodId,
+                    "startsOn" to change.startsOn.toString(),
+                    "days" to change.days,
+                    "fromPercent" to change.fromPercent,
+                )
+        }
+    return mapOf("foodId" to foodId, "percent" to percent) +
+        if (change == null) emptyMap() else mapOf("change" to change)
+}
+
+private fun MealSlot.fields(): Map<String, Any> =
+    mapOf("slotId" to slotId, "percent" to percent, "time" to time.toString()) + name.fields()
+
+internal fun MealName.fields(): Map<String, Any> =
+    when (this) {
+        is MealName.Usual -> mapOf("usual" to usualMeals.getValue(meal))
+        is MealName.Own -> mapOf("name" to text)
+    }
+
+internal fun foodFrom(
+    id: String,
+    stored: Map<String, Any?>,
+): Food? =
+    readable {
+        Food(
+            id = id,
+            name = stored["name"] as String,
+            kind = foodKinds.entries.first { it.value == stored["kind"] }.key,
+            kcalPerKg = stored.whole("kcalPerKg"),
+            bag =
+                (stored["bag"] as Map<*, *>?)?.let {
+                    BagReading(it.whole("gramsPerDay"), it.whole("dogGrams"), LocalDate.parse(it["readOn"] as String))
+                },
+            deleted = stored["deletedAt"] != null,
+            createdAt = stored.time("createdAt"),
+            updatedAt = stored.time("updatedAt"),
+            updatedBy = stored["updatedBy"] as String?,
+        )
+    }
+
+internal fun Food.fields(now: Timestamp): Map<String, Any?> =
+    mapOf(
+        "name" to name,
+        "kind" to foodKinds.getValue(kind),
+        "kcalPerKg" to kcalPerKg,
+        "bag" to
+            bag?.let {
+                mapOf("gramsPerDay" to it.gramsPerDay, "dogGrams" to it.dogGrams, "readOn" to it.readOn.toString())
+            },
+        "deletedAt" to if (deleted) now else null,
+    )
 
 private fun setting(
     kind: String,
@@ -133,9 +256,20 @@ private val sexes = mapOf(Sex.FEMALE to "female", Sex.MALE to "male")
 private val activities =
     mapOf(Activity.LOW to "low", Activity.MODERATE to "moderate", Activity.HIGH_IMPACT to "highImpact")
 
-private fun Map<*, *>.whole(key: String): Int = Math.toIntExact(get(key) as Long)
+private val foodKinds = mapOf(FoodKind.DRY to "dry", FoodKind.WET to "wet")
+private val usualMeals =
+    mapOf(
+        UsualMeal.BREAKFAST to "breakfast",
+        UsualMeal.LUNCH to "lunch",
+        UsualMeal.DINNER to "dinner",
+        UsualMeal.SUPPER to "supper",
+    )
 
-private fun Map<*, *>.time(key: String): Instant = (get(key) as Timestamp).toInstant()
+private fun Map<*, *>.maps(key: String): List<Map<*, *>> = (get(key) as List<*>).map { it as Map<*, *> }
+
+internal fun Map<*, *>.whole(key: String): Int = Math.toIntExact(get(key) as Long)
+
+internal fun Map<*, *>.time(key: String): Instant = (get(key) as Timestamp).toInstant()
 
 /** Null for anything stored by a newer version, or wrongly, so that one bad document can't stop the app. */
-private fun <T> readable(read: () -> T): T? = runCatching(read).getOrNull()
+internal fun <T> readable(read: () -> T): T? = runCatching(read).getOrNull()

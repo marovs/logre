@@ -73,7 +73,9 @@ Everything below lives inside a dog.
 |---|---|---|
 | `name`, `kind` | text, `dry` or `wet` | |
 | `kcalPerKg` | 100 to 9,000 | The app asks about unlikely values, such as 380 for dry food |
-| `bag`? | `gramsPerDay`, `dogGrams`, `readOn` | What the bag said, for which weight, and when |
+| `bag`? | `gramsPerDay`, `dogGrams`, `readOn` | What the bag said, for which weight, and when. The app asks for a new reading when the dog's weight has moved more than 10%, and for a puppy after four weeks. If the bag still says the same, a person can confirm it, and that only changes `readOn` |
+
+The first food becomes the whole mix in the same write, because there is nothing to choose. After that, adding a food changes no amounts until someone changes the shares. The app doesn't offer to delete a food that the mix uses.
 
 ### `settings/{id}`
 
@@ -85,8 +87,10 @@ Everything below lives inside a dog.
 | `lifeStage` | `puppy`, or `adult` with `targetGrams` and `activity` (`low`, `moderate`, `highImpact`) |
 | `amount` | `calculated` with `percent` (−10 is ten percent less), or `pinned` with `dailyKcal` |
 | `foodMix` | `parts`: `foodId`, `percent` of kcal, and `change`? |
-| `mealSlots` | `slots`: `slotId`, `name` or a built-in name, `time`, `percent` |
+| `mealSlots` | `slots`: `slotId`, `time` (`17:00`), `percent`, and either `usual` (`breakfast`, `lunch`, `dinner`, `supper`) or `name` |
 | `treatShare` | `percent` |
+
+A slot keeps its `slotId` when its name, time or share changes, so logs from before the change still belong to it.
 
 A `change` is `toFoodId`, `startsOn`, `days` and `fromPercent`. Pausing saves a new mix with `holdPercent` instead, and resuming continues from there.
 
@@ -106,8 +110,8 @@ Each entry holds:
 | `by`, `loggedAt` | Who logged it, and when |
 | `doneBy` | Who did it. Usually the same person |
 | `state`, `at` | `given` or `skipped`, and when |
-| `foods` | Food, name, grams and kcal per kg, as given |
-| `planned` | Planned foods and grams, slot name, weight, settings and calculator version at that moment |
+| `foods` | List of `foodId`, `name`, `grams` and `kcalPerKg`, as given. Missing when nobody knows how much, as in the first version's entries |
+| `planned`? | `foods` in the same shape, `slot` (`usual` or `name`), `dailyKcal`, `weightGrams`?, `settings` (each `kind` and `value`) and `calculator` at that moment. Missing when nothing was calculated |
 | `note`?, `deletedAt`? | |
 
 *Same meal* counts the earliest entry. More food at the same meal by the same person is logged as an extra.
@@ -167,14 +171,15 @@ Three limits are accepted for v1:
 - "Still right" tapped offline can put back a range that someone else just changed. The newest wins. The question shows when the range was last saved.
 - An answer given before an older offline weight arrives also counts for that weight.
 
-**2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range, life stage, food mix and meal slots are required when adding a dog.
+**2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range and life stage are required when adding a dog. Foods, food mix and meal slots are entered right after, and until then Today says what is missing.
 
 **3. Kcal, foods and meals** as described in the plan.
 - **When it stops.** In the puppy stage, nothing is calculated while the dog weighs more than `highGrams`, until the range covers it. Saving the same range again is not enough. It also stops when the estimate is lower than for a low-activity adult of the same weight, which happens only when the range is wide. The app then asks for a narrower one.
 - These checks look at the estimate before the percentage. Ten percent less is always ten percent less, never "not calculated".
 - A pinned amount needs no estimate, so it works while the calculation is stopped. The treat share is taken from it too.
 - On day *d* of a food change, the new food's share is `fromPercent` + (100 − `fromPercent`) × *d* / `days`.
-- A deleted food that the mix still needs gives "not calculated".
+- A deleted food that the mix still needs gives "not calculated". So does an amount so small that a meal would be 0 g, and anything about the dog that this version of the app can't read.
+- The app asks before it stores an amount more than 30% from the estimate, or a pinned one when there is no estimate to compare with.
 
 Ties go to the newest `createdAt`, then the ID.
 
@@ -197,7 +202,8 @@ Ties go to the newest `createdAt`, then the ID.
 | Action | Writes | Offline? |
 |---|---|---|
 | Start a household | Household and first member, together | No. Anonymous sign-in needs a connection the first time |
-| Add a dog | Dog, foods, first settings and weight, together | Yes |
+| Add a dog | Dog, first settings and weight, together | Yes |
+| Add the first food | Food and food mix, together | Yes |
 | Log or correct a meal | Your entry only, replaced as a whole | Yes |
 | Log a weight, event or setting | One new document. For a weight, also the yes described in the next row if it is needed | Yes |
 | Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
@@ -272,7 +278,7 @@ An offline phone can't know that someone else fed the dog. Today says so wheneve
 <details>
 <summary>Full rules</summary>
 
-This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in two places: a decision about a weight carries the name of the person who writes it, and `deletedAt` is a time.
+This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in three places: a decision about a weight carries the name of the person who writes it, `deletedAt` is a time, and a meal entry and a bag reading hold only known fields.
 
 ```
 rules_version = '2';
@@ -396,19 +402,6 @@ service cloud.firestore {
           allow read: if active(h);
           allow create: if active(h) && stamped() && weightOk();
           allow update: if active(h) && restamped() && weightOk();
-        }
-
-        match /foods/{id} {
-          function foodOk() {
-            return new().keys().hasOnly(['name', 'kind', 'kcalPerKg', 'bag'].concat(meta()))
-              && text(new().name, 80) && new().kind in ['dry', 'wet']
-              && whole(new().kcalPerKg, 100, 9000)
-              && optional('bag', whole(new().bag.gramsPerDay, 1, 5000)
-                   && whole(new().bag.dogGrams, 50, 120000) && day(new().bag.readOn));
-          }
-          allow read: if active(h);
-          allow create: if active(h) && stamped() && foodOk();
-          allow update: if active(h) && restamped() && foodOk();
         }
 
         match /settings/{id} {

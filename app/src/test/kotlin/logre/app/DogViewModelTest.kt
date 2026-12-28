@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -17,23 +16,17 @@ import kotlinx.coroutines.test.setMain
 import logre.domain.AdultWeight
 import logre.domain.AdultWeightQuestion
 import logre.domain.Dog
-import logre.domain.DogChange
 import logre.domain.DogDraft
 import logre.domain.DogRecord
 import logre.domain.LifeStage
 import logre.domain.Setting
-import logre.domain.SettingValue
 import logre.domain.Sex
 import logre.domain.Weight
-import logre.domain.WeightChange
 import logre.domain.WeightDraft
 import logre.domain.WeightOutcome
-import logre.domain.decided
-import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -47,91 +40,12 @@ import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DogViewModelTest {
-    private val session = Session("ann", "home", "placeholder", ZoneId.of("Europe/Oslo"))
-    private var now = Instant.parse("2026-12-28T17:00:00Z")
+    private val session = Session("ann", "home", ZoneId.of("Europe/Oslo"))
+    private val clock = TestClock(Instant.parse("2026-12-28T17:00:00Z"))
     private val today = LocalDate.of(2026, 12, 28)
     private val puppy = DogDraft("Test", today.minusWeeks(12), Sex.FEMALE, "", "8", "")
 
-    private val clock =
-        object : Clock() {
-            override fun instant() = now
-
-            override fun getZone() = ZoneOffset.UTC
-
-            override fun withZone(zone: ZoneId) = this
-        }
-
-    /** Shows every change at once and only then waits for the server, like Firestore does. */
-    private inner class FakeDogs : DogRepository {
-        val records = MutableStateFlow(emptyList<DogRecord>())
-        val changes = mutableListOf<WeightChange>()
-        val edits = mutableListOf<DogChange>()
-        var server = CompletableDeferred(Unit)
-        private var ids = 0
-
-        override fun observeDogs(session: Session) =
-            records.map { all -> Observed(all.map { it.dog }, sent = true, current = true, incomplete = false) }
-
-        override fun observeRecord(
-            session: Session,
-            dog: Dog,
-        ) = records.map { all ->
-            Observed(all.first { it.dog.id == dog.id }, sent = true, current = true, incomplete = false)
-        }
-
-        override fun newId() = "id${ids++}"
-
-        override suspend fun add(
-            session: Session,
-            dog: Dog,
-            settings: List<SettingValue>,
-            weight: Weight,
-        ) {
-            records.value += DogRecord(dog, listOf(weight), settings.map { it.stored() }, session.timeZone)
-            server.await()
-        }
-
-        private fun SettingValue.stored() = Setting(newId(), this, now, now)
-
-        override suspend fun change(
-            session: Session,
-            change: DogChange,
-        ) {
-            edits += change
-            edit(change.after.id) { record ->
-                record.copy(dog = change.after, settings = record.settings + change.settings.map { it.stored() })
-            }
-            server.await()
-        }
-
-        override suspend fun change(
-            session: Session,
-            dogId: String,
-            change: WeightChange,
-        ) {
-            changes += change
-            edit(dogId) { record ->
-                val weights = record.weights.filter { it.id != change.after.id } + change.after
-                record.copy(weights = weights.map { if (it.id == change.confirm?.id) it.decided(true) else it })
-            }
-            server.await()
-        }
-
-        override suspend fun addSetting(
-            session: Session,
-            dogId: String,
-            value: SettingValue,
-        ) = edit(dogId) { it.copy(settings = it.settings + value.stored()) }
-
-        fun edit(
-            dogId: String,
-            change: (DogRecord) -> DogRecord,
-        ) {
-            records.value = records.value.map { if (it.dog.id == dogId) change(it) else it }
-        }
-    }
-
-    private val dogs = FakeDogs()
+    private val dogs = FakeDogs(clock)
     private val saved = SavedStateHandle()
 
     @BeforeTest
@@ -140,16 +54,11 @@ class DogViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.open(): DogViewModel {
-        val sessions =
-            object : Sessions {
-                override suspend fun open() = session
-            }
-        return DogViewModel(sessions, dogs, clock, saved).also { viewModel ->
+    private fun TestScope.open(): DogViewModel =
+        DogViewModel(FakeSessions(session), dogs, clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
-    }
 
     private fun DogViewModel.ready() = assertIs<DogState.Ready>(state.value)
 
@@ -168,10 +77,10 @@ class DogViewModelTest {
     }
 
     private fun pass(days: Long) {
-        now = now.plus(days, ChronoUnit.DAYS)
+        clock.now = clock.now.plus(days, ChronoUnit.DAYS)
     }
 
-    private fun date() = now.atZone(session.timeZone).toLocalDate()
+    private fun date() = clock.now.atZone(session.timeZone).toLocalDate()
 
     @Test
     fun `a dog is added with its settings and first weight, without waiting for the server`() =
@@ -324,7 +233,10 @@ class DogViewModelTest {
             viewModel.startEditing(viewModel.id(), reviewsAdultWeight = false)
             val before = assertNotNull(viewModel.form.value?.before)
             dogs.edit(before.dog.id) {
-                it.copy(settings = it.settings + Setting("bo", AdultWeight(9_000, 9_000), now.plusSeconds(1), now))
+                it.copy(
+                    settings =
+                        it.settings + Setting("bo", AdultWeight(9_000, 9_000), clock.now.plusSeconds(1), clock.now),
+                )
             }
             runCurrent()
             viewModel.save(puppy.copy(name = "New"), null)
@@ -354,7 +266,7 @@ class DogViewModelTest {
             assertEquals("Test", viewModel.record().dog.name)
         }
 
-    private fun range(low: Int) = Setting("range$low", AdultWeight(low, 9_000), now, now)
+    private fun range(low: Int) = Setting("range$low", AdultWeight(low, 9_000), clock.now, clock.now)
 
     private fun addOlderDog() {
         val first = dogs.records.value.first()
@@ -373,7 +285,7 @@ class DogViewModelTest {
             assertEquals("bob", open().id())
         }
 
-    private fun dog(id: String) = Dog(id, id, today.minusWeeks(12), Sex.FEMALE, createdAt = now)
+    private fun dog(id: String) = Dog(id, id, today.minusWeeks(12), Sex.FEMALE, createdAt = clock.now)
 
     @Test
     fun `a change made for another dog than the one shown is not saved, and that is told`() =
@@ -397,7 +309,7 @@ class DogViewModelTest {
                 object : Sessions {
                     override suspend fun open() = session
                 }
-            val viewModel = DogViewModel(sessions, dogs, clock, saved)
+            val viewModel = DogViewModel(FakeSessions(session), dogs, clock, saved)
             val seen = mutableListOf<DogState>()
             val first = backgroundScope.launch { viewModel.state.collect { seen += it } }
             runCurrent()
@@ -443,11 +355,67 @@ class DogViewModelTest {
             viewModel.add("3,4", puppy.copy(low = "7", high = "9"))
             runCurrent()
             viewModel.startEditing(viewModel.id(), reviewsAdultWeight = true)
-            now = now.plusSeconds(1)
+            clock.now = clock.now.plusSeconds(1)
             dogs.edit(viewModel.id()) { it.copy(settings = it.settings + range(8_000)) }
             runCurrent()
             viewModel.save(puppy.copy(low = "7", high = "9"), null)
             runCurrent()
             assertEquals(AdultWeight(8_000, 9_000), viewModel.record().adultWeight)
+        }
+
+    @Test
+    fun `confirming an untouched adult weight never replaces a newer one, however often it is saved`() =
+        runTest {
+            val viewModel = open()
+            viewModel.add("3,4", puppy.copy(low = "7", high = "9"))
+            runCurrent()
+            viewModel.startEditing(viewModel.id(), reviewsAdultWeight = true)
+            clock.now = clock.now.plusSeconds(1)
+            dogs.edit(viewModel.id()) { it.copy(settings = it.settings + range(8_000)) }
+            runCurrent()
+            clock.now = clock.now.plusSeconds(1)
+            repeat(2) {
+                viewModel.save(puppy.copy(low = "7", high = "9"), null)
+                runCurrent()
+            }
+            assertNull(viewModel.form.value)
+            assertEquals(AdultWeight(8_000, 9_000), viewModel.record().adultWeight)
+        }
+
+    @Test
+    fun `an adult weight that somebody else has changed is not replaced without a word`() =
+        runTest {
+            val viewModel = open()
+            viewModel.add("3,4", puppy.copy(low = "7", high = "9"))
+            runCurrent()
+            viewModel.startEditing(viewModel.id(), reviewsAdultWeight = false)
+            clock.now = clock.now.plusSeconds(1)
+            dogs.edit(viewModel.id()) { it.copy(settings = it.settings + range(8_000)) }
+            runCurrent()
+            val typed = puppy.copy(low = "6", high = "9")
+            viewModel.save(typed, null)
+            runCurrent()
+            assertEquals(AdultWeight(8_000, 9_000), viewModel.record().adultWeight)
+            assertTrue(assertNotNull(viewModel.form.value).isWarned)
+            clock.now = clock.now.plusSeconds(1)
+            viewModel.save(typed, null)
+            runCurrent()
+            assertEquals(AdultWeight(6_000, 9_000), viewModel.record().adultWeight)
+        }
+
+    @Test
+    fun `an edit tells which weight is used now, also when it was logged after the form was opened`() =
+        runTest {
+            val viewModel = open()
+            viewModel.add("3,4", puppy.copy(low = "7", high = "9"))
+            runCurrent()
+            viewModel.startEditing(viewModel.id(), reviewsAdultWeight = false)
+            clock.now = clock.now.plusSeconds(1)
+            dogs.edit(viewModel.id()) { it.copy(weights = it.weights + Weight("new", 3_500, clock.now, clock.now)) }
+            runCurrent()
+            viewModel.save(puppy.copy(low = "7,5", high = "9"), null)
+            runCurrent()
+            val edit = dogs.edits.single()
+            assertEquals("new" to "new", edit.usedBefore?.id to edit.usedAfter?.id)
         }
 }
