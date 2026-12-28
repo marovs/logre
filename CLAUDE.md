@@ -14,6 +14,8 @@ Logre is Martin's own private project: an Android app where a household shares a
 
 The work is in GitHub issues, under #1 (v1 epic) and #16 (after-v1 epic). Blocked-by links give the order. Link the PR to its issue so that merging closes it.
 
+Each issue is implemented in its own worktree and branch, created from `origin/main` with Orca. Don't build a new issue in a worktree made for another one.
+
 Write issues for agents, except the title and a summary of one to three sentences at the top, which are for Martin: plain words, what changes for the household. Put everything else under *For agents*.
 
 ## Pull requests
