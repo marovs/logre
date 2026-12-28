@@ -23,7 +23,7 @@ Martin doesn't read code in this repo. Every PR body starts with a risk level, t
 - **High:** Martin reads the PR body and decides. Write it for someone who won't open the diff: what changes in use, the worst case, how it was tested, how to undo it. An agent reviews the code as well.
 - **Medium or low:** an agent review is enough. Fix or answer every finding before calling the PR ready, and put the result in a PR comment.
 
-Claude commits, pushes, opens and merges PRs here without asking each time. This replaces the global rules about stopping before a commit and leaving merges to others. Merge only when every check is green on the latest commit and every review finding is fixed or answered. A high-risk PR also needs Martin's yes on that PR. Never merge past a failing or skipped check, and never change branch protection to get a merge through.
+Claude commits, pushes, opens and merges PRs here without asking each time. This replaces the global rules about stopping before a commit and leaving merges to others. `main` only accepts a PR where the `ci` and `risk` checks pass, also from admins. Merge only when every check is green on the latest commit and every review finding is fixed or answered. A high-risk PR also needs Martin's yes on that PR. Never merge past a failing check, and never change branch protection to get a merge through.
 
 High is any of these, once the app is in real use or if it would take effect there:
 
@@ -36,6 +36,12 @@ High is any of these, once the app is in real use or if it would take effect the
 
 When in doubt, choose the higher level.
 
+## CI
+
+- `ci` is the check that counts. It passes when every other job in `ci.yml` passed, or was skipped because only text changed. Add new jobs to its `needs` and its condition.
+- PRs read the Gradle and emulator caches that runs on `main` save. A PR that changes dependencies is therefore slower.
+- When a job fails, its reports and the device log are attached to the run for a week.
+
 ## Commands
 
 JDK 25 and Node 22 or newer. `README.md` covers setup and running the app.
@@ -47,6 +53,7 @@ JDK 25 and Node 22 or newer. `README.md` covers setup and running the app.
 
 cd firebase
 npm test                    # security rules
+npm run sabotage            # weakens the rules in every way we know, and fails if no test notices. Add a hole for each new rule
 npm run test:android        # app tests, needs a running emulator or phone. Uninstalls the debug app
 npx firebase emulators:exec --project demo-logre --only firestore "node --test --test-name-pattern='far in the future' test/meal.test.js"
 ```

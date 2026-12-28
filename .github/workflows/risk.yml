@@ -1,0 +1,22 @@
+name: Risk
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  risk:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check that the description starts with a risk level
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if ! grep -qE '^\*\*Risk: (low|medium|high)\.?\*\*' <<< "${BODY%%$'\n'*}"; then
+            echo '::error::Start the description with **Risk: low.**, **Risk: medium.** or **Risk: high.** See CLAUDE.md.'
+            exit 1
+          fi

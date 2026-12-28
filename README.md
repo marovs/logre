@@ -39,6 +39,7 @@ The emulators forget everything when they stop, but the app remembers its househ
 | Domain logic and screen states | `./gradlew :domain:test :app:testDebugUnitTest` |
 | Style and Android Lint | `./gradlew ktlintCheck :app:lintDebug` |
 | Security rules | `npm test` in `firebase/` |
+| Tests of the security tests | `npm run sabotage` in `firebase/` |
 | App on a device or emulator | `npm run test:android` in `firebase/` |
 
 `./gradlew ktlintFormat` fixes most style errors.
