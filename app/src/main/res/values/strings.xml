@@ -257,7 +257,7 @@
     <string name="same_meal">Same meal</string>
     <string name="fed_twice">Fed twice</string>
     <string name="was_fed_twice">The dog was fed more than once.</string>
-    <string name="counted_as_same">Also logged by %1$s. It counts as the same meal.</string>
+    <string name="counted_as_same">Also logged: %1$s. It counts as the same meal.</string>
     <string name="also_skipped">Also logged as skipped by %1$s.</string>
     <string name="change_answer">Change the answer</string>
     <string name="which_day">Which day?</string>
@@ -289,7 +289,7 @@
     <string name="food_changed">The amount of food has changed</string>
     <string name="meals_changed">Other meals from tomorrow</string>
     <string name="changed_by">Changed by %1$s</string>
-    <string name="per_day_earlier">Per day before: %1$s</string>
+    <string name="per_day_without_change">Per day without this change: %1$s</string>
     <string name="per_day_without_weight">Per day without this weight: %1$s</string>
     <string name="undone_change">Undone: %1$s</string>
     <string name="change_shares_of">Shares of the foods</string>
@@ -301,9 +301,14 @@
     <string name="weight_changed">Changed weight: %1$s</string>
     <string name="weight_removed">Deleted weight: %1$s</string>
     <string name="food_corrected">%1$s has been corrected. Check that the amounts look right.</string>
+    <string name="food_before_all">Per day before all these changes: %1$s. Now: %2$s.</string>
+    <string name="eats_less_target">The target weight is %1$s.</string>
+    <string name="eats_less_expected">Expected weight now: %1$s</string>
+    <string name="target_unexpected">%1$s is outside the expected adult weight of %2$s. Check the decimal point.</string>
+    <string name="target_is_meant">The target weight is right</string>
     <string name="eats_less">Eats less than planned</string>
-    <string name="eats_less_days" tools:ignore="PluralsCandidate">The dog ate clearly less than planned on %1$d of the last %2$d days that count. In total it ate %3$d%% of the food.</string>
-    <string name="eats_less_weight">The weight in use is %1$s, weighed %2$s.</string>
+    <string name="eats_less_days" tools:ignore="PluralsCandidate">The dog clearly left food on %1$d of the last %2$d days that count. In total, about %3$d%% of the planned food was left. Meals without a clear note about leftovers count as eaten.</string>
+    <string name="eats_less_weight">The newest weight is %1$s, weighed %2$s.</string>
     <string name="eats_less_ill">A dog that suddenly eats less may be ill, and a puppy most of all. Contact a vet if it seems unwell, loses weight or keeps leaving food.</string>
     <string name="eats_less_proposal">Suggestion: %1$s</string>
     <string name="eats_less_no_proposal">Logre doesn\'t suggest less food now. Weigh the dog and talk to a vet first.</string>

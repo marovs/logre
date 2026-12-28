@@ -22,6 +22,7 @@ import logre.domain.adultDraft
 import logre.domain.changesFoods
 import logre.domain.check
 import logre.domain.problems
+import logre.domain.targetToConfirm
 import logre.domain.toDraft
 import logre.domain.with
 import java.time.Instant
@@ -125,16 +126,6 @@ internal fun MealFields(
 }
 
 @Composable
-private fun asLogged(
-    state: TodayState.Ready,
-    entry: MealEntry,
-): String {
-    val happened = whatHappened(state, entry)
-    if (entry.deleted) return stringResource(R.string.undone_log, happened)
-    return (listOf(happened) + entry.foods.map { grams(it) }).joinToString()
-}
-
-@Composable
 private fun WhoFed(
     state: TodayState.Ready?,
     me: String,
@@ -164,8 +155,9 @@ internal fun AdultFormScreen(
 ) {
     var draft by rememberSaved { form.before.adultDraft(decimalSeparator) }
     var isChecked by rememberSaveable { mutableStateOf(false) }
-    val problems = draft.problems()
     val now = state?.shown?.takeIf { it.record.dog.id == form.before.dog.id }?.let { Now(it.record, it.date) }
+    val expected = now?.record?.adultWeight
+    val problems = draft.problems(expected)
     Form(stringResource(R.string.feed_as_adult), onClose) {
         if (now != null && now.record.lifeStage != form.before.lifeStage) {
             ChangedMeanwhile(stage(now.record.lifeStage))
@@ -185,6 +177,7 @@ internal fun AdultFormScreen(
             keyboard = KeyboardType.Decimal,
         )
         Small(stringResource(R.string.target_help))
+        TargetQuestion(draft.targetToConfirm(expected), draft.confirmed) { draft = draft.copy(confirmed = it) }
         Choice(
             label = stringResource(R.string.activity),
             options = Activity.entries.map { it to stringResource(it.label()) },
@@ -193,7 +186,7 @@ internal fun AdultFormScreen(
             problem =
                 if (isChecked && DogField.ACTIVITY in problems) stringResource(R.string.activity_problem) else null,
         )
-        Preview(now) { record -> draft.check()?.let { record.with(it) } }
+        Preview(now) { record -> draft.check(record.adultWeight)?.let { record.with(it) } }
         if (now == null) CannotSaveYet(onTryAgain)
         Button(
             enabled = now != null,

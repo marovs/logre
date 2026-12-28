@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.domain.AdultWeight
 import logre.domain.Amount
+import logre.domain.DayPlan
 import logre.domain.Dog
 import logre.domain.FoodMix
 import logre.domain.LifeStage
@@ -30,8 +31,10 @@ import logre.domain.PoorAppetite
 import logre.domain.ServedFood
 import logre.domain.Setting
 import logre.domain.TreatShare
-import logre.domain.growthAt
+import logre.domain.expectedOn
+import logre.domain.newestWeight
 import logre.domain.question
+import logre.domain.served
 import logre.domain.undo
 import logre.domain.with
 
@@ -53,6 +56,11 @@ internal fun Changes(
     actions: TodayActions,
     onDogs: (String?) -> Unit,
 ) {
+    val before = shown.foodsBefore
+    val now = shown.plan as? DayPlan.Calculated
+    if (before != null && now != null) {
+        Text(stringResource(R.string.food_before_all, foods(before), foods(shown.record.served(now.foods))))
+    }
     for (change in shown.changes) key(change.id) { Change(state, shown, change, actions, onDogs) }
 }
 
@@ -74,7 +82,7 @@ private fun Change(
             is PlanChange.BySetting -> {
                 isUndone = change.setting.deletedAt != null
                 Text(described(change.setting))
-                BeforeAndAfter(stringResource(R.string.per_day_earlier, foods(change.before)), change.after)
+                BeforeAndAfter(stringResource(R.string.per_day_without_change, foods(change.before)), change.after)
             }
             is PlanChange.MealsTomorrow -> {
                 isUndone = change.setting.deletedAt != null
@@ -98,7 +106,8 @@ private fun Change(
                         else -> R.string.weight_changed
                     }
                 Text(stringResource(text, kilos(change.weight.grams)))
-                val before = if (isUndone || change.isNew) R.string.per_day_earlier else R.string.per_day_without_weight
+                val isSimple = isUndone || change.isNew
+                val before = if (isSimple) R.string.per_day_without_change else R.string.per_day_without_weight
                 BeforeAndAfter(stringResource(before, foods(change.before)), change.after)
             }
             is PlanChange.FoodCorrected -> {
@@ -173,12 +182,14 @@ internal fun EatsLess(
 ) = Notice(stringResource(R.string.eats_less)) {
     val record = shown.record
     val proposed = appetite.proposed
-    Text(stringResource(R.string.eats_less_days, appetite.poorDays, appetite.countedDays, appetite.eatenPercent))
-    record.review?.inUse?.let { weight ->
+    Text(stringResource(R.string.eats_less_days, appetite.poorDays, appetite.countedDays, appetite.leftPercent))
+    record.newestWeight?.let { weight ->
         val weighedOn = weight.measuredAt.atZone(record.householdZone).toLocalDate()
         Text(stringResource(R.string.eats_less_weight, kilos(weight.grams), day(weighedOn)))
-        val growth = if (record.lifeStage == LifeStage.Puppy) record.growthAt(weight) else null
-        if (growth != null) Text(comparison(growth))
+    }
+    when (val stage = record.lifeStage) {
+        is LifeStage.Adult -> Text(stringResource(R.string.eats_less_target, kilos(stage.targetGrams)))
+        else -> record.expectedOn(shown.date)?.let { Text(stringResource(R.string.eats_less_expected, kilos(it))) }
     }
     Text(stringResource(R.string.eats_less_ill))
     if (proposed == null) {

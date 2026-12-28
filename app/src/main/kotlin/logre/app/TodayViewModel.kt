@@ -36,17 +36,20 @@ import logre.domain.MealToLog
 import logre.domain.PlanChange
 import logre.domain.PoorAppetite
 import logre.domain.Resolution
+import logre.domain.ServedFood
 import logre.domain.Setting
 import logre.domain.ShownMeal
 import logre.domain.adultWeightQuestions
 import logre.domain.answered
 import logre.domain.check
+import logre.domain.foodsBefore
 import logre.domain.givenAsPlanned
 import logre.domain.mayBeYesterday
 import logre.domain.mealToLog
 import logre.domain.mealsOn
 import logre.domain.poorAppetite
 import logre.domain.recentChanges
+import logre.domain.unansweredBefore
 import logre.domain.undo
 import logre.domain.undone
 import logre.domain.yesterdaysMeals
@@ -65,9 +68,13 @@ data class ShownDay(
     /** Everything logged in the last days. */
     val logged: List<Meal> = emptyList(),
     val yesterday: List<ShownMeal> = emptyList(),
+    /** Meals from earlier days where nobody has said whether the dog was fed twice. */
+    val unanswered: List<ShownMeal> = emptyList(),
     /** Yesterday's meals can still be given. */
     val isNight: Boolean = false,
     val changes: List<PlanChange> = emptyList(),
+    /** What the dog got before the first of several [changes], when that is known. */
+    val foodsBefore: List<ServedFood>? = null,
     val appetite: PoorAppetite? = null,
     val asksAboutAdultWeight: Boolean = false,
 )
@@ -96,7 +103,11 @@ data class DayQuestion(
     val dogId: String,
     val today: ShownMeal,
     val yesterday: ShownMeal,
-) : Serializable
+    /** When the person tapped, which may be long before they answer. */
+    val at: Instant,
+) : Serializable {
+    val date get() = today.meal.key.date
+}
 
 data class AdultForm(
     val session: Session,
@@ -243,14 +254,19 @@ class TodayViewModel(
         val now = clock.instant()
         val day = ready.shown?.takeIf { it.record.dog.id == dogId }
         val yesterday = day?.run { record.mayBeYesterday(shown, now, record.yesterdaysMeals(now, logged)) }
-        if (yesterday == null) log(ready, dogId, shown) else openQuestion.value = DayQuestion(dogId, shown, yesterday)
+        if (yesterday == null) {
+            log(ready, dogId, shown, now)
+        } else {
+            openQuestion.value = DayQuestion(dogId, shown, yesterday, now)
+        }
     }
 
     override fun chooseDay(meal: ShownMeal?) {
-        val dogId = openQuestion.value?.dogId ?: return
+        val question = openQuestion.value ?: return
         val ready = state.value as? TodayState.Ready ?: return
         openQuestion.value = null
-        if (meal != null) log(ready, dogId, meal)
+        if (question.date != clock.today(ready.session)) return
+        if (meal != null) log(ready, question.dogId, meal, question.at)
     }
 
     /** Somebody may have logged the meal since it was shown. Then the person is told before anything is stored. */
@@ -258,11 +274,12 @@ class TodayViewModel(
         ready: TodayState.Ready,
         dogId: String,
         shown: ShownMeal,
+        at: Instant,
     ) {
         val latest = ready.latest(dogId, shown.meal.key) ?: shown.meal
         if (latest.current.any { it.by == ready.session.uid }) return
-        if (latest.status != MealStatus.NotLogged) return open(dogId, shown.copy(meal = latest))
-        val entry = shown.givenAsPlanned(ready.session.uid, clock.instant())
+        if (latest.status != MealStatus.NotLogged) return open(ready, dogId, shown.copy(meal = latest), null, at)
+        val entry = shown.givenAsPlanned(ready.session.uid, at).copy(loggedAt = clock.instant())
         store { meals.log(ready.session, dogId, shown.meal.key, entry) }
     }
 
@@ -313,8 +330,18 @@ class TodayViewModel(
         entry: MealEntry?,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
+        open(ready, dogId, shown, entry, clock.instant())
+    }
+
+    private fun open(
+        ready: TodayState.Ready,
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry?,
+        at: Instant,
+    ) {
         val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return
-        val meal = record.mealToLog(shown, entry, ready.session.uid, clock.instant())
+        val meal = record.mealToLog(shown, entry, ready.session.uid, at)
         openMeal.value = MealForm(ready.session, dogId, meal, shown.meal.current.covered())
     }
 
@@ -406,9 +433,9 @@ class TodayViewModel(
     /** Stays open when somebody else has confirmed another target in the meantime. Saving once more replaces it. */
     fun save(draft: AdultDraft) {
         val form = openAdult.value ?: return
-        val adult = draft.check() ?: return
         val dogId = form.before.dog.id
         val latest = (state.value as? TodayState.Ready)?.shown?.record?.takeIf { it.dog.id == dogId } ?: return
+        val adult = draft.check(latest.adultWeight) ?: return
         if (latest.lifeStage != form.seen) {
             openAdult.value = form.copy(seen = latest.lifeStage)
             return
@@ -492,6 +519,7 @@ class TodayViewModel(
     ): ShownDay {
         val plan = record.plan(date)
         val now = clock.instant()
+        val changes = record.recentChanges(date, now).filter { it.id !in closed }
         return ShownDay(
             record = record,
             date = date,
@@ -500,7 +528,9 @@ class TodayViewModel(
             logged = logged,
             yesterday = record.yesterdaysMeals(now, logged),
             isNight = isNight,
-            changes = record.recentChanges(date, now).filter { it.id !in closed },
+            unanswered = record.unansweredBefore(date, logged),
+            changes = changes,
+            foodsBefore = record.foodsBefore(changes, date),
             appetite = record.poorAppetite(logged, date),
             asksAboutAdultWeight = record.adultWeightQuestions(clock).isNotEmpty(),
         )

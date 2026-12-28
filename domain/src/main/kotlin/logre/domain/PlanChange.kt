@@ -16,7 +16,7 @@ sealed interface PlanChange : Serializable {
 
     data class BySetting(
         val setting: Setting,
-        /** The day's food as it would be without the change. */
+        /** The day's food as it would be without this change, but with the others. The dog may never have got it. */
         val before: List<ServedFood>,
         /** Null when nothing is calculated any more. */
         val after: List<ServedFood>?,
@@ -73,7 +73,7 @@ fun DogRecord.recentChanges(
             before?.takeIf { it != after }?.let { PlanChange.BySetting(setting, it, after) }
         }
     val byWeight =
-        weights.filter { it.changedAt.isRecent() }.mapNotNull { weight ->
+        weights.filter { it.changedAt.isRecent() && !onlyKeepsTheFood(it, today) }.mapNotNull { weight ->
             val before = without(weight).dayFoods(today)
             before?.takeIf { it != after }?.let { PlanChange.ByWeight(weight, it, after) }
         }
@@ -83,6 +83,43 @@ fun DogRecord.recentChanges(
         }
     return (bySetting + byWeight + foods + listOfNotNull(mealsTomorrow(today, now)))
         .sortedWith(compareByDescending<PlanChange> { it.at }.thenBy { it.id })
+}
+
+/**
+ * The day's food before the first of several [changes]. Null when there is only one, or when something has been
+ * corrected since then, because what it was isn't stored.
+ */
+fun DogRecord.foodsBefore(
+    changes: List<PlanChange>,
+    today: LocalDate,
+): List<ServedFood>? {
+    val times = changes.filter { it is PlanChange.BySetting || it is PlanChange.ByWeight }.map { it.at }
+    if (times.size < 2) return null
+    val first = times.min()
+    if (foods.any { it.updatedAt >= first && it.updatedAt != it.createdAt }) return null
+    val settingsThen =
+        settings.filter { it.createdAt < first }.map { if (it.updatedAt < first) it else it.undone(first) }
+    val weightsThen =
+        weights.filter { it.createdAt < first }.map { weight ->
+            when {
+                weight.changedAt < first -> weight
+                weight.deleted -> weight.copy(deleted = false)
+                onlyKeepsTheFood(weight, today) -> weight.copy(decision = null)
+                else -> return null
+            }
+        }
+    return copy(settings = settingsThen, weights = weightsThen).dayFoods(today)
+}
+
+/** The weight in use gets a yes together with a change of another weight, so that the food stays as it is. */
+private fun DogRecord.onlyKeepsTheFood(
+    weight: Weight,
+    today: LocalDate,
+): Boolean {
+    if (weight.use != true || weight.deleted || weight.changedAt == weight.createdAt) return false
+    if (weights.any { it.id != weight.id && it.changedAt == weight.changedAt }) return true
+    val undecided = weights.map { if (it.id == weight.id) it.copy(decision = null) else it }
+    return copy(weights = undecided).dayFoods(today) == dayFoods(today)
 }
 
 private fun DogRecord.dayFoods(date: LocalDate) = (plan(date) as? DayPlan.Calculated)?.let { served(it.foods) }

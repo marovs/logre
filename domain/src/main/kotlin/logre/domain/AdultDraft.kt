@@ -12,18 +12,40 @@ fun DogRecord.canBecomeAdult(today: LocalDate): Boolean =
 data class AdultDraft(
     val target: String,
     val activity: Activity? = null,
+    val confirmed: TargetConfirmation? = null,
 ) : Serializable
 
 /** Suggests the middle of the expected adult weight. How active the dog is, nobody has said. */
 fun DogRecord.adultDraft(decimalSeparator: Char): AdultDraft =
     AdultDraft(target = adultWeight?.let { kilosText(it.middleGrams.roundToInt(), decimalSeparator) }.orEmpty())
 
-fun AdultDraft.problems(): Set<DogField> =
+fun AdultDraft.problems(expected: AdultWeight?): Set<DogField> =
     buildSet {
         if (parseAdultGrams(target) == null) add(DogField.TARGET)
+        val toConfirm = targetToConfirm(expected)
+        if (toConfirm != null && confirmed != toConfirm) add(DogField.TARGET_UNEXPECTED)
         if (activity == null) add(DogField.ACTIVITY)
     }
 
-fun AdultDraft.check(): LifeStage.Adult? {
+/** What a person must say is right, because the target weight is far from what the dog is expected to weigh. */
+fun AdultDraft.targetToConfirm(expected: AdultWeight?): TargetConfirmation? = targetToConfirm(target, expected)
+
+internal fun targetToConfirm(
+    target: String,
+    expected: AdultWeight?,
+): TargetConfirmation? {
+    val grams = parseAdultGrams(target) ?: return null
+    if (expected == null || grams in expected.lowGrams..expected.highGrams) return null
+    return TargetConfirmation(grams, expected)
+}
+
+/** Counts only while both are the same. */
+data class TargetConfirmation(
+    val targetGrams: Int,
+    val expected: AdultWeight,
+) : Serializable
+
+fun AdultDraft.check(expected: AdultWeight?): LifeStage.Adult? {
+    if (problems(expected).isNotEmpty()) return null
     return LifeStage.Adult(parseAdultGrams(target) ?: return null, activity ?: return null)
 }

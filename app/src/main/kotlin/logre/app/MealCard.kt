@@ -162,9 +162,13 @@ private fun Others(
     card: CardActions,
 ) {
     for (entry in others) {
-        val text = if (entry.state == MealEntry.State.GIVEN) R.string.counted_as_same else R.string.also_skipped
         key(entry.key) {
-            Text(stringResource(text, person(card.state, entry.doneBy)))
+            if (entry.state == MealEntry.State.GIVEN) {
+                Text(stringResource(R.string.counted_as_same, asLogged(card.state, entry)))
+                if (entry.eatenPercent != null) Eaten(entry) { card.eaten(entry, it) }
+            } else {
+                Text(stringResource(R.string.also_skipped, person(card.state, entry.doneBy)))
+            }
             TextButton(onClick = { card.open(entry) }) { Text(stringResource(R.string.correct)) }
         }
     }
@@ -195,6 +199,17 @@ internal fun whatHappened(
     val text = if (entry.state == MealEntry.State.GIVEN) R.string.given_at_by else R.string.skipped_at_by
     val at = time(entry.at.atZone(state.session.timeZone).toLocalTime())
     return stringResource(text, at, person(state, entry.doneBy))
+}
+
+/** With the amounts, such as "Given 17:05 by you, 48 g A". */
+@Composable
+internal fun asLogged(
+    state: TodayState.Ready,
+    entry: MealEntry,
+): String {
+    val happened = whatHappened(state, entry)
+    if (entry.deleted) return stringResource(R.string.undone_log, happened)
+    return (listOf(happened) + entry.foods.map { grams(it) }).joinToString()
 }
 
 @OptIn(ExperimentalLayoutApi::class)

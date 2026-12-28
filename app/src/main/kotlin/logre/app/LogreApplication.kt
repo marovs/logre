@@ -5,6 +5,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import java.time.Clock
+import java.time.Duration
+import java.time.temporal.ChronoUnit
 
 private val Application.settings by preferencesDataStore("settings")
 
@@ -19,7 +21,9 @@ class LogreApplication : Application() {
         private set
     lateinit var closedNotices: ClosedNotices
         private set
-    val clock: Clock = Clock.systemUTC()
+
+    /** Firestore cuts times to microseconds, so a finer one would differ from itself once it is stored. */
+    val clock: Clock = Clock.tick(Clock.systemUTC(), Duration.of(1, ChronoUnit.MICROS))
 
     override fun onCreate() {
         super.onCreate()

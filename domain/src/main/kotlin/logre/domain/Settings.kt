@@ -202,6 +202,9 @@ private inline fun <reified T : SettingValue> List<Setting>.newest(): T? =
 internal fun List<Setting>.adultWeightInForce(): Setting? =
     filter { it.deletedAt == null && it.value is AdultWeight }.maxWithOrNull(oldestFirst)
 
+internal fun List<Setting>.amountInForce(): Setting? =
+    filter { it.deletedAt == null && it.value is Amount }.maxWithOrNull(oldestFirst)
+
 internal fun List<Setting>.newestMealSlots(): MealSlots? = filter { it.deletedAt == null }.newest<MealSlots>()
 
 private fun List<Setting>.slotsAt(midnight: Instant): MealSlots? {

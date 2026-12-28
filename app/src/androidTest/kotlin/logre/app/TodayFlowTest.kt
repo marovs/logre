@@ -62,6 +62,11 @@ class TodayFlowTest {
         }
 
     @Test
+    fun theClockIsNoFinerThanWhatFirestoreStores() {
+        repeat(100) { assertEquals(0, app.clock.instant().nano % 1_000) }
+    }
+
+    @Test
     fun aDogWithoutFoodGetsAPlanAndItsBreakfastIsLoggedAndStillThereLater() {
         addDogWithoutFood()
         val breakfast = text(R.string.label_and_value, text(R.string.breakfast), text(R.string.mark_given))

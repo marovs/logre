@@ -490,7 +490,9 @@ private fun AmountFields(
                 ),
                 color = MaterialTheme.colorScheme.error,
             )
-            Confirmation(isConfirmed) { draft = draft.copy(confirmation = confirmation.takeIf { _ -> it }) }
+            Confirmation(stringResource(R.string.amount_is_meant), isConfirmed) {
+                draft = draft.copy(confirmation = confirmation.takeIf { _ -> it })
+            }
         }
         SaveButton(form, now, onTryAgain) {
             isChecked = true
@@ -500,7 +502,8 @@ private fun AmountFields(
 }
 
 @Composable
-private fun Confirmation(
+internal fun Confirmation(
+    text: String,
     isConfirmed: Boolean,
     onChange: (Boolean) -> Unit,
 ) = Row(
@@ -512,7 +515,7 @@ private fun Confirmation(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Checkbox(isConfirmed, onCheckedChange = null)
-    Text(stringResource(R.string.amount_is_meant))
+    Text(text)
 }
 
 @Composable

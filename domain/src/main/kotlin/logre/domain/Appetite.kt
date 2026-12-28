@@ -12,28 +12,18 @@ private const val CLEARLY_LESS_PERCENT = 10
 private const val TOO_MUCH_LESS_PERCENT = 30
 private const val COMPARABLE_PLAN_PERCENT = 10
 
-/** The dog has eaten clearly less than planned for several days. Nothing changes until a person says so. */
+/** The dog has left clearly some of its food for several days. Nothing changes until a person says so. */
 data class PoorAppetite(
     val poorDays: Int,
     val countedDays: Int,
-    /** Of what was planned on the counted days. */
-    val eatenPercent: Int,
+    /** Of what was planned on the counted days. What nobody noted counts as eaten. */
+    val leftPercent: Int,
     val amount: Amount,
-    /** Null when the dog should see a vet, or be weighed again, before anybody feeds it less. */
+    /** Null when the dog should be weighed again, or see a vet, before anybody feeds it less. */
     val proposed: Amount?,
 ) : Serializable
 
-private class DayEaten(
-    val plannedKcal: Double,
-    val eatenKcal: Double,
-) {
-    val isPoor get() = lessPercent(plannedKcal, eatenKcal) >= CLEARLY_LESS_PERCENT
-}
-
-private fun lessPercent(
-    planned: Double,
-    eaten: Double,
-) = (100 - 100 * eaten / planned).roundToInt()
+private fun Double.toPercent() = (this * 100).roundToInt()
 
 /**
  * Looks at the last days before today, and only at those after the plan was last changed by a person. Otherwise food
@@ -45,21 +35,19 @@ fun DogRecord.poorAppetite(
 ): PoorAppetite? {
     val plan = plan(today) as? DayPlan.Calculated ?: return null
     val changed = planChangedAt()?.atZone(householdZone)?.toLocalDate() ?: return null
-    val days =
+    val left =
         (1..APPETITE_DAYS)
             .map { today.minusDays(it) }
             .filter { it > changed }
-            .mapNotNull { date -> eatenOn(logged.filter { it.key.date == date }, plan.dailyKcal) }
-    val poorDays = days.count { it.isPoor }
-    val planned = days.sumOf { it.plannedKcal }
-    val eaten = days.sumOf { it.eatenKcal }
-    if (poorDays < FEWEST_POOR_DAYS || lessPercent(planned, eaten) < CLEARLY_LESS_PERCENT) return null
+            .mapNotNull { date -> leftOn(logged.filter { it.key.date == date }, plan) }
+    val poorDays = left.count { it.toPercent() >= CLEARLY_LESS_PERCENT }
+    if (poorDays < FEWEST_POOR_DAYS || left.average().toPercent() < CLEARLY_LESS_PERCENT) return null
     return PoorAppetite(
         poorDays = poorDays,
-        countedDays = days.size,
-        eatenPercent = 100 - lessPercent(planned, eaten),
+        countedDays = left.size,
+        leftPercent = left.average().toPercent(),
         amount = amount,
-        proposed = amount.times(eaten / planned)?.takeIf { mayPropose(it, plan, today, lessPercent(planned, eaten)) },
+        proposed = amount.times(1 - left.average())?.takeIf { mayPropose(it, plan, today, left.average()) },
     )
 }
 
@@ -69,27 +57,34 @@ private fun DogRecord.planChangedAt(): Instant? {
     return (choices + foods.filter { uses(it.id) }.map { it.updatedAt }).maxOrNull()
 }
 
-/** Null unless meals that are certain make up at least half of the day. */
-private fun eatenOn(
+/**
+ * How much of the day's food was left, from 0 to 1. A meal that nobody knows about counts as eaten, and so does the
+ * whole day when the dog may have been fed twice. Null when nothing is known about the day.
+ */
+private fun DogRecord.leftOn(
     meals: List<Meal>,
-    dailyKcal: Double,
-): DayEaten? {
-    val certain =
-        meals.mapNotNull { meal ->
-            (meal.status as? MealStatus.Logged)?.entry?.takeIf { it.state == MealEntry.State.GIVEN }?.eaten(dailyKcal)
-        }
-    val planned = certain.sumOf { it.plannedKcal }
-    return DayEaten(planned, certain.sumOf { it.eatenKcal }).takeIf { planned > 0 && planned * 2 >= dailyKcal }
+    plan: DayPlan.Calculated,
+): Double? {
+    val logs = meals.map { it.status }.filterNot { it == MealStatus.NotLogged }
+    if (logs.any { it !is MealStatus.Logged }) return 0.0
+    val known = logs.filterIsInstance<MealStatus.Logged>().mapNotNull { leftOf(it, plan) }
+    return if (known.isEmpty()) null else known.sum()
 }
 
 /** Null when the amounts aren't known, or when the plan was so different that it says nothing about today's. */
-private fun MealEntry.eaten(dailyKcal: Double): DayEaten? {
-    val plan = planned ?: return null
-    if (abs(plan.dailyKcal - dailyKcal) * 100 > dailyKcal * COMPARABLE_PLAN_PERCENT) return null
-    val plannedKcal = plan.foods.kcal()
-    val givenKcal = foods.kcal()
-    if (plannedKcal <= 0 || givenKcal <= 0) return null
-    return DayEaten(plannedKcal, eatenPercent?.let { givenKcal * it / 100 } ?: maxOf(plannedKcal, givenKcal))
+private fun DogRecord.leftOf(
+    log: MealStatus.Logged,
+    plan: DayPlan.Calculated,
+): Double? {
+    val entry = log.entry.takeIf { it.state == MealEntry.State.GIVEN } ?: return null
+    val then = entry.planned ?: return null
+    if (abs(then.dailyKcal - plan.dailyKcal) * 100 > plan.dailyKcal * COMPARABLE_PLAN_PERCENT) return null
+    val planned = then.foods.kcal()
+    val given = entry.foods.kcal()
+    if (planned <= 0 || given <= 0) return null
+    val eaten = log.eatenPercent?.let { given * it / 100 } ?: given
+    val foodThatDay = then.dailyKcal * served(plan.foods).kcal() / plan.dailyKcal
+    return (minOf(planned, given) - eaten).coerceAtLeast(0.0) / foodThatDay
 }
 
 private fun List<ServedFood>.kcal() = sumOf { it.grams * it.kcalPerKg / 1000.0 }
@@ -106,14 +101,44 @@ private fun DogRecord.mayPropose(
     proposed: Amount,
     plan: DayPlan.Calculated,
     today: LocalDate,
-    lessPercent: Int,
-): Boolean {
-    val isBehind = lifeStage == LifeStage.Puppy && growthNow?.position == Growth.Position.BELOW
-    return lessPercent <= TOO_MUCH_LESS_PERCENT &&
+    left: Double,
+): Boolean =
+    left.toPercent() <= TOO_MUCH_LESS_PERCENT &&
         !proposed.isUnusual(plan.estimate) &&
-        !isBehind &&
         plan.weights?.question == null &&
+        weightAllowsLess(today) &&
+        (!isLowered(plan.estimate) || isWeighedSinceTheAmountWasSet()) &&
         with(proposed).plan(today) is DayPlan.Calculated
+
+/** Not for a puppy that has lost weight or is behind today, nor for an adult dog below its target. */
+private fun DogRecord.weightAllowsLess(today: LocalDate): Boolean {
+    val newest = newestWeight ?: return false
+    val inUse = review?.inUse ?: return false
+    return when (val stage = lifeStage) {
+        null -> false
+        is LifeStage.Adult -> newest.grams >= stage.targetGrams
+        LifeStage.Puppy -> {
+            val accepted = review.weights.filter { it.outcome == WeightOutcome.ACCEPTED }
+            val expected = expectedOn(today) ?: return false
+            accepted.none { it.weight.grams > newest.grams } && inUse.grams >= expected.first
+        }
+    }
 }
 
-private val DogRecord.growthNow: Growth? get() = review?.inUse?.let { growthAt(it) }
+/** Lower than calculated, or than an amount somebody has used before. */
+private fun DogRecord.isLowered(estimate: Estimate): Boolean {
+    val calculated = (estimate as? Estimate.Calculated)?.kcal ?: return true
+
+    fun Amount.kcal() =
+        when (this) {
+            is Amount.Calculated -> calculated * (100 + percent) / 100
+            is Amount.Pinned -> dailyKcal.toDouble()
+        }
+    val used = settings.filter { it.deletedAt == null }.mapNotNull { it.value as? Amount } + Amount.Calculated(0)
+    return used.any { it.kcal() > amount.kcal() }
+}
+
+private fun DogRecord.isWeighedSinceTheAmountWasSet(): Boolean {
+    val setAt = settings.amountInForce()?.effectiveFrom ?: return true
+    return newestWeight?.let { it.measuredAt > setAt } == true
+}

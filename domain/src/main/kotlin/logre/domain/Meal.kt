@@ -103,7 +103,11 @@ sealed interface MealStatus {
     data class Logged(
         val entry: MealEntry,
         val others: List<MealEntry> = emptyList(),
-    ) : MealStatus
+    ) : MealStatus {
+        /** Null when nobody noted it, and when several did and don't agree. */
+        val eatenPercent: Int?
+            get() = (others + entry).mapNotNull { it.eatenPercent }.distinct().singleOrNull()
+    }
 
     /** Given by several, and nobody has said yet whether it was the same meal. */
     data class LoggedBySeveral(

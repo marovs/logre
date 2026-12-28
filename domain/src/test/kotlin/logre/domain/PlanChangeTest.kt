@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -84,6 +85,79 @@ class PlanChangeTest {
     fun `two changes at once are told about one by one`() {
         val record = puppy.plus(setting(Amount.Calculated(-10), hourAgo)).plus(weight(3_900, hourAgo))
         assertEquals(2, record.changes().size)
+    }
+
+    @Test
+    fun `what the dog got before several changes is what it really got`() {
+        val record =
+            puppy
+                .plus(setting(Amount.Calculated(-10), hourAgo))
+                .plus(weight(3_900, hourAgo + Duration.ofMinutes(5)))
+        val changes = record.changes()
+        assertTrue(changes.filterIsInstance<PlanChange.BySetting>().single().before != puppy.foodsOf())
+        assertEquals(puppy.foodsOf(), record.foodsBefore(changes, today))
+        assertNull(record.foodsBefore(changes.take(1), today))
+    }
+
+    @Test
+    fun `undone settings and deleted weights are put back when looking at what it was before`() {
+        val old = setting(Amount.Calculated(-10), dayOld(70))
+        val before = puppy.plus(old).plus(weight(3_900, dayOld(91)))
+        val after =
+            before.copy(
+                settings =
+                    before.settings.map {
+                        if (it.id ==
+                            old.id
+                        ) {
+                            old.copy(deletedAt = hourAgo, updatedAt = hourAgo)
+                        } else {
+                            it
+                        }
+                    },
+                weights =
+                    before.weights.map {
+                        if (it.grams ==
+                            3_900
+                        ) {
+                            it.copy(deleted = true, changedAt = hourAgo)
+                        } else {
+                            it
+                        }
+                    },
+            )
+        assertEquals(before.foodsOf(), after.foodsBefore(after.changes(), today))
+    }
+
+    @Test
+    fun `nothing is claimed about before when a weight or a food has been corrected since`() {
+        val less = puppy.plus(setting(Amount.Calculated(-10), hourAgo))
+        val corrected = less.copy(weights = less.weights.map { it.copy(grams = 3_900, changedAt = hourAgo) })
+        val other = less.plus(weight(3_900, hourAgo))
+        assertNull(corrected.plus(setting(TreatShare(5), hourAgo)).run { foodsBefore(changes(), today) })
+        val food = other.copy(foods = other.foods.map { it.copy(updatedAt = hourAgo) })
+        assertNull(food.foodsBefore(food.changes(), today))
+    }
+
+    @Test
+    fun `a yes that only keeps the food as it was is no change`() {
+        val first = weight(3_400, dayOld(70), use = true)
+        val kept = weight(3_900, dayOld(84))
+        val record = puppy.copy(weights = listOf(first, kept))
+        val yes = kept.decided(true).copy(changedAt = hourAgo)
+        assertEquals(emptyList(), record.copy(weights = listOf(first, yes)).changes())
+
+        val change = assertNotNull(record.changeWeight(first.copy(grams = 2_000, changedAt = hourAgo)))
+        val confirmed = assertNotNull(change.confirm).decided(true).copy(changedAt = hourAgo)
+        val corrected = record.copy(weights = listOf(change.after, confirmed))
+        assertEquals(record.foodsOf(), corrected.foodsOf())
+        assertEquals(emptyList(), corrected.changes())
+    }
+
+    @Test
+    fun `a yes to a weight that was waiting is a change`() {
+        val lower = weight(3_300, dayOld(90)).decided(true).copy(changedAt = hourAgo)
+        assertEquals(1, puppy.plus(lower).changes().size)
     }
 
     @Test

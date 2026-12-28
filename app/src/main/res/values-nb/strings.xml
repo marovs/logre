@@ -256,7 +256,7 @@
     <string name="same_meal">Samme måltid</string>
     <string name="fed_twice">Fikk mat to ganger</string>
     <string name="was_fed_twice">Hunden fikk mat mer enn én gang.</string>
-    <string name="counted_as_same">Også logget av %1$s. Det regnes som samme måltid.</string>
+    <string name="counted_as_same">Også logget: %1$s. Det regnes som samme måltid.</string>
     <string name="also_skipped">Også logget som droppet av %1$s.</string>
     <string name="change_answer">Endre svaret</string>
     <string name="which_day">Hvilken dag?</string>
@@ -288,7 +288,7 @@
     <string name="food_changed">Mengden fôr er endret</string>
     <string name="meals_changed">Andre måltider fra i morgen</string>
     <string name="changed_by">Endret av %1$s</string>
-    <string name="per_day_earlier">Per dag før: %1$s</string>
+    <string name="per_day_without_change">Per dag uten denne endringen: %1$s</string>
     <string name="per_day_without_weight">Per dag uten denne vekten: %1$s</string>
     <string name="undone_change">Angret: %1$s</string>
     <string name="change_shares_of">Fordelingen mellom fôrene</string>
@@ -300,9 +300,14 @@
     <string name="weight_changed">Endret vekt: %1$s</string>
     <string name="weight_removed">Slettet vekt: %1$s</string>
     <string name="food_corrected">%1$s er rettet. Sjekk at mengdene ser riktige ut.</string>
+    <string name="food_before_all">Per dag før alle disse endringene: %1$s. Nå: %2$s.</string>
+    <string name="eats_less_target">Målvekten er %1$s.</string>
+    <string name="eats_less_expected">Forventet vekt nå: %1$s</string>
+    <string name="target_unexpected">%1$s er utenfor forventet voksenvekt, som er %2$s. Sjekk at kommaet er riktig.</string>
+    <string name="target_is_meant">Målvekten er riktig</string>
     <string name="eats_less">Spiser mindre enn planlagt</string>
-    <string name="eats_less_days" tools:ignore="PluralsCandidate">Hunden spiste klart mindre enn planlagt på %1$d av de siste %2$d dagene som teller. Til sammen spiste den %3$d %% av fôret.</string>
-    <string name="eats_less_weight">Vekten som brukes, er %1$s, veid %2$s.</string>
+    <string name="eats_less_days" tools:ignore="PluralsCandidate">Hunden lot tydelig mat stå igjen på %1$d av de siste %2$d dagene som teller. Til sammen ble rundt %3$d %% av det planlagte fôret stående igjen. Måltider uten et tydelig notat om rester regnes som spist.</string>
+    <string name="eats_less_weight">Siste vekt er %1$s, veid %2$s.</string>
     <string name="eats_less_ill">En hund som plutselig spiser mindre, kan være syk. Det gjelder særlig valper. Kontakt veterinær hvis den virker dårlig, går ned i vekt eller fortsetter å la maten stå.</string>
     <string name="eats_less_proposal">Forslag: %1$s</string>
     <string name="eats_less_no_proposal">Logre foreslår ikke mindre fôr nå. Vei hunden og snakk med veterinær først.</string>

@@ -71,8 +71,8 @@ fun TodayContent(
     onFood: (String) -> Unit,
     question: DayQuestion? = null,
 ) {
-    if (question != null) WhichDay(question, actions::chooseDay)
     val shown = (state as? TodayState.Ready)?.shown
+    if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
     val dogId = shown?.record?.dog?.id
     Scaffold(
         topBar = {
@@ -150,6 +150,15 @@ private fun Day(
     val reasons = (plan as? DayPlan.NotCalculated)?.reasons.orEmpty()
     if (reasons.isNotEmpty()) NotCalculated(reasons, state.current)
     Questions(shown, reasons, onDogs)
+    for ((date, meals) in shown.unanswered.groupBy { it.meal.key.date }) {
+        val isYesterday = date == shown.date.minusDays(1)
+        val title = if (isYesterday) stringResource(R.string.yesterday) else day(date)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Meals(state, dog.id, meals, actions, canLogNow = false)
+    }
+    if (shown.unanswered.isNotEmpty()) {
+        Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
+    }
     if (shown.isNight) {
         val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }
         if (missing.isNotEmpty()) {
@@ -163,7 +172,9 @@ private fun Day(
     if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan)
     OutlinedButton(onClick = { onFood(dog.id) }) { Text(stringResource(R.string.food_and_meals)) }
     val yesterday =
-        shown.yesterday.filterNot { shown.isNight && it.meal.status == MealStatus.NotLogged }
+        shown.yesterday.filterNot {
+            (shown.isNight && it.meal.status == MealStatus.NotLogged) || it.meal.status is MealStatus.LoggedBySeveral
+        }
     if (yesterday.isNotEmpty()) {
         key(shown.date) {
             var isOpen by rememberSaveable { mutableStateOf(false) }

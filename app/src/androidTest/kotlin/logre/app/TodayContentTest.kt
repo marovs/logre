@@ -135,6 +135,7 @@ class TodayContentTest {
 
     private var state: TodayState by mutableStateOf(ready())
     private var refused by mutableStateOf(false)
+    private var question by mutableStateOf<DayQuestion?>(null)
 
     @Before
     fun setUp() =
@@ -145,6 +146,7 @@ class TodayContentTest {
                 actions = actions,
                 onDogs = { calls += "dogs $it" },
                 onFood = { calls += "food $it" },
+                question = question,
             )
         }
 
@@ -272,7 +274,8 @@ class TodayContentTest {
 
     private fun tap(
         @StringRes text: Int,
-    ) = compose.onNodeWithText(text(text)).performScrollTo().performClick()
+        index: Int = 0,
+    ) = compose.onAllNodesWithText(text(text))[index].performScrollTo().performClick()
 
     private fun ShownDay.with(change: (ShownDay) -> ShownDay) = ready().copy(shown = change(this))
 
@@ -295,13 +298,62 @@ class TodayContentTest {
         val same = meal.copy(resolution = question.answered(Resolution.Answer.SAME, "bo", at))
         state = ready(meals = listOf(same))
         assertShown(text(R.string.logged_by_several), 0)
-        assertShown(text(R.string.counted_as_same, "Bo"))
-        assertShown(text(R.string.grams_of, 61, "Dry test"), 0)
+        assertShown(text(R.string.grams_of, 60, "Dry test"))
+        assertShown(text(R.string.grams_of, 61, "Dry test"))
+        assertShown("Bo")
         tap(R.string.change_answer)
         state = ready(meals = listOf(meal.copy(resolution = question.answered(Resolution.Answer.TWICE, "bo", at))))
         assertShown(text(R.string.was_fed_twice))
         assertShown(text(R.string.grams_of, 61, "Dry test"))
         assertEquals(listOf("answer null"), calls)
+    }
+
+    @Test
+    fun aNoteOnTheLogThatIsNotCountedCanStillBeSeen() {
+        val meal =
+            logged("ann", "bo").run {
+                copy(
+                    entries =
+                        entries.map {
+                            it.copy(
+                                eatenPercent =
+                                    50.takeIf { _ ->
+                                        it.by ==
+                                            "bo"
+                                    },
+                            )
+                        },
+                )
+            }
+        val question = meal.status as MealStatus.LoggedBySeveral
+        val at = Instant.parse("2026-12-28T17:00:00Z")
+        state = ready(meals = listOf(meal.copy(resolution = question.answered(Resolution.Answer.SAME, "bo", at))))
+        assertShown(text(R.string.eaten, text(R.string.ate_half)))
+    }
+
+    @Test
+    fun aDoubleLogFromEarlierDaysIsAskedAboutOpenlyWithItsDate() {
+        fun both(daysAgo: Long): ShownMeal {
+            val meal = logged("ann", "bo").copy(key = MealKey(today.minusDays(daysAgo), "c"))
+            return puppy.mealsOn(meal.key.date, listOf(meal)).single { it.meal.key == meal.key }
+        }
+        state = ready().shown!!.with { it.copy(unanswered = listOf(both(1), both(3)), yesterday = listOf(both(1))) }
+        assertShown(text(R.string.logged_by_several), 2)
+        compose.onAllNodesWithText(text(R.string.yesterday)).assertCountEquals(1)
+        assertShown(day(today.minusDays(3)))
+        assertShown(text(R.string.show_yesterday), 0)
+        tap(R.string.same_meal, 1)
+        assertEquals(listOf("answer SAME"), calls)
+    }
+
+    @Test
+    fun aQuestionAboutAnotherDayIsNotShown() {
+        val meal = puppy.mealsOn(today, emptyList()).last()
+        val yesterday = puppy.mealsOn(today.minusDays(1), emptyList()).last()
+        question = DayQuestion("dog", meal, yesterday, Instant.parse("2026-12-28T00:30:00Z"))
+        assertShown(text(R.string.which_day))
+        question = question?.copy(today = yesterday)
+        assertShown(text(R.string.which_day), 0)
     }
 
     @Test
@@ -347,11 +399,12 @@ class TodayContentTest {
                     puppy.settings + Setting("less", Amount.Calculated(-10), now, now, updatedBy = "bo"),
             )
         val change = less.recentChanges(today, now.plusSeconds(60)).first { it.id.startsWith("less") }
-        state = ready(less).run { copy(shown = shown!!.copy(changes = listOf(change))) }
+        val before = puppy.served((puppy.plan(today) as DayPlan.Calculated).foods)
+        state = ready(less).run { copy(shown = shown!!.copy(changes = listOf(change), foodsBefore = before)) }
         assertShown(text(R.string.changed_by, "Bo"))
-        val foods = puppy.served((puppy.plan(today) as DayPlan.Calculated).foods)
-        val before = foods.joinToString { text(R.string.grams_of, it.grams, it.name) }
-        assertShown(text(R.string.per_day_earlier, before))
+        val foods = before.joinToString { text(R.string.grams_of, it.grams, it.name) }
+        assertShown(text(R.string.per_day_without_change, foods))
+        assertShown(text(R.string.food_before_all, foods, "").substringBefore(foods) + foods)
         tap(R.string.undo)
         tap(R.string.close)
         assertEquals(listOf("undo change", "close change"), calls)
@@ -359,7 +412,7 @@ class TodayContentTest {
 
     @Test
     fun lessFoodIsOnlySuggestedBesideTheWeightAndTheAdvice() {
-        val poor = PoorAppetite(3, 3, 90, Amount.Calculated(0), Amount.Calculated(-10))
+        val poor = PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10))
         state = ready().shown!!.with { it.copy(appetite = poor) }
         assertShown(text(R.string.eats_less_ill))
         assertShown(text(R.string.kilos, "3.47"))

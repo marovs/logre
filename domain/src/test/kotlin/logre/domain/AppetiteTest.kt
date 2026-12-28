@@ -1,14 +1,18 @@
 package logre.domain
 
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class AppetiteTest {
-    private val puppy = fedPuppy()
+    private val puppy = wide()
     private val today: LocalDate = born.plusDays(95)
+
+    /** Expected to weigh 7 to 9 kg, so that 3.47 kg is inside the area. */
+    private fun wide(vararg values: SettingValue): DogRecord = fedPuppy(AdultWeight(7_000, 9_000), *values)
 
     /** Everything in each slot is given as planned, and [eaten] says how much of it the dog ate. */
     private fun day(
@@ -35,7 +39,7 @@ class AppetiteTest {
     @Test
     fun `450 of 500 kcal for several days proposes ten percent less, and changes nothing by itself`() {
         val poor = assertNotNull(puppy.poorAppetite(days(1, 2, 3), today))
-        assertEquals(PoorAppetite(3, 3, 90, Amount.Calculated(0), Amount.Calculated(-10)), poor)
+        assertEquals(PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10)), poor)
         assertEquals(Amount.Calculated(0), puppy.amount)
     }
 
@@ -72,12 +76,95 @@ class AppetiteTest {
         assertNull(puppy.poorAppetite(twice, today))
     }
 
+    private val halves = MealSlots(listOf(slot("breakfast", 50), slot("dinner", 50)))
+    private val dayAndNight = wide(halves)
+
+    /** Breakfast is noted as 75% eaten three days in a row, and [dinner] is what happened to the other half. */
+    private fun withDinner(dinner: (Meal, MealEntry) -> Meal): PoorAppetite? {
+        val logged =
+            (1L..3L).flatMap { daysAgo ->
+                val (breakfast, other) = day(daysAgo, 75, null, dog = dayAndNight)
+                listOf(breakfast, dinner(other, other.entries.single()))
+            }
+        return dayAndNight.poorAppetite(logged, today)
+    }
+
+    private fun MealEntry.byBo() = copy(by = "bo", key = "bo", doneBy = "bo")
+
     @Test
-    fun `a day counts only when at least half of its food is certain`() {
-        val onlyDinner = (1L..5L).flatMap { day(it, 0, 0, 0).takeLast(1) }
-        assertNull(puppy.poorAppetite(onlyDinner, today))
-        val breakfastAndDinner = (1L..3L).flatMap { day(it, 90, 90, 90).filterIndexed { index, _ -> index != 1 } }
-        assertEquals(3, puppy.poorAppetite(breakfastAndDinner, today)?.countedDays)
+    fun `a meal that nobody knows about counts as eaten`() {
+        val eaten = assertNotNull(withDinner { meal, _ -> meal })
+        assertEquals(Amount.Calculated(-13), eaten.proposed)
+        assertEquals(eaten, withDinner { meal, _ -> meal.copy(entries = emptyList()) })
+        val skipped = { entry: MealEntry -> entry.copy(state = MealEntry.State.SKIPPED, foods = emptyList()) }
+        assertEquals(eaten, withDinner { meal, entry -> meal.copy(entries = listOf(skipped(entry))) })
+        assertEquals(eaten, withDinner { meal, entry -> meal.copy(entries = listOf(entry.copy(foods = emptyList()))) })
+    }
+
+    @Test
+    fun `a day when the dog may have been fed twice never leads to less food`() {
+        assertNull(withDinner { meal, entry -> meal.copy(entries = listOf(entry, entry.byBo())) })
+        val twice = { meal: Meal, entry: MealEntry ->
+            val both = meal.copy(entries = listOf(entry, entry.byBo()))
+            val question = both.status as MealStatus.LoggedBySeveral
+            both.copy(resolution = question.answered(Resolution.Answer.TWICE, "ann", entry.at))
+        }
+        assertNull(withDinner(twice))
+        assertNull(withDinner { meal, _ -> meal.copy(hasUnreadable = true) })
+    }
+
+    @Test
+    fun `a day when the dog may have been fed twice counts as eaten beside the poor days`() {
+        fun poorDaysAnd(left: Int) =
+            days(1, 2, 3, percent = 100 - left) +
+                day(4, 50, 50, 50).map { meal ->
+                    meal.copy(entries = meal.entries + meal.entries.single().byBo())
+                }
+        assertNull(puppy.poorAppetite(poorDaysAnd(left = 12), today))
+        val poor = assertNotNull(puppy.poorAppetite(poorDaysAnd(left = 20), today))
+        assertEquals(15, poor.leftPercent)
+        assertEquals(4, poor.countedDays)
+    }
+
+    @Test
+    fun `a small part of the day that is left is not a poor day`() {
+        assertNull(puppy.poorAppetite((1L..5L).flatMap { day(it, null, null, 65) }, today))
+        assertNotNull(puppy.poorAppetite((1L..5L).flatMap { day(it, null, null, 50) }, today))
+    }
+
+    @Test
+    fun `only what was left in the bowl counts when another amount than planned was given`() {
+        fun given(
+            factor: Double,
+            eaten: Int,
+        ) = (1L..3L).flatMap { daysAgo ->
+            day(daysAgo, eaten, eaten, eaten) { entry ->
+                entry.copy(foods = entry.foods.map { it.copy(grams = (it.grams * factor).toInt()) })
+            }
+        }
+        assertNull(puppy.poorAppetite(given(0.8, eaten = 90), today))
+        assertEquals(15, puppy.poorAppetite(given(0.6, eaten = 75), today)?.leftPercent)
+        assertNull(puppy.poorAppetite(given(1.5, eaten = 75), today))
+        assertEquals(25, puppy.poorAppetite(given(1.5, eaten = 50), today)?.leftPercent)
+    }
+
+    @Test
+    fun `a note counts whoever wrote it, and two that differ count as eaten`() {
+        fun same(
+            first: Int?,
+            second: Int?,
+        ) = days(1, 2, 3).map { meal ->
+            val entry = meal.entries.single()
+            val both =
+                meal.copy(
+                    entries = listOf(entry.copy(eatenPercent = first), entry.byBo().copy(eatenPercent = second)),
+                )
+            val question = both.status as MealStatus.LoggedBySeveral
+            both.copy(resolution = question.answered(Resolution.Answer.SAME, "ann", entry.at))
+        }
+        assertEquals(15, puppy.poorAppetite(same(null, 85), today)?.leftPercent)
+        assertEquals(15, puppy.poorAppetite(same(85, 85), today)?.leftPercent)
+        assertNull(puppy.poorAppetite(same(85, 50), today))
     }
 
     @Test
@@ -134,33 +221,87 @@ class AppetiteTest {
         assertNull(corrected.poorAppetite(days(1, 2, 3, 4, 5), today))
     }
 
+    private fun DogRecord.weighed(
+        grams: Int,
+        dayOld: Int,
+        use: Boolean? = null,
+    ) = copy(weights = weights + weight(grams, dayOld(dayOld), use = use))
+
+    private fun DogRecord.proposal(date: LocalDate = today): Amount? {
+        val daysLater = born.plusDays(95).until(date, ChronoUnit.DAYS)
+        return assertNotNull(poorAppetite(days(1 - daysLater, 2 - daysLater, 3 - daysLater, dog = this), date)).proposed
+    }
+
     @Test
-    fun `the percentage builds on the one that is set, and a fixed amount stays fixed`() {
-        val less = fedPuppy(Amount.Calculated(-10))
-        assertEquals(Amount.Calculated(-19), less.poorAppetite(days(1, 2, 3, dog = less), today)?.proposed)
-        val pinned = fedPuppy(Amount.Pinned(450))
-        assertEquals(Amount.Pinned(405), pinned.poorAppetite(days(1, 2, 3, dog = pinned), today)?.proposed)
+    fun `an amount that is lowered already is lowered again only after the dog has been weighed`() {
+        for ((amount, less) in listOf<Pair<Amount, Amount>>(
+            Amount.Calculated(-10) to Amount.Calculated(-19),
+            Amount.Pinned(450) to Amount.Pinned(405),
+        )) {
+            val setOnDay60 = wide(amount)
+            assertEquals(less, setOnDay60.proposal())
+            val setOnDay90 = puppy.copy(settings = puppy.settings + setting(amount, dayOld(90)))
+            assertNull(setOnDay90.proposal())
+            assertEquals(less, setOnDay90.weighed(3_600, 91).proposal())
+            assertNull(setOnDay90.weighed(3_600, 91, use = false).proposal())
+        }
+        val more = puppy.copy(settings = puppy.settings + setting(Amount.Calculated(10), dayOld(90)))
+        assertEquals(Amount.Calculated(-1), more.proposal())
+        val twenty = wide(Amount.Calculated(20))
+        val eight = twenty.copy(settings = twenty.settings + setting(Amount.Calculated(8), dayOld(90)))
+        assertNull(eight.proposal())
+        assertEquals(Amount.Calculated(-3), eight.weighed(3_600, 91).proposal())
+        val fixedAbove = puppy.copy(settings = puppy.settings + setting(Amount.Pinned(550), dayOld(90)))
+        assertEquals(Amount.Pinned(495), fixedAbove.proposal())
+    }
+
+    @Test
+    fun `a puppy that has lost weight is never offered less`() {
+        assertEquals(Amount.Calculated(-10), puppy.weighed(3_700, 91).proposal())
+        assertNull(puppy.weighed(3_900, 88).weighed(3_550, 91, use = true).proposal())
+        assertNull(puppy.weighed(3_900, 88).weighed(3_830, 91).proposal())
+        assertNotNull(
+            puppy
+                .weighed(3_900, 88)
+                .weighed(3_830, 91)
+                .weighed(3_950, 93)
+                .proposal(),
+        )
+        assertNotNull(puppy.weighed(3_300, 91, use = false).proposal())
+    }
+
+    @Test
+    fun `a puppy is compared with what is expected today, not when it was weighed`() {
+        assertEquals(Growth.Position.WITHIN, puppy.growthAt(puppy.weights.single())?.position)
+        assertNotNull(puppy.proposal())
+        assertNull(puppy.proposal(born.plusDays(126)))
+        assertNotNull(puppy.weighed(4_600, 125).proposal(born.plusDays(126)))
+    }
+
+    @Test
+    fun `an adult dog below its target weight is never offered less`() {
+        val adult = wide(LifeStage.Adult(3_400, Activity.MODERATE))
+        assertNotNull(adult.proposal())
+        assertNull(adult.weighed(3_390, 91).proposal())
+        assertNotNull(adult.weighed(3_400, 91).proposal())
+        assertNull(adult.copy(weights = emptyList()).proposal())
     }
 
     @Test
     fun `a large drop is told about, but no smaller amount is proposed`() {
         val poor = assertNotNull(puppy.poorAppetite(days(1, 2, 3, percent = 50), today))
-        assertEquals(50, poor.eatenPercent)
+        assertEquals(50, poor.leftPercent)
         assertNull(poor.proposed)
         assertEquals(Amount.Calculated(-30), puppy.poorAppetite(days(1, 2, 3, percent = 70), today)?.proposed)
-        val less = fedPuppy(Amount.Calculated(-25))
+        val less = wide(Amount.Calculated(-25))
         assertNull(assertNotNull(less.poorAppetite(days(1, 2, 3, dog = less), today)).proposed)
     }
 
     @Test
-    fun `nothing smaller is proposed while a lower weight waits, or when the puppy is behind in growth`() {
+    fun `nothing smaller is proposed while a lower weight waits`() {
         val lighter = puppy.copy(weights = puppy.weights + weight(3_300, dayOld(90)))
         assertNotNull(lighter.review?.question)
         assertNull(assertNotNull(lighter.poorAppetite(days(1, 2, 3), today)).proposed)
-        val behind = puppy.copy(weights = listOf(weight(2_700, dayOld(84), use = true)))
-        assertEquals(Growth.Position.BELOW, behind.growthAt(behind.weights.single())?.position)
-        val poor = assertNotNull(behind.poorAppetite(days(1, 2, 3, dog = behind), today))
-        assertNull(poor.proposed)
     }
 
     @Test

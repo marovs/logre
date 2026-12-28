@@ -449,6 +449,62 @@ class TodayViewModelTest {
         }
 
     @Test
+    fun `an answer about which day is stored with the time of the tap`() =
+        runTest {
+            val tapped = Instant.parse("2026-12-28T23:30:00Z")
+            clock.now = tapped
+            val viewModel = open()
+            val dinner = viewModel.day().meals.last()
+            viewModel.given("Ada", dinner)
+            clock.now = Instant.parse("2026-12-29T07:00:00Z")
+            viewModel.chooseDay(assertNotNull(viewModel.question.value).yesterday)
+            runCurrent()
+            assertEquals(
+                MealKey(today, dinner.meal.key.slotId),
+                meals.stored.value.keys
+                    .single()
+                    .second,
+            )
+            assertEquals(tapped, entries().single().at)
+            assertEquals(clock.now, entries().single().loggedAt)
+        }
+
+    @Test
+    fun `the question about which day is dropped after the next midnight`() =
+        runTest {
+            clock.now = Instant.parse("2026-12-28T23:30:00Z")
+            val viewModel = open()
+            viewModel.given("Ada", viewModel.day().meals.last())
+            val question = assertNotNull(viewModel.question.value)
+            clock.now = Instant.parse("2026-12-29T23:30:00Z")
+            viewModel.chooseDay(question.today)
+            runCurrent()
+            assertEquals(emptyList(), entries())
+            assertNull(viewModel.question.value)
+        }
+
+    @Test
+    fun `a double log that arrives the next morning is asked about`() =
+        runTest {
+            val viewModel = open()
+            val dinner =
+                viewModel
+                    .day()
+                    .record
+                    .mealsOn(today.minusDays(1), emptyList())
+                    .last()
+            val entry = dinner.givenAsPlanned("ann", clock.now.minusSeconds(86_400))
+            meals.put("Ada", dinner.meal.key, entry)
+            meals.put("Ada", dinner.meal.key, entry.copy(by = "bo", key = "bo", doneBy = "bo"))
+            runCurrent()
+            val asked = viewModel.day().unanswered.single()
+            assertEquals(dinner.meal.key, asked.meal.key)
+            viewModel.answer("Ada", asked, Resolution.Answer.SAME)
+            runCurrent()
+            assertEquals(emptyList(), viewModel.day().unanswered)
+        }
+
+    @Test
     fun `yesterday's meals can be given until four`() =
         runTest {
             clock.now = Instant.parse("2026-12-29T02:59:50Z")

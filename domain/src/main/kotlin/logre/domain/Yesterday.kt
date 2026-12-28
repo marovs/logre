@@ -1,6 +1,7 @@
 package logre.domain
 
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -23,6 +24,19 @@ fun DogRecord.yesterdaysMeals(
         shown.meal.status != MealStatus.NotLogged || (chosen != null && shown.plannedTime(householdZone) >= chosen)
     }
 }
+
+/** Earlier meals where nobody has said whether the dog was fed twice. Such a log may arrive long after the meal. */
+fun DogRecord.unansweredBefore(
+    today: LocalDate,
+    logged: List<Meal>,
+): List<ShownMeal> =
+    logged
+        .filter { it.key.date < today && it.status is MealStatus.LoggedBySeveral }
+        .map { it.key.date }
+        .distinct()
+        .sortedDescending()
+        .flatMap { mealsOn(it, logged) }
+        .filter { it.meal.status is MealStatus.LoggedBySeveral }
 
 /** Yesterday's meal that a log of [shown] could be about instead, when it is night and nobody has logged that one. */
 fun DogRecord.mayBeYesterday(

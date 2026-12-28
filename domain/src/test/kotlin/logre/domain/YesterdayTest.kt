@@ -73,4 +73,19 @@ class YesterdayTest {
         assertEquals(3, missedWhenChosen(at(today.minusDays(1), "11:00")))
         assertEquals(0, missedWhenChosen(at(today.minusDays(1), "13:00")))
     }
+
+    @Test
+    fun `a double log that arrives days later still asks its question`() {
+        val entry = MealEntry("ann", "ann", MealEntry.State.GIVEN, dayOld(90))
+        val today = born.plusDays(93)
+
+        fun both(
+            daysAgo: Long,
+            slot: String,
+        ) = Meal(MealKey(today.minusDays(daysAgo), slot), listOf(entry, entry.copy(by = "bo", key = "bo")))
+        val single = Meal(MealKey(today.minusDays(1), "breakfast"), listOf(entry))
+        val logged = listOf(both(3, "dinner"), both(1, "dinner"), both(0, "dinner"), both(1, "gone"), single)
+        val asked = fedPuppy().unansweredBefore(today, logged).map { it.meal.key }
+        assertEquals(listOf(logged[1], logged[3], logged[0]).map { it.key }, asked)
+    }
 }
