@@ -15,19 +15,30 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import logre.domain.Amount
+import logre.domain.DayPlan
 import logre.domain.DogRecord
 import logre.domain.FoodMix
 import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
+import logre.domain.MealStatus
+import logre.domain.PlanChange
+import logre.domain.PoorAppetite
+import logre.domain.Resolution
+import logre.domain.Setting
 import logre.domain.ShownMeal
 import logre.domain.Weight
+import logre.domain.answered
 import logre.domain.mealsOn
+import logre.domain.recentChanges
+import logre.domain.served
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -51,6 +62,7 @@ class TodayContentTest {
             dogs = listOf(record.dog),
             shown = ShownDay(record, today, plan, record.mealsOn(today, meals, plan)),
             names = mapOf("ann" to "Ann", "bo" to "Bo"),
+            active = listOf("ann", "bo"),
             sent = true,
             current = true,
             incomplete = false,
@@ -73,6 +85,48 @@ class TodayContentTest {
                 shown: ShownMeal,
                 entry: MealEntry,
             ) = record("undo ${shown.meal.key.slotId} ${entry.by}")
+
+            override fun restore(
+                dogId: String,
+                shown: ShownMeal,
+                entry: MealEntry,
+            ) = record("restore ${shown.meal.key.slotId} ${entry.by}")
+
+            override fun open(
+                dogId: String,
+                shown: ShownMeal,
+                entry: MealEntry?,
+            ) = record("open ${shown.meal.key.date} ${shown.meal.key.slotId} ${entry?.by}")
+
+            override fun chooseDay(meal: ShownMeal?) = record("day ${meal?.meal?.key?.date}")
+
+            override fun eaten(
+                dogId: String,
+                shown: ShownMeal,
+                entry: MealEntry,
+                percent: Int?,
+            ) = record("eaten ${entry.by} $percent")
+
+            override fun answer(
+                dogId: String,
+                shown: ShownMeal,
+                answer: Resolution.Answer?,
+            ) = record("answer $answer")
+
+            override fun undo(
+                dogId: String,
+                change: PlanChange,
+            ) = record("undo change")
+
+            override fun close(change: PlanChange) = record("close change")
+
+            override fun answer(
+                dogId: String,
+                appetite: PoorAppetite,
+                accept: Boolean,
+            ) = record("amount $accept")
+
+            override fun openAdultForm(dogId: String) = record("adult")
 
             private fun record(call: String) {
                 calls += call
@@ -216,12 +270,116 @@ class TodayContentTest {
         assertEquals(listOf("undo c ann"), calls)
     }
 
+    private fun tap(
+        @StringRes text: Int,
+    ) = compose.onNodeWithText(text(text)).performScrollTo().performClick()
+
+    private fun ShownDay.with(change: (ShownDay) -> ShownDay) = ready().copy(shown = change(this))
+
     @Test
-    fun aMealLoggedByTwoSaysSoAndShowsBoth() {
+    fun aMealLoggedByTwoAsksWhetherItWasTheSameMeal() {
         state = ready(meals = listOf(logged("ann", "bo")))
         assertShown(text(R.string.logged_by_several))
         assertShown(text(R.string.grams_of, 60, "Dry test"))
         assertShown(text(R.string.grams_of, 61, "Dry test"))
+        tap(R.string.same_meal)
+        tap(R.string.fed_twice)
+        assertEquals(listOf("answer SAME", "answer TWICE"), calls)
+    }
+
+    @Test
+    fun anAnswerIsShownAndCanBeChanged() {
+        val meal = logged("ann", "bo")
+        val question = meal.status as MealStatus.LoggedBySeveral
+        val at = Instant.parse("2026-12-28T17:00:00Z")
+        val same = meal.copy(resolution = question.answered(Resolution.Answer.SAME, "bo", at))
+        state = ready(meals = listOf(same))
+        assertShown(text(R.string.logged_by_several), 0)
+        assertShown(text(R.string.counted_as_same, "Bo"))
+        assertShown(text(R.string.grams_of, 61, "Dry test"), 0)
+        tap(R.string.change_answer)
+        state = ready(meals = listOf(meal.copy(resolution = question.answered(Resolution.Answer.TWICE, "bo", at))))
+        assertShown(text(R.string.was_fed_twice))
+        assertShown(text(R.string.grams_of, 61, "Dry test"))
+        assertEquals(listOf("answer null"), calls)
+    }
+
+    @Test
+    fun howMuchWasEatenIsOneExtraStep() {
+        state = ready(meals = listOf(logged("bo")))
+        tap(R.string.how_much_eaten)
+        compose.onNodeWithText(text(R.string.ate_half).replaceFirstChar { it.uppercase() }).performClick()
+        assertEquals(listOf("eaten bo 50"), calls)
+        val meal = logged("bo")
+        state = ready(meals = listOf(meal.copy(entries = meal.entries.map { it.copy(eatenPercent = 50) })))
+        assertShown(text(R.string.eaten, text(R.string.ate_half)))
+    }
+
+    @Test
+    fun anUndoneLogLeavesTheMealUnloggedAndCanBeRestored() {
+        val meal = logged("bo")
+        state = ready(meals = listOf(meal.copy(entries = meal.entries.map { it.copy(deleted = true) })))
+        assertShown(text(R.string.not_given_yet), 3)
+        tap(R.string.restore)
+        assertEquals(listOf("restore c bo"), calls)
+    }
+
+    @Test
+    fun yesterdaysMissingMealsStandFirstAtNightAndAreFoundLaterInTheDay() {
+        val missing = puppy.mealsOn(today.minusDays(1), emptyList())
+        state = ready().shown!!.with { it.copy(yesterday = missing, isNight = true) }
+        assertShown(text(R.string.yesterday_not_logged))
+        assertShown(text(R.string.not_given_yet), 6)
+        state = ready().shown!!.with { it.copy(yesterday = missing, isNight = false) }
+        assertShown(text(R.string.not_given_yet), 3)
+        tap(R.string.show_yesterday)
+        assertShown(text(R.string.not_given_yet), 6)
+        compose.onAllNodesWithText(text(R.string.log_meal))[2].performScrollTo().performClick()
+        assertEquals(listOf("open 2026-12-27 c null"), calls)
+    }
+
+    @Test
+    fun aChangedAmountShowsOldAndNewAndCanBeUndone() {
+        val now = puppy.dog.createdAt.plusSeconds(86_400)
+        val less =
+            puppy.copy(
+                settings =
+                    puppy.settings + Setting("less", Amount.Calculated(-10), now, now, updatedBy = "bo"),
+            )
+        val change = less.recentChanges(today, now.plusSeconds(60)).first { it.id.startsWith("less") }
+        state = ready(less).run { copy(shown = shown!!.copy(changes = listOf(change))) }
+        assertShown(text(R.string.changed_by, "Bo"))
+        val foods = puppy.served((puppy.plan(today) as DayPlan.Calculated).foods)
+        val before = foods.joinToString { text(R.string.grams_of, it.grams, it.name) }
+        assertShown(text(R.string.per_day_earlier, before))
+        tap(R.string.undo)
+        tap(R.string.close)
+        assertEquals(listOf("undo change", "close change"), calls)
+    }
+
+    @Test
+    fun lessFoodIsOnlySuggestedBesideTheWeightAndTheAdvice() {
+        val poor = PoorAppetite(3, 3, 90, Amount.Calculated(0), Amount.Calculated(-10))
+        state = ready().shown!!.with { it.copy(appetite = poor) }
+        assertShown(text(R.string.eats_less_ill))
+        assertShown(text(R.string.kilos, "3.47"))
+        assertShown("447\u00A0kcal")
+        tap(R.string.use_proposal)
+        tap(R.string.keep_amount)
+        assertEquals(listOf("amount true", "amount false"), calls)
+        state = ready().shown!!.with { it.copy(appetite = poor.copy(proposed = null)) }
+        assertShown(text(R.string.eats_less_no_proposal))
+        assertShown(text(R.string.use_proposal), 0)
+        state = ready().shown!!.with { it.copy(appetite = poor) }.copy(current = false)
+        assertShown(text(R.string.eats_less), 0)
+    }
+
+    @Test
+    fun aDogThatHasTurnedOneIsAskedAbout() {
+        assertShown(text(R.string.see_adult), 0)
+        state = ready(puppy.copy(dog = puppy.dog.copy(birthDate = today.minusYears(1))))
+        tap(R.string.see_adult)
+        assertEquals(listOf("adult"), calls)
     }
 
     @Test

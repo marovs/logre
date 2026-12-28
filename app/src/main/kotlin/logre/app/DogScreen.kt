@@ -385,7 +385,7 @@ private fun GrowthCard(
 }
 
 @Composable
-private fun comparison(growth: Growth): String =
+internal fun comparison(growth: Growth): String =
     stringResource(
         when (growth.position) {
             Growth.Position.BELOW -> R.string.growth_below

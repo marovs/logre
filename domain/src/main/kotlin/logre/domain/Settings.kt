@@ -14,6 +14,7 @@ data class Setting(
     val createdAt: Instant,
     val deletedAt: Instant? = null,
     val updatedBy: String? = null,
+    val updatedAt: Instant = maxOf(createdAt, deletedAt ?: createdAt),
 ) : Serializable
 
 sealed interface SettingValue : Serializable

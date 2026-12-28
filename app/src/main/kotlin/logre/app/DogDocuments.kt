@@ -57,6 +57,7 @@ internal fun weightFrom(
                 (stored["decision"] as Map<*, *>?)?.let { WeightDecision(it["use"] as Boolean, it.whole("grams")) },
             deleted = stored["deletedAt"] != null,
             changedAt = stored.time("updatedAt"),
+            changedBy = stored["updatedBy"] as String?,
         )
     }
 
@@ -75,6 +76,7 @@ internal fun settingFrom(
             createdAt = stored.time("createdAt"),
             deletedAt = (stored["deletedAt"] as Timestamp?)?.toInstant(),
             updatedBy = stored["updatedBy"] as String?,
+            updatedAt = stored.time("updatedAt"),
         )
     }
 

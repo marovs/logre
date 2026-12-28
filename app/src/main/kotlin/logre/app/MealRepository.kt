@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
+import logre.domain.Resolution
 import java.time.LocalDate
 
 /**
@@ -33,5 +34,13 @@ interface MealRepository {
         key: MealKey,
         before: MealEntry,
         after: MealEntry,
+    )
+
+    /** Stores an answer to whether it was the same meal. Null takes it back, and the question is asked again. */
+    suspend fun answer(
+        session: Session,
+        dogId: String,
+        key: MealKey,
+        resolution: Resolution?,
     )
 }

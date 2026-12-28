@@ -2,6 +2,7 @@ package logre.app
 
 import com.google.firebase.FirebaseException
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.flow.Flow
@@ -13,6 +14,7 @@ import logre.domain.DogChange
 import logre.domain.DogRecord
 import logre.domain.Food
 import logre.domain.FoodMix
+import logre.domain.Setting
 import logre.domain.SettingValue
 import logre.domain.Weight
 import logre.domain.WeightChange
@@ -139,6 +141,22 @@ class FirestoreDogRepository(
         dogId: String,
         value: SettingValue,
     ) = write { now -> addSetting(session, dogId, value, now) }
+
+    override suspend fun change(
+        session: Session,
+        dogId: String,
+        before: Setting,
+        after: Setting,
+    ) {
+        if (before.deletedAt == after.deletedAt) return
+        write { now ->
+            val deletedAt = if (after.deletedAt == null) FieldValue.delete() else now
+            update(
+                settings(session, dogId).document(after.id),
+                mapOf("deletedAt" to deletedAt) + restamps(session, now),
+            )
+        }
+    }
 
     override suspend fun saveFood(
         session: Session,

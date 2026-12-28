@@ -42,7 +42,7 @@ fun parseAdultWeight(
     return if (lowGrams <= highGrams) AdultWeight(lowGrams, highGrams) else null
 }
 
-private fun parseAdultGrams(text: String) = parseKilos(text)?.takeIf { it in 500..120_000 }
+internal fun parseAdultGrams(text: String) = parseKilos(text)?.takeIf { it in 500..120_000 }
 
 /** What a person has typed about a dog, before any of it is checked. */
 data class DogDraft(

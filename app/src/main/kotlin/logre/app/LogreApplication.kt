@@ -17,6 +17,8 @@ class LogreApplication : Application() {
         private set
     lateinit var members: MemberRepository
         private set
+    lateinit var closedNotices: ClosedNotices
+        private set
     val clock: Clock = Clock.systemUTC()
 
     override fun onCreate() {
@@ -28,5 +30,6 @@ class LogreApplication : Application() {
         meals = FirestoreMealRepository(firestore, clock)
         members = FirestoreMemberRepository(firestore)
         dogs = FirestoreDogRepository(firestore, clock)
+        closedNotices = SavedClosedNotices(settings)
     }
 }

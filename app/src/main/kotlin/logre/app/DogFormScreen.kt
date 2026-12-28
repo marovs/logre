@@ -174,7 +174,7 @@ private fun Changed(
 }
 
 @Composable
-private fun stage(stage: LifeStage?): String =
+internal fun stage(stage: LifeStage?): String =
     when (stage) {
         null -> stringResource(R.string.not_set)
         LifeStage.Puppy -> stringResource(R.string.fed_as_puppy)

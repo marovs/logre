@@ -76,11 +76,14 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `DogRecord` in `:domain` holds a dog with its weights and settings. `changeWeight` works out everything one weight change must store together, so never write a weight without it.
 - `DogRecord.plan(date)` is where every amount of food comes from. It is worked out on each phone and never stored, except as `planned` in the entry of a logged meal. `DogRecord.mealsOn` pairs the plan with what was logged.
 - What a person types is a draft in `:domain` (`FoodDraft`, `MealSlotsDraft`, `AmountDraft`). What was shown when the form was opened only tells what the person changed. Every figure called "now", every estimate and every check comes from the record as it is now. If somebody else has changed the same thing meanwhile, the form says so and shows the new value before it saves.
+- `Meal.status` is the only place that decides whether a meal is given, skipped, or logged by several. An answer to *same meal* or *fed twice* counts only while it covers exactly the entries that are there.
+- `poorAppetite`, `recentChanges` and `yesterdaysMeals` in `:domain` are worked out from the record and the logs every time. Only what a person confirms is stored. The app never lowers the food by itself.
 - Everything saved for a restart goes through `savedValue` or `rememberSaved`. They drop state from another version of the app instead of crashing.
 
 ## Easy to get wrong
 
-- A meal is one document, `{date}_{slotId}`, with one entry per person. The date is the household's, not the phone's. Write only your own entry, with `mergeFieldPaths`. A plain `set` would erase the other person's entry.
+- A meal is one document, `{date}_{slotId}`, with one entry per person. The date is the household's, not the phone's. Log only your own entry, with `mergeFieldPaths`. A plain `set` would erase the other person's entry.
+- `MealRepository.log` replaces your whole entry. To correct, undo or note something, use `correct`, which writes only the changed fields and also works on somebody else's entry.
 - An offline write doesn't return until the server answers. Never make the screen wait for it. Where failing is better than queueing, as when founding, use a transaction.
 - Food, mix or meals missing from the phone may still be on the server. Never ask for them to be entered while the read is not current.
 - `Settings.mealSlots` are the meals as they were when the household's day began. `savedMealSlots` are the newest. The first ones apply at once.

@@ -1,0 +1,215 @@
+package logre.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import logre.domain.AdultWeight
+import logre.domain.Amount
+import logre.domain.Dog
+import logre.domain.FoodMix
+import logre.domain.LifeStage
+import logre.domain.MealSlots
+import logre.domain.NotCalculatedReason
+import logre.domain.PlanChange
+import logre.domain.PoorAppetite
+import logre.domain.ServedFood
+import logre.domain.Setting
+import logre.domain.TreatShare
+import logre.domain.growthAt
+import logre.domain.question
+import logre.domain.undo
+import logre.domain.with
+
+@Composable
+private fun Notice(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) = OutlinedCard(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
+}
+
+@Composable
+internal fun Changes(
+    state: TodayState.Ready,
+    shown: ShownDay,
+    actions: TodayActions,
+    onDogs: (String?) -> Unit,
+) {
+    for (change in shown.changes) key(change.id) { Change(state, shown, change, actions, onDogs) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Change(
+    state: TodayState.Ready,
+    shown: ShownDay,
+    change: PlanChange,
+    actions: TodayActions,
+    onDogs: (String?) -> Unit,
+) {
+    val dog = shown.record.dog
+    val title = if (change is PlanChange.MealsTomorrow) R.string.meals_changed else R.string.food_changed
+    Notice(stringResource(title)) {
+        val isUndone: Boolean
+        var canUndo = true
+        when (change) {
+            is PlanChange.BySetting -> {
+                isUndone = change.setting.deletedAt != null
+                Text(described(change.setting))
+                BeforeAndAfter(stringResource(R.string.per_day_earlier, foods(change.before)), change.after)
+            }
+            is PlanChange.MealsTomorrow -> {
+                isUndone = change.setting.deletedAt != null
+                for (slot in change.meals.slots) {
+                    Text(
+                        stringResource(
+                            R.string.name_and_time,
+                            stringResource(R.string.name_and_share, mealName(slot.name), slot.percent),
+                            time(slot.time),
+                        ),
+                    )
+                }
+            }
+            is PlanChange.ByWeight -> {
+                isUndone = change.weight.deleted
+                canUndo = (change.isNew || isUndone) && shown.record.undo(change) != null
+                val text =
+                    when {
+                        isUndone -> R.string.weight_removed
+                        change.isNew -> R.string.weight_new
+                        else -> R.string.weight_changed
+                    }
+                Text(stringResource(text, kilos(change.weight.grams)))
+                val before = if (isUndone || change.isNew) R.string.per_day_earlier else R.string.per_day_without_weight
+                BeforeAndAfter(stringResource(before, foods(change.before)), change.after)
+            }
+            is PlanChange.FoodCorrected -> {
+                isUndone = false
+                canUndo = false
+                Text(stringResource(R.string.food_corrected, change.food.name))
+            }
+        }
+        change.by?.let { Small(stringResource(R.string.changed_by, person(state, it))) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (canUndo) {
+                OutlinedButton(onClick = { actions.undo(dog.id, change) }) {
+                    Text(stringResource(if (isUndone) R.string.restore else R.string.undo))
+                }
+            } else if (change is PlanChange.ByWeight) {
+                OpenDog(dog, onDogs)
+            }
+            TextButton(onClick = { actions.close(change) }) { Text(stringResource(R.string.close)) }
+        }
+    }
+}
+
+@Composable
+private fun BeforeAndAfter(
+    before: String,
+    after: List<ServedFood>?,
+) {
+    Text(before)
+    Text(
+        if (after == null) {
+            stringResource(R.string.no_amounts)
+        } else {
+            stringResource(R.string.per_day_before, foods(after))
+        },
+    )
+}
+
+@Composable
+private fun foods(foods: List<ServedFood>): String = foods.map { grams(it) }.joinToString()
+
+@Composable
+private fun described(setting: Setting): String {
+    val text =
+        when (val value = setting.value) {
+            is Amount -> amount(value)
+            is FoodMix -> stringResource(R.string.change_shares_of)
+            LifeStage.Puppy -> stringResource(R.string.change_puppy)
+            is LifeStage.Adult -> stringResource(R.string.change_adult, kilos(value.targetGrams))
+            is AdultWeight -> stringResource(R.string.change_adult_weight, kilos(value))
+            is TreatShare -> stringResource(R.string.change_treats, value.percent)
+            is MealSlots -> stringResource(R.string.change_meals)
+        }
+    return if (setting.deletedAt == null) text else stringResource(R.string.undone_change, text)
+}
+
+@Composable
+internal fun TurnedOne(
+    dog: Dog,
+    onOpen: () -> Unit,
+) = Notice(stringResource(R.string.has_turned_one, dog.name)) {
+    Text(stringResource(R.string.can_be_adult))
+    Button(onClick = onOpen) { Text(stringResource(R.string.see_adult)) }
+}
+
+/** The weight and the growth are shown beside the suggestion, because a dog that eats less may be ill. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun EatsLess(
+    shown: ShownDay,
+    appetite: PoorAppetite,
+    actions: TodayActions,
+) = Notice(stringResource(R.string.eats_less)) {
+    val record = shown.record
+    val proposed = appetite.proposed
+    Text(stringResource(R.string.eats_less_days, appetite.poorDays, appetite.countedDays, appetite.eatenPercent))
+    record.review?.inUse?.let { weight ->
+        val weighedOn = weight.measuredAt.atZone(record.householdZone).toLocalDate()
+        Text(stringResource(R.string.eats_less_weight, kilos(weight.grams), day(weighedOn)))
+        val growth = if (record.lifeStage == LifeStage.Puppy) record.growthAt(weight) else null
+        if (growth != null) Text(comparison(growth))
+    }
+    Text(stringResource(R.string.eats_less_ill))
+    if (proposed == null) {
+        Text(stringResource(R.string.eats_less_no_proposal))
+    } else {
+        Text(stringResource(R.string.eats_less_proposal, amount(proposed)))
+        Preview(Now(record, shown.date)) { it.with(proposed) }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (proposed != null) {
+            OutlinedButton(onClick = { actions.answer(record.dog.id, appetite, accept = true) }) {
+                Text(stringResource(R.string.use_proposal))
+            }
+        }
+        TextButton(onClick = { actions.answer(record.dog.id, appetite, accept = false) }) {
+            Text(stringResource(R.string.keep_amount))
+        }
+    }
+}
+
+/** What somebody has to answer, also when the plan still holds. The [reasons] have already been shown. */
+@Composable
+internal fun Questions(
+    shown: ShownDay,
+    reasons: Set<NotCalculatedReason>,
+    onDogs: (String?) -> Unit,
+) {
+    val asksAboutWeight = shown.record.review?.question != null
+    if (asksAboutWeight && NotCalculatedReason.WEIGHT_NEEDS_DECISION !in reasons) {
+        Text(stringResource(R.string.stopped_weight_question), color = MaterialTheme.colorScheme.error)
+    }
+    if (shown.asksAboutAdultWeight) Text(stringResource(R.string.check_adult_weight))
+    if (reasons.isNotEmpty() || asksAboutWeight || shown.asksAboutAdultWeight) OpenDog(shown.record.dog, onDogs)
+}

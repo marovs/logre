@@ -4,6 +4,7 @@ import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseException
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.tasks.await
 import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
+import logre.domain.Resolution
 import java.time.Clock
 import java.time.LocalDate
 
@@ -63,11 +65,30 @@ class FirestoreMealRepository(
         val now = Timestamp(clock.instant())
         val changes = changedFields(before.fields(now), after.fields(now))
         if (changes.isEmpty()) return
-        val paths = changes.flatMap { (field, value) -> listOf(FieldPath.of("entries", before.key, field), value) }
-        val more = paths + listOf(FieldPath.of("updatedAt"), now)
+        update(session, dogId, key, now, changes.mapKeys { (field, _) -> FieldPath.of("entries", before.key, field) })
+    }
+
+    override suspend fun answer(
+        session: Session,
+        dogId: String,
+        key: MealKey,
+        resolution: Resolution?,
+    ) {
+        val answer = resolution?.fields() ?: FieldValue.delete()
+        update(session, dogId, key, Timestamp(clock.instant()), mapOf(FieldPath.of("resolution") to answer))
+    }
+
+    private suspend fun update(
+        session: Session,
+        dogId: String,
+        key: MealKey,
+        now: Timestamp,
+        changes: Map<FieldPath, Any>,
+    ) {
+        val all = changes + (FieldPath.of("updatedAt") to now)
         meals(session, dogId)
             .document(key.id)
-            .update(FieldPath.of("updatedBy"), session.uid, *more.toTypedArray())
+            .update(FieldPath.of("updatedBy"), session.uid, *all.flatMap { it.toPair().toList() }.toTypedArray())
             .orRefused()
     }
 

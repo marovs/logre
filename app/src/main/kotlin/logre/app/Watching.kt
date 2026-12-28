@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import logre.domain.Dog
+import logre.domain.isNight
 import java.time.Clock
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
@@ -22,6 +23,15 @@ internal fun Clock.days(session: Session): Flow<LocalDate> =
     flow {
         while (true) {
             emit(today(session))
+            delay(DAY_CHECK)
+        }
+    }.distinctUntilChanged()
+
+/** Whether yesterday's meals can still be given, which changes while the screen is open. */
+internal fun Clock.nights(session: Session): Flow<Boolean> =
+    flow {
+        while (true) {
+            emit(isNight(instant(), session.timeZone))
             delay(DAY_CHECK)
         }
     }.distinctUntilChanged()

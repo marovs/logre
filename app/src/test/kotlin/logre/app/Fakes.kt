@@ -22,6 +22,7 @@ import logre.domain.MealKey
 import logre.domain.MealName
 import logre.domain.MealSlot
 import logre.domain.MealSlots
+import logre.domain.Resolution
 import logre.domain.Setting
 import logre.domain.SettingValue
 import logre.domain.Sex
@@ -124,6 +125,19 @@ class FakeDogs(
         server.await()
     }
 
+    override suspend fun change(
+        session: Session,
+        dogId: String,
+        before: Setting,
+        after: Setting,
+    ) {
+        edit(dogId) { record ->
+            val changed = after.copy(updatedAt = clock.now, updatedBy = session.uid)
+            record.copy(settings = record.settings.map { if (it.id == before.id) changed else it })
+        }
+        server.await()
+    }
+
     override suspend fun saveFood(
         session: Session,
         dogId: String,
@@ -184,7 +198,32 @@ class FakeMeals : MealRepository {
         before: MealEntry,
         after: MealEntry,
     ) {
-        put(dogId, key, after)
+        val now =
+            stored.value
+                .getValue(dogId to key)
+                .entries
+                .single { it.key == before.key }
+        val merged =
+            now.copy(
+                state = if (after.state == before.state) now.state else after.state,
+                at = if (after.at == before.at) now.at else after.at,
+                doneBy = if (after.doneBy == before.doneBy) now.doneBy else after.doneBy,
+                foods = if (after.foods == before.foods) now.foods else after.foods,
+                eatenPercent = if (after.eatenPercent == before.eatenPercent) now.eatenPercent else after.eatenPercent,
+                deleted = if (after.deleted == before.deleted) now.deleted else after.deleted,
+            )
+        put(dogId, key, merged)
+        server.await()
+    }
+
+    override suspend fun answer(
+        session: Session,
+        dogId: String,
+        key: MealKey,
+        resolution: Resolution?,
+    ) {
+        writeFails?.let { throw it }
+        stored.value += (dogId to key) to stored.value.getValue(dogId to key).copy(resolution = resolution)
         server.await()
     }
 
@@ -197,6 +236,16 @@ class FakeMeals : MealRepository {
         val meal = stored.value[dogId to key] ?: Meal(key)
         val entries = meal.entries.filter { it.key != entry.key } + entry
         stored.value += (dogId to key) to meal.copy(entries = entries)
+    }
+}
+
+class FakeClosedNotices : ClosedNotices {
+    private val closed = MutableStateFlow(emptySet<String>())
+
+    override fun observe() = closed
+
+    override suspend fun close(id: String) {
+        closed.value += id
     }
 }
 
