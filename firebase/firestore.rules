@@ -80,6 +80,22 @@ service cloud.firestore {
           allow update: if active(h) && restamped() && weightOk(old().get('decision', null));
         }
 
+        match /foods/{id} {
+          function bagOk(bag) {
+            return bag.keys().hasOnly(['gramsPerDay', 'dogGrams', 'readOn'])
+              && whole(bag.gramsPerDay, 1, 5000) && whole(bag.dogGrams, 50, 120000) && day(bag.readOn);
+          }
+          function foodOk() {
+            return new().keys().hasOnly(['name', 'kind', 'kcalPerKg', 'bag'].concat(meta())) && deletedOk()
+              && text(new().name, 80) && new().kind in ['dry', 'wet']
+              && whole(new().kcalPerKg, 100, 9000)
+              && optional('bag', bagOk(new().bag));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && foodOk();
+          allow update: if active(h) && restamped() && foodOk();
+        }
+
         match /settings/{id} {
           function settingOk() {
             let k = new().kind;
@@ -105,9 +121,15 @@ service cloud.firestore {
         }
 
         match /meals/{id} {
+          function given(e, key, ok) { return e.get(key, null) == null || ok; }
           function entryOk(e) {
-            return e.by == uid() && e.doneBy is string && e.state in ['given', 'skipped']
-              && notFuture(e.at) && e.loggedAt is timestamp;
+            return e.keys().hasOnly(['by', 'doneBy', 'state', 'at', 'loggedAt', 'foods', 'planned', 'note', 'deletedAt'])
+              && e.by == uid() && e.doneBy is string && e.state in ['given', 'skipped']
+              && notFuture(e.at) && e.loggedAt is timestamp
+              && given(e, 'foods', e.foods is list && e.foods.size() <= 10)
+              && given(e, 'planned', e.planned is map)
+              && given(e, 'note', text(e.note, 500))
+              && given(e, 'deletedAt', e.deletedAt is timestamp);
           }
           // Others' entries can be corrected, but only you can add yours, and none can be removed.
           function entriesOk(before) {

@@ -22,6 +22,10 @@ const weightAccess = "allow read: if active(h);\n          allow create: if acti
 const weightUpdate = "allow update: if active(h) && restamped() && weightOk";
 const settingAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && settingOk()";
 const settingUpdate = "allow update: if active(h) && restamped() && deletedOk()";
+const foodKeyCheck = "new().keys().hasOnly(['name', 'kind', 'kcalPerKg', 'bag'].concat(meta()))";
+const foodKeys = `${foodKeyCheck} && deletedOk()`;
+const foodAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && foodOk()";
+const foodUpdate = "allow update: if active(h) && restamped() && foodOk()";
 const restamp = `new().createdBy == old().createdBy && new().createdAt == old().createdAt
         && new().updatedBy == uid() && new().updatedAt is timestamp;`;
 const mealStamp = "&& new().updatedBy == uid() && new().updatedAt is timestamp\n";
@@ -105,6 +109,24 @@ const holes = [
   without("a decision in someone else's name", "d.by == uid() && "),
   without("decision time", " && d.at is timestamp"),
 
+  within("outsiders read foods", foodAccess, "active(h)", signedIn),
+  within("outsiders add a food", foodAccess, "create: if active(h)", `create: if ${signedIn}`),
+  within("a food added in someone else's name", foodAccess, " && stamped()"),
+  within("outsiders change a food", foodUpdate, "active(h)", signedIn),
+  within("a food changed without a stamp", foodUpdate, " && restamped()"),
+  within("a food changed to invalid fields", foodUpdate, " && foodOk()"),
+  within("food deletion", foodAccess, "read:", "read, delete:"),
+  within("unknown food fields", foodKeys, foodKeyCheck, "true"),
+  within("food deletedAt", foodKeys, " && deletedOk()"),
+  without("food name", "text(new().name, 80) && "),
+  without("food kind", " && new().kind in ['dry', 'wet']"),
+  without("food energy", "&& whole(new().kcalPerKg, 100, 9000)"),
+  without("invalid bag readings", "&& optional('bag', bagOk(new().bag))"),
+  ["unknown bag fields", "bag.keys().hasOnly(['gramsPerDay', 'dogGrams', 'readOn'])", "true"],
+  ["bag grams", "whole(bag.gramsPerDay, 1, 5000)", "true"],
+  ["bag weight", "whole(bag.dogGrams, 50, 120000)", "true"],
+  without("bag day", " && day(bag.readOn)"),
+
   within("outsiders read settings", settingAccess, "active(h)", signedIn),
   within("outsiders add a setting", settingAccess, "create: if active(h)", `create: if ${signedIn}`),
   within("a setting added in someone else's name", settingAccess, " && stamped()"),
@@ -142,6 +164,16 @@ const holes = [
   ["unknown entry state", "e.state in ['given', 'skipped']", "true"],
   without("entry time", "&& notFuture(e.at)"),
   without("entry loggedAt", "&& e.loggedAt is timestamp"),
+  [
+    "unknown entry fields",
+    "e.keys().hasOnly(['by', 'doneBy', 'state', 'at', 'loggedAt', 'foods', 'planned', 'note', 'deletedAt'])",
+    "true",
+  ],
+  without("entry foods that aren't a list", "e.foods is list && "),
+  without("too many entry foods", " && e.foods.size() <= 10"),
+  without("entry planned", "&& given(e, 'planned', e.planned is map)"),
+  without("entry note", "&& given(e, 'note', text(e.note, 500))"),
+  without("entry deletedAt", "&& given(e, 'deletedAt', e.deletedAt is timestamp)"),
   ["removing entries", "d.removedKeys().size() == 0", "true"],
   without("adding someone else's entry", "&& d.addedKeys().hasOnly([uid()])"),
   without("changing several entries", "&& d.affectedKeys().size() <= 1"),
