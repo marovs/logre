@@ -38,6 +38,14 @@ class SavedStateTest {
     }
 
     @Test
+    fun `state from before an update is dropped, also when the classes look the same`() {
+        val old = pack(draft)
+        installedAt++
+        assertNull(unpack<WeightDraft>(old))
+        assertEquals(draft, unpack<WeightDraft>(pack(draft)))
+    }
+
+    @Test
     fun `only bytes are handed to Android`() {
         val handle = SavedStateHandle()
         handle.savedValue<WeightDraft>("draft").value = draft

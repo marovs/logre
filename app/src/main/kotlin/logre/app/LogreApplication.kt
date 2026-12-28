@@ -21,6 +21,7 @@ class LogreApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        installedAt = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
         val firebase = Backend.connect(this)
         val firestore = FirebaseFirestore.getInstance(firebase)
         sessions = FirestoreSessions(FirebaseAuth.getInstance(firebase), firestore, settings, clock)

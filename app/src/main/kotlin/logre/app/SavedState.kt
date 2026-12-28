@@ -15,13 +15,26 @@ import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.io.Serializable
 
-/** As bytes, because Android stops the app if it saved an object itself and an update has changed the class. */
-internal fun pack(value: Serializable): ByteArray =
-    ByteArrayOutputStream().also { bytes -> ObjectOutputStream(bytes).use { it.writeObject(value) } }.toByteArray()
+/** When this version of the app was installed. Set before anything is saved or restored. */
+internal var installedAt = 0L
 
-/** Null when the bytes come from another version of the class. What was open is then closed. */
+/** As bytes, because Android stops the app if it saved an object itself and an update has changed the class. */
+internal fun pack(value: Serializable): ByteArray {
+    val bytes = ByteArrayOutputStream()
+    ObjectOutputStream(bytes).use {
+        it.writeLong(installedAt)
+        it.writeObject(value)
+    }
+    return bytes.toByteArray()
+}
+
+/** Null when another version of the app wrote the bytes, also if the classes look the same. The form is then closed. */
 internal inline fun <reified T : Serializable> unpack(saved: Any?): T? =
-    runCatching { ObjectInputStream(ByteArrayInputStream(saved as ByteArray)).use { it.readObject() } as T }.getOrNull()
+    runCatching {
+        ObjectInputStream(ByteArrayInputStream(saved as ByteArray)).use {
+            if (it.readLong() == installedAt) it.readObject() as T else null
+        }
+    }.getOrNull()
 
 /** Survives that Android ends the app in the background, but may be lost when the app is updated. */
 internal class SavedValue<T : Serializable>(
