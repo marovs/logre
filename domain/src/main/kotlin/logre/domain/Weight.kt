@@ -13,7 +13,7 @@ data class Weight(
     val deleted: Boolean = false,
 ) {
     init {
-        require(grams > 0) { "Invalid weight: $grams g" }
+        require(grams in 50..120_000) { "Invalid weight: $grams g" }
     }
 
     val use: Boolean? get() = decision?.takeIf { it.grams == grams }?.use
@@ -106,4 +106,38 @@ fun reviewWeights(
             ReviewedWeight(weight, outcome)
         }
     return WeightReview(inUse, reviewed)
+}
+
+data class WeightToConfirm(
+    val weight: Weight,
+    val shouldAsk: Boolean,
+)
+
+fun weightToConfirm(
+    before: List<Weight>,
+    after: List<Weight>,
+    birthDate: LocalDate,
+    adultWeight: AdultWeight,
+    lifeStage: LifeStage,
+    householdZone: ZoneId,
+): WeightToConfirm? {
+    if (lifeStage != LifeStage.Puppy) return null
+
+    fun review(weights: List<Weight>) = reviewWeights(weights, birthDate, adultWeight, lifeStage, householdZone)
+
+    fun Weight?.isAtLeast(other: Weight) = this != null && grams >= other.grams
+
+    val used = review(before).inUse ?: return null
+    val reviewed = review(after)
+    val next = reviewed.inUse
+    if (next.isAtLeast(used)) return null
+
+    val approvedNow = next?.use == true && before.find { it.id == next.id }?.use != true
+    if (approvedNow) return null
+
+    val confirmed = used.copy(decision = WeightDecision(use = true, grams = used.grams))
+    val withConfirmed = after.map { if (it == used) confirmed else it }
+    if (!review(withConfirmed).inUse.isAtLeast(used)) return null
+
+    return WeightToConfirm(used, shouldAsk = reviewed.weights.any { it.weight == used && it.outcome.needsDecision })
 }

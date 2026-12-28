@@ -160,7 +160,8 @@ A wrong guess matters little early and a lot later. For a dog that really ends a
 
 - Accepts "4,2" and "4.2". The first weight must be within 15 percentage points of the growth area for the entered age and adult range.
 - A gain more than 15 percentage points above the growth expected since the weight in use needs confirmation. Slower growth than expected doesn't, because holding it would feed too little.
-- A weight entered after a newer one is history. It never changes the plan unless someone says yes to it.
+- A weight entered after a newer one is history, and is held until someone says yes to it.
+- Deleting, refusing or correcting a weight that isn't in use never lowers a puppy's food. If it would, the app confirms the weight that was in use in the same write, and asks about it if it now looks unusual.
 - **Before one year, a lower weight never lowers the food by itself.** Above 2% loss the app asks for a new weighing and says to contact a vet if it is confirmed. The plan keeps using the previous weight until a member decides.
 - Automatic changes are shown in Today as old and new grams, with undo.
 - Weekly weigh-in reminder, because an old weight underfeeds a growing puppy.
@@ -198,7 +199,7 @@ The 2, 15, 20 and 90% limits and 04:00 are my engineering choices, not veterinar
 | Food change, day 2 of 4, 497.2 kcal, old 3,800 and new 4,000 kcal/kg | 65.4 g old, 62.1 g new |
 | Adult, target 8 kg, low / moderate / high-impact | 451.9 / 523.3 / 594.6 kcal/day |
 
-2. **Property tests:** grams sum to the day, a food change keeps kcal constant, a lower weight never lowers a puppy's food unconfirmed, and results are never negative.
+2. **Property tests:** grams sum to the day, a food change keeps kcal constant, a lower weight never lowers a puppy's food unconfirmed, nor does deleting, refusing or correcting a weight that isn't in use, and results are never negative.
 3. **Hand check:** before the first real meal, work the real dog's case on paper, outside the repo, from the FEDIAF table and compare it with the bag.
 4. **The dog:** weekly weight and body condition. FEDIAF calls its values starting points and says maintenance recommendations may overestimate by 10 to 60%.
 

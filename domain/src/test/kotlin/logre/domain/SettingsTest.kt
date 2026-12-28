@@ -4,7 +4,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -120,6 +122,27 @@ class SettingsTest {
     fun `changing to a food already in the mix adds them together`() {
         val mix = FoodMix(listOf(FoodPart("dry", 70, FoodChange.Paused("wet", 100)), FoodPart("wet", 30)))
         assertEquals(mapOf("wet" to 100.0), mix.percentPerFood(today))
+    }
+
+    @Test
+    fun `values outside the limits of the security rules are refused`() {
+        fun assertLimits(
+            limits: IntRange,
+            create: (Int) -> Any,
+        ) {
+            for (allowed in listOf(limits.first, limits.last)) assertNotNull(create(allowed))
+            for (refused in listOf(limits.first - 1, limits.last + 1)) {
+                assertFailsWith<IllegalArgumentException>("$refused") { create(refused) }
+            }
+        }
+        assertLimits(500..120_000) { AdultWeight(it, 120_000) }
+        assertLimits(500..120_000) { AdultWeight(500, it) }
+        assertLimits(500..120_000) { LifeStage.Adult(it, Activity.LOW) }
+        assertLimits(-90..200) { Amount.Calculated(it) }
+        assertLimits(1..10_000) { Amount.Pinned(it) }
+        assertLimits(0..50) { TreatShare(it) }
+        assertLimits(50..120_000) { weight(it, dayOld(60)) }
+        assertLimits(100..9_000) { Food("dry", it) }
     }
 
     @Test

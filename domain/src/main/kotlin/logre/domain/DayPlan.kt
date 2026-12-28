@@ -14,7 +14,7 @@ data class Food(
     val deleted: Boolean = false,
 ) {
     init {
-        require(kcalPerKg > 0) { "Invalid energy: $kcalPerKg kcal/kg" }
+        require(kcalPerKg in 100..9_000) { "Invalid energy: $kcalPerKg kcal/kg" }
     }
 }
 

@@ -20,7 +20,9 @@ data class AdultWeight(
     val highGrams: Int,
 ) : SettingValue {
     init {
-        require(lowGrams in 1..highGrams) { "Invalid adult weight: $lowGrams to $highGrams g" }
+        require(
+            lowGrams in 500..highGrams && highGrams <= 120_000,
+        ) { "Invalid adult weight: $lowGrams to $highGrams g" }
     }
 
     val middleGrams: Double get() = (lowGrams + highGrams) / 2.0
@@ -34,7 +36,7 @@ sealed interface LifeStage : SettingValue {
         val activity: Activity,
     ) : LifeStage {
         init {
-            require(targetGrams > 0) { "Invalid target weight: $targetGrams g" }
+            require(targetGrams in 500..120_000) { "Invalid target weight: $targetGrams g" }
         }
     }
 }
@@ -46,7 +48,7 @@ sealed interface Amount : SettingValue {
         val percent: Int,
     ) : Amount {
         init {
-            require(percent > -100) { "Invalid adjustment: $percent%" }
+            require(percent in -90..200) { "Invalid adjustment: $percent%" }
         }
     }
 
@@ -54,7 +56,7 @@ sealed interface Amount : SettingValue {
         val dailyKcal: Int,
     ) : Amount {
         init {
-            require(dailyKcal > 0) { "Invalid pinned amount: $dailyKcal kcal" }
+            require(dailyKcal in 1..10_000) { "Invalid pinned amount: $dailyKcal kcal" }
         }
     }
 }
@@ -63,7 +65,7 @@ data class TreatShare(
     val percent: Int,
 ) : SettingValue {
     init {
-        require(percent in 0..100) { "Invalid treat share: $percent%" }
+        require(percent in 0..50) { "Invalid treat share: $percent%" }
     }
 }
 
