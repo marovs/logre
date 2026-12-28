@@ -1,0 +1,215 @@
+package logre.app
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import logre.domain.AdultWeight
+import logre.domain.AdultWeightQuestion
+import logre.domain.Dog
+import logre.domain.DogRecord
+import logre.domain.LifeStage
+import logre.domain.Setting
+import logre.domain.Sex
+import logre.domain.Weight
+import logre.domain.WeightDraft
+import logre.domain.WeightOutcome
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+@RunWith(AndroidJUnit4::class)
+class DogContentTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val today = LocalDate.of(2026, 12, 28)
+    private val session = Session("ann", "home", "placeholder", ZoneOffset.UTC)
+    private val calls = mutableListOf<String>()
+
+    private val actions =
+        object : DogActions {
+            override fun tryAgain() = record("again")
+
+            override fun select(dogId: String) = record("select $dogId")
+
+            override fun startAdding() = record("add")
+
+            override fun startEditing() = record("edit")
+
+            override fun log(draft: WeightDraft) = record("log ${draft.kilos}")
+
+            override fun correct(
+                shown: Weight,
+                draft: WeightDraft,
+            ) = record("correct ${shown.id}")
+
+            override fun setDeleted(
+                shown: Weight,
+                deleted: Boolean,
+            ) = record("deleted ${shown.id} $deleted")
+
+            override fun decide(
+                shown: Weight,
+                use: Boolean,
+            ) = record("decide ${shown.id} $use")
+
+            override fun keepAdultWeight() = record("keep")
+
+            override fun closeNotice() = record("close notice")
+
+            override fun closeKept() = record("close kept")
+
+            private fun record(call: String) {
+                calls += call
+            }
+        }
+
+    private fun at(daysAgo: Long) = today.minusDays(daysAgo).atTime(12, 0).toInstant(ZoneOffset.UTC)
+
+    private fun weight(
+        id: String,
+        grams: Int,
+        daysAgo: Long,
+    ) = Weight(id, grams, at(daysAgo), at(daysAgo))
+
+    private val first = weight("first", 3_800, 14)
+    private val used = weight("used", 4_300, 7)
+    private val settings =
+        listOf(
+            Setting("range", AdultWeight(7_000, 9_000), at(14), at(14)),
+            Setting("stage", LifeStage.Puppy, at(14), at(14)),
+        )
+
+    private fun ready(vararg weights: Weight): DogState.Ready {
+        val dog = Dog("dog", "Test", today.minusWeeks(15), Sex.FEMALE, createdAt = at(14))
+        return DogState.Ready(
+            session = session,
+            dogs = listOf(dog),
+            shown = DogRecord(dog, weights.toList(), settings, ZoneOffset.UTC),
+            adultWeightQuestions = emptySet(),
+            today = today,
+            sent = true,
+            current = true,
+            incomplete = false,
+        )
+    }
+
+    private var state: DogState by mutableStateOf(ready(first, used))
+    private var refused by mutableStateOf(false)
+    private var notice: DogNotice? by mutableStateOf(null)
+    private var kept: KeptWeight? by mutableStateOf(null)
+
+    @Before
+    fun setUp() = compose.setContent { DogContent(state, refused, notice, kept, actions, onBack = {}) }
+
+    private fun text(
+        @StringRes id: Int,
+        vararg arguments: Any,
+    ) = ApplicationProvider.getApplicationContext<Context>().getString(id, *arguments)
+
+    private fun assertShown(
+        text: String,
+        count: Int = 1,
+    ) = compose.onAllNodes(hasText(text)).assertCountEquals(count)
+
+    private fun tap(
+        @StringRes id: Int,
+    ) = compose.onNodeWithText(text(id)).performScrollTo().performClick()
+
+    private fun assertOnlyWarning(
+        @StringRes expected: Int?,
+    ) {
+        val warnings =
+            listOf(
+                R.string.not_synced,
+                R.string.dog_not_current,
+                R.string.dog_not_saved,
+                R.string.dog_incomplete,
+                R.string.settings_missing,
+                R.string.cannot_start,
+                R.string.access_lost,
+            )
+        for (warning in warnings) assertShown(text(warning), if (warning == expected) 1 else 0)
+    }
+
+    @Test
+    fun eachProblemHasItsOwnWarning() {
+        val ready = ready(first, used)
+        assertOnlyWarning(null)
+        state = ready.copy(sent = false)
+        assertOnlyWarning(R.string.not_synced)
+        state = ready.copy(current = false)
+        assertOnlyWarning(R.string.dog_not_current)
+        state = ready.copy(incomplete = true)
+        assertOnlyWarning(R.string.dog_incomplete)
+        state = ready.copy(shown = ready.shown?.copy(settings = emptyList()))
+        assertOnlyWarning(R.string.settings_missing)
+        assertShown(text(R.string.log_weight), 0)
+        state = DogState.CannotStart
+        assertOnlyWarning(R.string.cannot_start)
+        state = DogState.AccessLost
+        assertOnlyWarning(R.string.access_lost)
+        state = ready
+        refused = true
+        assertOnlyWarning(R.string.dog_not_saved)
+    }
+
+    @Test
+    fun aPuppysLossAsksForANewWeighingAndAVet() {
+        assertShown(text(R.string.amounts_later))
+        state = ready(first, used, weight("low", 4_000, 1))
+        assertShown(text(R.string.question_lower, "4.0 kg", "4.3 kg"))
+        tap(R.string.yes_use_it)
+        tap(R.string.no_it_is_wrong)
+        assertEquals(listOf("decide low true", "decide low false"), calls)
+    }
+
+    @Test
+    fun aKeptWeightIsAskedAboutOnlyWhileItIsStillUsed() {
+        val question = text(R.string.kept_gain, "4.3 kg")
+        kept = KeptWeight("dog", used, WeightOutcome.HELD_UNUSUAL_GAIN)
+        assertShown(question)
+        tap(R.string.no_it_is_wrong)
+        tap(R.string.yes_it_is_right)
+        assertEquals(listOf("decide used false", "close kept"), calls)
+        state = ready(first, used.copy(grams = 4_400))
+        assertShown(question, 0)
+        state = ready(first)
+        assertShown(question, 0)
+    }
+
+    @Test
+    fun theAdultWeightCanBeKeptOrChanged() {
+        state = ready(first, used).copy(adultWeightQuestions = AdultWeightQuestion.entries.toSet())
+        for (reason in listOf(R.string.adult_weight_month, R.string.adult_weight_outside, R.string.adult_weight_near)) {
+            assertShown(text(reason))
+        }
+        tap(R.string.still_right)
+        tap(R.string.change)
+        assertEquals(listOf("keep", "edit"), calls)
+    }
+
+    @Test
+    fun aDeletedWeightCanBeBroughtBackLater() {
+        state = ready(first, used.copy(deleted = true))
+        assertShown(text(R.string.weight_is_deleted), 0)
+        tap(R.string.show_deleted)
+        tap(R.string.weight_is_deleted)
+        compose.onNodeWithText(text(R.string.restore)).performClick()
+        assertEquals(listOf("deleted used false"), calls)
+    }
+}

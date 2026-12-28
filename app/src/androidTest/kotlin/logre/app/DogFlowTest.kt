@@ -1,0 +1,138 @@
+package logre.app
+
+import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+/** Runs in English, like the test device, because the date picker's own texts are looked up by name. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class DogFlowTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val app = ApplicationProvider.getApplicationContext<Context>() as LogreApplication
+
+    private fun text(
+        @StringRes id: Int,
+        vararg arguments: Any,
+    ) = app.getString(id, *arguments)
+
+    private fun waitFor(text: String) =
+        compose.waitUntilAtLeastOneExists(hasText(text, substring = true), TIMEOUT_MILLIS)
+
+    private fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
+
+    private fun type(
+        @StringRes label: Int,
+        value: String,
+    ) = compose.onNode(hasSetTextAction() and hasText(text(label))).performScrollTo().performTextInput(value)
+
+    private fun openDogs() {
+        waitFor(text(R.string.dinner))
+        compose.onNodeWithText(text(R.string.dogs)).performClick()
+    }
+
+    private fun log(kilos: String) {
+        tap(text(R.string.log_weight))
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.weight))).performTextInput(kilos)
+        compose.onNodeWithText(text(R.string.save)).performClick()
+    }
+
+    @Test
+    fun aDogIsAddedToAnEmptyHouseholdAndATypoIsNotTrusted() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openDogs()
+            waitFor(text(R.string.no_dogs))
+            tap(text(R.string.add_dog))
+            tap(text(R.string.save))
+            waitFor(text(R.string.form_has_problems))
+            for (problem in listOf(R.string.name_problem, R.string.sex_problem, R.string.weight_problem)) {
+                waitFor(text(problem))
+            }
+
+            type(R.string.name, "Test")
+            tap(text(R.string.label_and_value, text(R.string.birth_date), text(R.string.choose_date)))
+            compose.onNodeWithContentDescription("Switch to text input mode").performClick()
+            val born = LocalDate.now().minusWeeks(12).format(DateTimeFormatter.ofPattern("MMddyyyy"))
+            compose.onNode(hasSetTextAction() and hasText("Date", substring = true)).performTextInput(born)
+            compose.onNodeWithText(text(R.string.ok)).performClick()
+            tap(text(R.string.female))
+            type(R.string.lowest, "7")
+            type(R.string.highest, "9.5")
+            type(R.string.weight, "3,4")
+            tap(text(R.string.save))
+
+            waitFor(text(R.string.weight_in_use))
+            waitFor(text(R.string.amounts_later))
+            waitFor("3.4 kg at 12 weeks")
+            log("37")
+            waitFor(text(R.string.question_gain, "37.0 kg", "3.4 kg"))
+            tap(text(R.string.no_it_is_wrong))
+            waitFor(text(R.string.weight_refused))
+            log("3.7")
+            waitFor(text(R.string.weight_used_changed, "3.7 kg", "3.4 kg"))
+            compose.waitUntilDoesNotExist(hasText(text(R.string.not_synced)), TIMEOUT_MILLIS)
+        }
+        assertStoredOnServer()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openDogs()
+            waitFor("3.7 kg at 12 weeks")
+            compose.onAllNodesWithText(text(R.string.no_dogs)).assertCountEquals(0)
+        }
+    }
+
+    private fun assertStoredOnServer() =
+        runBlocking {
+            val session = app.sessions.open()
+            val dogs = FirebaseFirestore.getInstance().collection("households/${session.householdId}/dogs")
+            val dog =
+                dogs
+                    .get(Source.SERVER)
+                    .await()
+                    .documents
+                    .single { it.id != session.dogId }
+            assertEquals("Test", dog.getString("name"))
+            val weights =
+                dog.reference
+                    .collection("weights")
+                    .get(Source.SERVER)
+                    .await()
+                    .documents
+            assertEquals(setOf(3_400L, 3_700L, 37_000L), weights.map { it.getLong("grams") }.toSet())
+            assertEquals(listOf(37_000L), weights.filter { it.getBoolean("decision.use") == false }.map { it["grams"] })
+            val settings =
+                dog.reference
+                    .collection("settings")
+                    .get(Source.SERVER)
+                    .await()
+            assertEquals(setOf("adultWeight", "lifeStage"), settings.documents.map { it.getString("kind") }.toSet())
+        }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 20_000L
+    }
+}

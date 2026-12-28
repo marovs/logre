@@ -189,7 +189,10 @@ private fun Question(
 ) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         content()
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Button(onClick = onYes) { Text(yes) }
             OutlinedButton(onClick = onNo) { Text(no) }
         }
@@ -303,7 +306,10 @@ private fun GrowthCard(
     inUse: Weight?,
 ) = Card(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.growth), style = MaterialTheme.typography.titleMedium)
+        val stage = record.lifeStage
+        if (stage == LifeStage.Puppy) {
+            Text(stringResource(R.string.growth), style = MaterialTheme.typography.titleMedium)
+        }
         val summary =
             if (inUse == null) {
                 stringResource(R.string.no_weight_used)
@@ -312,7 +318,6 @@ private fun GrowthCard(
                 stringResource(R.string.weight_at_age, kilos(inUse.grams), age)
             }
         Text(summary, style = MaterialTheme.typography.headlineSmall)
-        val stage = record.lifeStage
         if (stage is LifeStage.Adult) {
             Text(stringResource(R.string.adult_target, kilos(stage.targetGrams)))
         } else {

@@ -65,7 +65,7 @@ Everything below lives inside a dog.
 |---|---|---|
 | `grams` | 50 to 120,000 | |
 | `measuredAt` | timestamp | Not in the future |
-| `decision`? | `use` (yes or no), `grams`, `by`, `at` | Counts only while `grams` matches, so correcting the weight cancels an old decision |
+| `decision`? | `use` (yes or no), `grams`, `by`, `at` | Counts only while `grams` matches, so correcting the weight cancels an old decision. `by` must be the person who writes it |
 
 ### `foods/{id}`
 
@@ -154,9 +154,12 @@ Percentage points are of the adult weight: the middle of the range for a gain. F
 **Keeping the weight in use.** Changing one weight can change how the others are judged. If a change to a weight that is *not* in use would leave a puppy with a lower weight in use, or none, the app stores `decision` yes on the weight that was in use, in the same write. The food then stays where it was. `weightToConfirm` in `:domain` finds that weight and says whether to ask about it.
 - If the weight that was in use would now need a decision, the app also asks about it at once. No answer keeps it.
 - A change that raises the weight in use goes through.
-- Changing the weight that is in use, saying yes to a lower one, or moving an approved one to a later day is a person's own choice. It takes effect, with old and new grams shown.
+- Changing the weight that is in use, saying yes to a lower one, moving an approved one to a later day, or restoring an approved one is a person's own choice. It takes effect, with old and new grams shown.
+- The same check runs when a weight is logged. It only matters if a phone's clock is wrong.
 
 Two offline phones can still lower the weight in use when they sync: by logging contradicting weights, or when one corrects an old weight and the other logs the newest. The app then asks.
+
+**Asking about the adult weight.** For a puppy, `adultWeightQuestions` in `:domain` asks when a calendar month has passed since the range was saved, when a weight in use leaves the growth area, and when one passes 90% of the middle of the range before the first birthday. Saving a range, also the same one, answers all three. The last two come back when the dog has been inside the area, or below the limit, and leaves it again, or when the weight that raised the question is changed. Below 8 weeks there is no curve to compare with.
 
 **2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range, life stage, food mix and meal slots are required when adding a dog.
 
@@ -190,7 +193,7 @@ Ties go to the newest `createdAt`, then the ID.
 | Start a household | Household and first member, together | No. Anonymous sign-in needs a connection the first time |
 | Add a dog | Dog, foods, first settings and weight, together | Yes |
 | Log or correct a meal | Your entry only, replaced as a whole | Yes |
-| Log a weight, event or setting | One new document | Yes |
+| Log a weight, event or setting | One new document. For a weight, also the yes described in the next row if it is needed | Yes |
 | Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
 | Correct an event or food | The changed fields | Yes |
 | Undo | `deletedAt` | Yes |
@@ -263,7 +266,7 @@ An offline phone can't know that someone else fed the dog. Today says so wheneve
 <details>
 <summary>Full rules</summary>
 
-This copy is removed from the document once all of it is in `firebase/firestore.rules`.
+This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in two places: a decision about a weight carries the name of the person who writes it, and `deletedAt` is a time.
 
 ```
 rules_version = '2';

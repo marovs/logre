@@ -133,6 +133,8 @@ fun DogFormScreen(
                 Text(stringResource(R.string.first_weight), style = MaterialTheme.typography.titleMedium)
                 WeightFields(weight, form.today, if (isChecked) weightProblems else emptySet()) { weight = it }
             }
+            val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
+            if (hasProblems) Problem(stringResource(R.string.form_has_problems))
             Button(
                 onClick = {
                     isChecked = true

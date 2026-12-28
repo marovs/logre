@@ -60,6 +60,7 @@
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
+    <string name="form_has_problems">Something is missing or wrong. See the fields marked in red.</string>
     <string name="save">Save</string>
     <string name="undo">Undo</string>
     <string name="log_weight">Log weight</string>
@@ -74,7 +75,7 @@
     <string name="weight_used_none">No weight is used now. Before, it was %1$s.</string>
     <string name="weight_logged_not_used">The weight is saved, but not used.</string>
     <string name="weight_deleted">The weight is deleted.</string>
-    <string name="question_lower">%1$s is lower than %2$s, which is still used. Weigh the dog again, and contact a vet if it really has lost weight.</string>
+    <string name="question_lower">%1$s is lower than %2$s, which is still used. Weigh the dog again, and contact a vet if it really has lost weight. Should %1$s be used?</string>
     <string name="question_gain">%1$s is an unusually large gain from %2$s. Is it right? Until someone answers, %2$s is used.</string>
     <string name="question_first">%1$s is far from what is expected for the dog\'s age and adult weight. Is it right? Check the date of birth and the adult weight too.</string>
     <string name="yes_use_it">Yes, use it</string>
@@ -83,8 +84,8 @@
     <string name="kept_other">%1$s is still used, but it is now far from what is expected. Is it right?</string>
     <string name="yes_it_is_right">Yes, it\'s right</string>
     <string name="adult_weight_question">Is the expected adult weight still right?</string>
-    <string name="adult_weight_now">It is set to %1$s.</string>
-    <string name="adult_weight_month">It is over a month since anyone checked it.</string>
+    <string name="adult_weight_now">It is %1$s now.</string>
+    <string name="adult_weight_month">It is at least a month since anyone checked it.</string>
     <string name="adult_weight_outside">The dog is growing outside the expected area. The adult weight may be wrong. Check it before anyone changes how much the dog gets.</string>
     <string name="adult_weight_near">The dog has passed 90 percent of its adult weight before it is one year old.</string>
     <string name="change">Change</string>
@@ -97,7 +98,7 @@
     <string name="growth_above">Above the expected area, %1$s</string>
     <string name="growth_too_young">Growth can be compared from the age of 8 weeks.</string>
     <string name="growth_chart_help">The shaded area is expected growth. The dots are the weights that were used.</string>
-    <string name="growth_chart_weeks">Age in weeks</string>
+    <string name="growth_chart_weeks">Age in weeks, weight in kilos</string>
     <string name="adult_target">Target weight: %1$s</string>
     <string name="range">%1$s to %2$s</string>
     <string name="weights">Weights</string>

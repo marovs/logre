@@ -73,7 +73,8 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
 - `FirestoreSessions` signs in anonymously and founds a household on first start. It saves the IDs first, so a retry finishes the same household.
 - Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException` and `RefusedException`.
-- The placeholder dog and the fixed `dinner` slot go away in step 3 of the plan.
+- `DogRecord` in `:domain` holds a dog with its weights and settings. `changeWeight` works out everything one weight change must store together, so never write a weight without it.
+- The placeholder dog and the fixed `dinner` slot go away in step 3 of the plan. Until then `Session.dogId` is the placeholder, and `FirestoreDogRepository` leaves it out of the household's dogs.
 
 ## Easy to get wrong
 

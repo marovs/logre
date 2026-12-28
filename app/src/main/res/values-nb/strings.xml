@@ -59,6 +59,7 @@
     <string name="ok">OK</string>
     <string name="cancel">Avbryt</string>
     <string name="close">Lukk</string>
+    <string name="form_has_problems">Noe mangler eller er feil. Se feltene som er merket med rødt.</string>
     <string name="save">Lagre</string>
     <string name="undo">Angre</string>
     <string name="log_weight">Logg vekt</string>
@@ -73,7 +74,7 @@
     <string name="weight_used_none">Ingen vekt brukes nå. Før var det %1$s.</string>
     <string name="weight_logged_not_used">Vekten er lagret, men brukes ikke.</string>
     <string name="weight_deleted">Vekten er slettet.</string>
-    <string name="question_lower">%1$s er lavere enn %2$s, som fortsatt brukes. Vei hunden på nytt, og kontakt veterinær hvis den faktisk har gått ned.</string>
+    <string name="question_lower">%1$s er lavere enn %2$s, som fortsatt brukes. Vei hunden på nytt, og kontakt veterinær hvis den faktisk har gått ned. Skal %1$s brukes?</string>
     <string name="question_gain">%1$s er en uvanlig stor økning fra %2$s. Stemmer det? Frem til noen svarer, brukes %2$s.</string>
     <string name="question_first">%1$s er langt fra det som er forventet ut fra alder og voksenvekt. Stemmer det? Sjekk også fødselsdatoen og voksenvekten.</string>
     <string name="yes_use_it">Ja, bruk den</string>
@@ -82,7 +83,7 @@
     <string name="kept_other">%1$s brukes fortsatt, men er nå langt fra det som er forventet. Stemmer det?</string>
     <string name="yes_it_is_right">Ja, det stemmer</string>
     <string name="adult_weight_question">Stemmer forventet voksenvekt fortsatt?</string>
-    <string name="adult_weight_now">Den er satt til %1$s.</string>
+    <string name="adult_weight_now">Nå er den %1$s.</string>
     <string name="adult_weight_month">Det er minst en måned siden noen sjekket den.</string>
     <string name="adult_weight_outside">Hunden vokser utenfor det forventede området. Voksenvekten kan være feil. Sjekk den før noen endrer hvor mye hunden får.</string>
     <string name="adult_weight_near">Hunden har passert 90 prosent av voksenvekten før den er ett år.</string>
@@ -96,10 +97,10 @@
     <string name="growth_above">Over forventet område, %1$s</string>
     <string name="growth_too_young">Veksten kan sammenlignes fra hunden er 8 uker.</string>
     <string name="growth_chart_help">Det skraverte området er forventet vekst. Punktene er vektene som er brukt.</string>
-    <string name="growth_chart_weeks">Alder i uker</string>
+    <string name="growth_chart_weeks">Alder i uker, vekt i kilo</string>
     <string name="adult_target">Målvekt: %1$s</string>
     <string name="range">%1$s til %2$s</string>
-    <string name="weights">Vekter</string>
+    <string name="weights">Veiinger</string>
     <string name="weight_in_use">Brukes nå</string>
     <string name="weight_refused">Markert som feil. Brukes ikke</string>
     <string name="weight_late">Lagt inn i etterkant. Brukes ikke</string>
@@ -108,8 +109,8 @@
     <string name="weight_gain">Uvanlig stor økning. Brukes ikke før noen svarer</string>
     <string name="weight_unexpected">Uventet. Brukes ikke før noen svarer</string>
     <string name="weight_is_deleted">Slettet</string>
-    <string name="show_deleted">Vis slettede vekter</string>
-    <string name="hide_deleted">Skjul slettede vekter</string>
+    <string name="show_deleted">Vis slettede veiinger</string>
+    <string name="hide_deleted">Skjul slettede veiinger</string>
     <plurals name="weeks">
         <item quantity="one">%1$d uke</item>
         <item quantity="other">%1$d uker</item>
