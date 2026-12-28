@@ -15,6 +15,8 @@ class LogreApplication : Application() {
         private set
     lateinit var dogs: DogRepository
         private set
+    lateinit var members: MemberRepository
+        private set
     val clock: Clock = Clock.systemUTC()
 
     override fun onCreate() {
@@ -23,6 +25,7 @@ class LogreApplication : Application() {
         val firestore = FirebaseFirestore.getInstance(firebase)
         sessions = FirestoreSessions(FirebaseAuth.getInstance(firebase), firestore, settings, clock)
         meals = FirestoreMealRepository(firestore, clock)
+        members = FirestoreMemberRepository(firestore)
         dogs = FirestoreDogRepository(firestore, clock)
     }
 }

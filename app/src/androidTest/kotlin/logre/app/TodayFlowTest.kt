@@ -1,13 +1,17 @@
 package logre.app
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -15,12 +19,12 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
-import logre.domain.MealKey
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+/** From a dog without foods to a logged breakfast. */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class TodayFlowTest {
@@ -28,34 +32,88 @@ class TodayFlowTest {
     val compose = createEmptyComposeRule()
 
     private val app = ApplicationProvider.getApplicationContext<Context>() as LogreApplication
+    private val name = "Flow"
+
+    private fun text(
+        @StringRes id: Int,
+        vararg arguments: Any,
+    ) = app.getString(id, *arguments)
+
+    private fun waitFor(text: String) =
+        compose.waitUntilAtLeastOneExists(hasText(text, substring = true), TIMEOUT_MILLIS)
+
+    private fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
+
+    private fun type(
+        @StringRes label: Int,
+        value: String,
+    ) = compose.onNode(hasSetTextAction() and hasText(text(label))).performScrollTo().performTextInput(value)
+
+    private fun addDogWithoutFood() =
+        runBlocking {
+            val session = app.sessions.open()
+            val puppy = Samples.puppy(app.clock.today(session), session.timeZone, name)
+            val bare = puppy.copy(foods = emptyList(), settings = puppy.settings.take(2))
+            FirebaseFirestore.getInstance().store(session, bare)
+        }
 
     @Test
-    fun dinnerIsLoggedStoredOnTheServerAndStillThereWhenTheAppIsOpenedAgain() {
-        val notGiven = app.getString(R.string.not_given_yet)
+    fun aDogWithoutFoodGetsAPlanAndItsBreakfastIsLoggedAndStillThereLater() {
+        addDogWithoutFood()
+        val breakfast = text(R.string.label_and_value, text(R.string.breakfast), text(R.string.mark_given))
         ActivityScenario.launch(MainActivity::class.java).use {
-            compose.waitUntilAtLeastOneExists(hasText(notGiven), TIMEOUT_MILLIS)
-            compose.onNodeWithText(app.getString(R.string.mark_given)).performClick()
-            compose.waitUntilDoesNotExist(hasText(notGiven), TIMEOUT_MILLIS)
-            compose.waitUntilDoesNotExist(hasText(app.getString(R.string.not_synced)), TIMEOUT_MILLIS)
+            waitFor(text(R.string.today))
+            showDog()
+            waitFor(text(R.string.stopped_no_food))
+            tap(text(R.string.food_and_meals))
+            tap(text(R.string.add_food))
+            type(R.string.food_name, "Test food")
+            tap(text(R.string.dry_food))
+            type(R.string.energy, "380")
+            tap(text(R.string.save))
+            waitFor(text(R.string.energy_unit_problem))
+            tap(text(R.string.energy_kcal_100, 380, 3_800))
+            tap(text(R.string.save))
+            waitFor(text(R.string.food_share, 100))
+            tap(text(R.string.choose_meals))
+            tap(text(R.string.save))
+            waitFor(text(R.string.change_meals))
+            compose.onNodeWithContentDescription(text(R.string.back)).performClick()
+            waitFor("Test food")
+            compose.onNodeWithContentDescription(breakfast).performScrollTo().performClick()
+            waitFor(text(R.string.you))
+            compose.waitUntilDoesNotExist(hasText(text(R.string.not_synced)), TIMEOUT_MILLIS)
         }
         assertStoredOnServer()
         ActivityScenario.launch(MainActivity::class.java).use {
-            compose.waitUntilAtLeastOneExists(hasText(app.getString(R.string.dinner)), TIMEOUT_MILLIS)
-            compose.onAllNodesWithText(notGiven).assertCountEquals(0)
+            waitFor(text(R.string.today))
+            showDog()
+            waitFor(text(R.string.you))
         }
+    }
+
+    /** Other tests in this process may have added older dogs to the same household. */
+    private fun showDog() {
+        waitFor(name)
+        if (compose.onAllNodes(hasText(name) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()) tap(name)
     }
 
     private fun assertStoredOnServer() =
         runBlocking {
             val session = app.sessions.open()
-            val key = MealKey.at(app.clock.instant(), session.timeZone, "dinner")
-            val saved =
+            val meals =
                 FirebaseFirestore
                     .getInstance()
-                    .document("households/${session.householdId}/dogs/${session.dogId}/meals/${key.id}")
+                    .collection("households/${session.householdId}/dogs/$name/meals")
                     .get(Source.SERVER)
                     .await()
-            assertTrue(saved.contains("entries.${session.uid}.at"))
+                    .documents
+            val entry = "entries.${session.uid}"
+            val meal = meals.single()
+            val foods = meal["$entry.foods"] as List<*>
+            assertEquals(1, foods.size)
+            assertEquals(foods, meal["$entry.planned.foods"])
+            assertEquals("breakfast", meal["$entry.planned.slot.usual"])
         }
 
     private companion object {

@@ -33,6 +33,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Clock
@@ -44,6 +45,9 @@ import kotlin.time.Duration.Companion.seconds
 /** The conflicts are numbered as in docs/data-model.md. */
 @RunWith(AndroidJUnit4::class)
 class TwoPhonesDogTest {
+    @get:Rule
+    val phones = Phones()
+
     private val now = Instant.now().truncatedTo(ChronoUnit.MILLIS)
     private val dog = Dog("dog", "Test", LocalDate.now().minusWeeks(14), Sex.FEMALE, createdAt = daysAgo(14))
 
@@ -97,8 +101,8 @@ class TwoPhonesDogTest {
     private fun test(block: suspend CoroutineScope.(Side, Side) -> Unit) =
         runBlocking {
             withTimeout(60.seconds) {
-                val ann = Phone.start()
-                val bo = Phone.start()
+                val ann = phones.start()
+                val bo = phones.start()
                 val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), Clock.systemUTC()).open()
                 Admin.setMember(session.householdId, bo.uid, "active")
                 block(Side(ann, session), Side(bo, session.copy(uid = bo.uid)))
@@ -111,7 +115,7 @@ class TwoPhonesDogTest {
     private fun DogRecord.used() = review?.inUse?.grams
 
     @Test
-    fun aDogAddedOfflineArrivesWholeAndThePlaceholderIsNeverShown() =
+    fun aNewHouseholdHasNoDogsAndOneAddedOfflineArrivesWhole() =
         test { ann, bo ->
             assertEquals(
                 emptyList<Dog>(),

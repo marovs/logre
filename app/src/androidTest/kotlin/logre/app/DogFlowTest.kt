@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -52,8 +53,8 @@ class DogFlowTest {
     ) = compose.onNode(hasSetTextAction() and hasText(text(label))).performScrollTo().performTextInput(value)
 
     private fun openDogs() {
-        waitFor(text(R.string.dinner))
-        compose.onNodeWithText(text(R.string.dogs)).performClick()
+        waitFor(text(R.string.today))
+        compose.onAllNodesWithText(text(R.string.dogs)).onFirst().performClick()
     }
 
     private fun log(kilos: String) {
@@ -87,20 +88,20 @@ class DogFlowTest {
             tap(text(R.string.save))
 
             waitFor(text(R.string.weight_in_use))
-            waitFor(text(R.string.amounts_later))
-            waitFor("3.4 kg at 12 weeks")
+            waitFor(text(R.string.food_and_meals))
+            waitFor(text(R.string.kilos, "3.4") + " at 12 weeks")
             log("37")
-            waitFor(text(R.string.question_gain, "37.0 kg", "3.4 kg"))
+            waitFor(text(R.string.question_gain, text(R.string.kilos, "37.0"), text(R.string.kilos, "3.4")))
             tap(text(R.string.no_it_is_wrong))
             waitFor(text(R.string.weight_refused))
             log("3.7")
-            waitFor(text(R.string.weight_used_changed, "3.7 kg", "3.4 kg"))
+            waitFor(text(R.string.weight_used_changed, text(R.string.kilos, "3.7"), text(R.string.kilos, "3.4")))
             compose.waitUntilDoesNotExist(hasText(text(R.string.not_synced)), TIMEOUT_MILLIS)
         }
         assertStoredOnServer()
         ActivityScenario.launch(MainActivity::class.java).use {
             openDogs()
-            waitFor("3.7 kg at 12 weeks")
+            waitFor(text(R.string.kilos, "3.7") + " at 12 weeks")
             compose.onAllNodesWithText(text(R.string.no_dogs)).assertCountEquals(0)
         }
     }
@@ -114,7 +115,7 @@ class DogFlowTest {
                     .get(Source.SERVER)
                     .await()
                     .documents
-                    .single { it.id != session.dogId }
+                    .single { it.getString("name") == "Test" }
             assertEquals("Test", dog.getString("name"))
             val weights =
                 dog.reference

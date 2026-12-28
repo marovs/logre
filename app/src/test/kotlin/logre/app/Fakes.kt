@@ -1,0 +1,244 @@
+package logre.app
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import logre.domain.AdultWeight
+import logre.domain.Dog
+import logre.domain.DogChange
+import logre.domain.DogRecord
+import logre.domain.Food
+import logre.domain.FoodKind
+import logre.domain.FoodMix
+import logre.domain.FoodPart
+import logre.domain.LifeStage
+import logre.domain.Meal
+import logre.domain.MealEntry
+import logre.domain.MealKey
+import logre.domain.MealName
+import logre.domain.MealSlot
+import logre.domain.MealSlots
+import logre.domain.Setting
+import logre.domain.SettingValue
+import logre.domain.Sex
+import logre.domain.UsualMeal
+import logre.domain.Weight
+import logre.domain.WeightChange
+import logre.domain.decided
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+class TestClock(
+    var now: Instant,
+) : Clock() {
+    override fun instant() = now
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId) = this
+}
+
+class FakeSessions(
+    private val session: Session,
+) : Sessions {
+    var fails: Exception? = null
+
+    override suspend fun open() = fails?.let { throw it } ?: session
+}
+
+/** Shows every change at once and only then waits for the server, like Firestore does. */
+class FakeDogs(
+    private val clock: TestClock,
+) : DogRepository {
+    val records = MutableStateFlow(emptyList<DogRecord>())
+    val isCurrent = MutableStateFlow(true)
+    val changes = mutableListOf<WeightChange>()
+    val edits = mutableListOf<DogChange>()
+    var server = CompletableDeferred(Unit)
+    private var ids = 0
+
+    override fun observeDogs(session: Session) =
+        records.map { all -> Observed(all.map { it.dog }, sent = true, current = true, incomplete = false) }
+
+    override fun observeRecord(
+        session: Session,
+        dog: Dog,
+    ) = combine(records, isCurrent) { all, isCurrent ->
+        val record = all.first { it.dog.id == dog.id }
+        Observed(record, sent = true, current = isCurrent, incomplete = record.hasUnreadable)
+    }
+
+    override fun newId() = "id${ids++}"
+
+    override suspend fun add(
+        session: Session,
+        dog: Dog,
+        settings: List<SettingValue>,
+        weight: Weight,
+    ) {
+        records.value += DogRecord(dog, listOf(weight), settings.map { it.stored() }, session.timeZone)
+        server.await()
+    }
+
+    private fun SettingValue.stored() = Setting(newId(), this, clock.now, clock.now)
+
+    override suspend fun change(
+        session: Session,
+        change: DogChange,
+    ) {
+        edits += change
+        edit(change.after.id) { record ->
+            record.copy(dog = change.after, settings = record.settings + change.settings.map { it.stored() })
+        }
+        server.await()
+    }
+
+    override suspend fun change(
+        session: Session,
+        dogId: String,
+        change: WeightChange,
+    ) {
+        changes += change
+        edit(dogId) { record ->
+            val weights = record.weights.filter { it.id != change.after.id } + change.after
+            record.copy(weights = weights.map { if (it.id == change.confirm?.id) it.decided(true) else it })
+        }
+        server.await()
+    }
+
+    override suspend fun addSetting(
+        session: Session,
+        dogId: String,
+        value: SettingValue,
+    ) {
+        edit(dogId) { it.copy(settings = it.settings + value.stored()) }
+        server.await()
+    }
+
+    override suspend fun saveFood(
+        session: Session,
+        dogId: String,
+        before: Food?,
+        after: Food,
+        mix: FoodMix?,
+    ) {
+        edit(dogId) { record ->
+            record.copy(
+                foods = record.foods.filter { it.id != after.id } + after,
+                settings = record.settings + listOfNotNull(mix?.stored()),
+            )
+        }
+        server.await()
+    }
+
+    fun edit(
+        dogId: String,
+        change: (DogRecord) -> DogRecord,
+    ) {
+        records.value = records.value.map { if (it.dog.id == dogId) change(it) else it }
+    }
+}
+
+class FakeMeals : MealRepository {
+    val stored = MutableStateFlow(emptyMap<Pair<String, MealKey>, Meal>())
+    val isCurrent = MutableStateFlow(true)
+    var server = CompletableDeferred(Unit)
+    var observeFails: Exception? = null
+    var writeFails: Exception? = null
+
+    override fun observe(
+        session: Session,
+        dogId: String,
+        from: LocalDate,
+    ): Flow<Observed<List<Meal>>> =
+        observeFails?.let { flow { throw it } } ?: combine(stored, isCurrent) { all, isCurrent ->
+            val meals = all.filterKeys { (dog, key) -> dog == dogId && key.date >= from }.values.toList()
+            Observed(meals, sent = true, current = isCurrent, incomplete = false)
+        }
+
+    override suspend fun log(
+        session: Session,
+        dogId: String,
+        key: MealKey,
+        entry: MealEntry,
+    ) {
+        put(dogId, key, entry)
+        server.await()
+    }
+
+    override suspend fun correct(
+        session: Session,
+        dogId: String,
+        key: MealKey,
+        before: MealEntry,
+        after: MealEntry,
+    ) {
+        put(dogId, key, after)
+        server.await()
+    }
+
+    fun put(
+        dogId: String,
+        key: MealKey,
+        entry: MealEntry,
+    ) {
+        writeFails?.let { throw it }
+        val meal = stored.value[dogId to key] ?: Meal(key)
+        val entries = meal.entries.filter { it.key != entry.key } + entry
+        stored.value += (dogId to key) to meal.copy(entries = entries)
+    }
+}
+
+class FakeMembers(
+    private val members: List<Member> = listOf(Member("ann", "Ann", true), Member("bo", "Bo", true)),
+) : MemberRepository {
+    override fun observe(session: Session) = flowOf(members)
+}
+
+/** A made-up puppy of 14 weeks with dry and wet food and three meals. */
+fun fedPuppy(
+    name: String,
+    today: LocalDate,
+): DogRecord {
+    val zone = ZoneId.of("Europe/Oslo")
+    val weekAgo =
+        today
+            .minusWeeks(1)
+            .atTime(12, 0)
+            .atZone(zone)
+            .toInstant()
+    val foods =
+        listOf(
+            Food("dry", "Dry test", FoodKind.DRY, 3_800, createdAt = weekAgo),
+            Food("wet", "Wet test", FoodKind.WET, 900, createdAt = weekAgo.plusSeconds(1)),
+        )
+    val slots =
+        listOf(UsualMeal.BREAKFAST to 40, UsualMeal.LUNCH to 35, UsualMeal.DINNER to 25).mapIndexed {
+            index,
+            (usual, share),
+            ->
+            MealSlot("slot$index", share, MealName.Usual(usual), LocalTime.of(7 + 5 * index, 0))
+        }
+    val settings =
+        listOf(
+            AdultWeight(7_000, 9_000),
+            LifeStage.Puppy,
+            FoodMix(listOf(FoodPart("dry", 70), FoodPart("wet", 30))),
+            MealSlots(slots),
+        )
+    return DogRecord(
+        dog = Dog(name, name, today.minusWeeks(14), Sex.FEMALE, createdAt = weekAgo),
+        weights = listOf(Weight("first", 3_470, weekAgo, weekAgo)),
+        settings = settings.mapIndexed { index, value -> Setting("setting$index", value, weekAgo, weekAgo) },
+        householdZone = zone,
+        foods = foods,
+    )
+}

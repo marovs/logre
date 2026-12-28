@@ -2,28 +2,36 @@ package logre.app
 
 import kotlinx.coroutines.flow.Flow
 import logre.domain.Meal
+import logre.domain.MealEntry
 import logre.domain.MealKey
+import java.time.LocalDate
 
-data class ObservedMeal(
-    val meal: Meal,
-    /** Everything logged on this phone has reached the server. */
-    val sent: Boolean,
-    /** Read from the server, so other people's logs are included. */
-    val current: Boolean,
-)
-
+/**
+ * The writes return once the server has answered, which offline may be never. The change shows at once in [observe].
+ * They throw [RefusedException] if the server says no.
+ */
 interface MealRepository {
+    /** Every meal that somebody has logged on [from] or later. */
     fun observe(
         session: Session,
-        key: MealKey,
-    ): Flow<ObservedMeal>
+        dogId: String,
+        from: LocalDate,
+    ): Flow<Observed<List<Meal>>>
 
-    /**
-     * Returns once the server has answered, which offline may be never. The log shows in [observe] at once.
-     * Throws [RefusedException] if the server says no.
-     */
-    suspend fun logGiven(
+    /** Replaces this person's own entry as a whole, and leaves everyone else's alone. */
+    suspend fun log(
         session: Session,
+        dogId: String,
         key: MealKey,
+        entry: MealEntry,
+    )
+
+    /** Changes only what differs in one entry, so that another person's change of something else survives. */
+    suspend fun correct(
+        session: Session,
+        dogId: String,
+        key: MealKey,
+        before: MealEntry,
+        after: MealEntry,
     )
 }

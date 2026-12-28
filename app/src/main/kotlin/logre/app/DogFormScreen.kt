@@ -37,8 +37,8 @@ fun DogFormScreen(
     onClose: () -> Unit,
 ) {
     val before = form.before
-    var draft by rememberSaveable { mutableStateOf(before?.toDraft(decimalSeparator) ?: DogDraft()) }
-    var weight by rememberSaveable { mutableStateOf(WeightDraft("", form.today)) }
+    var draft by rememberSaved { before?.toDraft(decimalSeparator) ?: DogDraft() }
+    var weight by rememberSaved { WeightDraft("", form.today) }
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = draft.problems(form.today, before)
     val weightProblems = if (before == null) weight.problems(draft.birthDate, form.today) else emptySet()
@@ -118,12 +118,7 @@ fun DogFormScreen(
                 )
                 Choice(
                     label = stringResource(R.string.activity),
-                    options =
-                        listOf(
-                            Activity.LOW to stringResource(R.string.activity_low),
-                            Activity.MODERATE to stringResource(R.string.activity_moderate),
-                            Activity.HIGH_IMPACT to stringResource(R.string.activity_high_impact),
-                        ),
+                    options = Activity.entries.map { it to stringResource(it.label()) },
                     chosen = draft.activity,
                     onChoose = { draft = draft.copy(activity = it) },
                     problem = problem(DogField.ACTIVITY, R.string.activity_problem),

@@ -1,0 +1,441 @@
+package logre.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import logre.domain.AmountDraft
+import logre.domain.AmountKind
+import logre.domain.AmountProblem
+import logre.domain.DogRecord
+import logre.domain.EnergyUnit
+import logre.domain.Estimate
+import logre.domain.Food
+import logre.domain.FoodDraft
+import logre.domain.FoodField
+import logre.domain.FoodKind
+import logre.domain.FoodMixDraft
+import logre.domain.FoodMixProblem
+import logre.domain.MOST_MEALS
+import logre.domain.MealSlotDraft
+import logre.domain.MealSlotsDraft
+import logre.domain.MealSlotsProblem
+import logre.domain.UsualMeal
+import logre.domain.check
+import logre.domain.energyQuestion
+import logre.domain.parseWhole
+import logre.domain.preview
+import logre.domain.problem
+import logre.domain.problems
+import logre.domain.savedMealSlots
+import logre.domain.toDraft
+import logre.domain.toFoodMixDraft
+import logre.domain.uses
+import logre.domain.with
+import java.time.LocalDate
+
+@Composable
+fun FoodFormScreen(
+    form: FoodForm,
+    viewModel: FoodViewModel,
+) = when (form.kind) {
+    FoodForm.Kind.FOOD -> FoodFields(form, viewModel::save, viewModel::setDeleted, viewModel::closeForm)
+    FoodForm.Kind.SHARES -> Shares(form, viewModel::save, viewModel::closeForm)
+    FoodForm.Kind.MEALS -> Meals(form, viewModel::save, viewModel::closeForm)
+    FoodForm.Kind.AMOUNT -> AmountFields(form, viewModel::save, viewModel::closeForm)
+}
+
+@Composable
+private fun Form(
+    title: String,
+    onClose: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Scaffold(topBar = { TitleBar(title, onClose) }) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+/** What the day's food is now, and what it becomes. Nothing is said about what can't be calculated. */
+@Composable
+private fun Preview(
+    before: DogRecord,
+    after: DogRecord?,
+    today: LocalDate,
+) {
+    val new = after?.let { perDay(it, today) } ?: return
+    val old = perDay(before, today)
+    if (old != null) Text(stringResource(R.string.per_day_before, old))
+    Text(stringResource(R.string.per_day_after, new), style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+private fun FoodFields(
+    form: FoodForm,
+    onSave: (FoodDraft) -> Unit,
+    onSetDeleted: (String, Food, Boolean) -> Unit,
+    onClose: () -> Unit,
+) {
+    val food = form.food
+    var draft by rememberSaved { food?.toDraft(decimalSeparator) ?: FoodDraft() }
+    var isChecked by rememberSaveable { mutableStateOf(false) }
+    val problems = draft.problems()
+
+    @Composable
+    fun problem(
+        field: FoodField,
+        text: Int,
+    ) = if (isChecked && field in problems) stringResource(text) else null
+
+    Form(stringResource(if (food == null) R.string.add_food else R.string.edit_food), onClose) {
+        Field(
+            label = stringResource(R.string.food_name),
+            value = draft.name,
+            onChange = { draft = draft.copy(name = it) },
+            problem = problem(FoodField.NAME, R.string.food_name_problem),
+        )
+        Choice(
+            label = stringResource(R.string.food_kind),
+            options =
+                listOf(
+                    FoodKind.DRY to stringResource(R.string.dry_food),
+                    FoodKind.WET to stringResource(R.string.wet_food),
+                ),
+            chosen = draft.kind,
+            onChoose = { draft = draft.copy(kind = it, unit = null) },
+            problem = problem(FoodField.KIND, R.string.food_kind_problem),
+        )
+        Field(
+            label = stringResource(R.string.energy),
+            value = draft.energy,
+            onChange = { draft = draft.copy(energy = it, unit = null) },
+            problem = problem(FoodField.ENERGY, R.string.energy_problem),
+            keyboard = KeyboardType.Number,
+        )
+        Small(stringResource(R.string.energy_help))
+        if (isChecked) EnergyQuestion(draft) { draft = draft.copy(unit = it) }
+        Text(stringResource(R.string.bag), style = MaterialTheme.typography.titleMedium)
+        Small(stringResource(R.string.bag_help))
+        Field(
+            label = stringResource(R.string.bag_grams),
+            value = draft.bagGrams,
+            onChange = { draft = draft.copy(bagGrams = it) },
+            problem = problem(FoodField.BAG_GRAMS, R.string.bag_grams_problem),
+            keyboard = KeyboardType.Number,
+        )
+        Field(
+            label = stringResource(R.string.bag_kilos),
+            value = draft.bagKilos,
+            onChange = { draft = draft.copy(bagKilos = it) },
+            problem = problem(FoodField.BAG_KILOS, R.string.weight_problem),
+            keyboard = KeyboardType.Decimal,
+        )
+        if (food == null) {
+            if (form.before.foodMix != null) Small(stringResource(R.string.new_food_not_used))
+        } else {
+            val changed = draft.check(food, food.id, form.today)?.takeIf { it.kcalPerKg != food.kcalPerKg }
+            if (changed != null) {
+                val foods = form.before.foods.map { if (it.id == food.id) changed else it }
+                Preview(form.before, form.before.copy(foods = foods), form.today)
+            }
+        }
+        if (isChecked && problems.isNotEmpty()) Problem(stringResource(R.string.form_has_problems))
+        Button(
+            onClick = {
+                isChecked = true
+                if (problems.isEmpty()) onSave(draft)
+            },
+        ) { Text(stringResource(R.string.save)) }
+        if (food != null) {
+            if (form.before.uses(food.id)) {
+                Small(stringResource(R.string.food_in_use))
+            } else {
+                TextButton(
+                    onClick = {
+                        onSetDeleted(form.before.dog.id, food, true)
+                        onClose()
+                    },
+                ) { Text(stringResource(R.string.delete_food)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EnergyQuestion(
+    draft: FoodDraft,
+    onChoose: (EnergyUnit) -> Unit,
+) {
+    val typed = parseWhole(draft.energy)
+    val options = draft.energyQuestion()
+    if (typed == null || options.isEmpty()) return
+    Choice(
+        label = stringResource(R.string.energy_question, typed),
+        options =
+            options.map { unit ->
+                val text =
+                    when (unit) {
+                        EnergyUnit.KCAL_PER_KG -> R.string.energy_as_typed
+                        EnergyUnit.KCAL_PER_100_G -> R.string.energy_kcal_100
+                        EnergyUnit.KJ_PER_KG -> R.string.energy_kj
+                        EnergyUnit.KJ_PER_100_G -> R.string.energy_kj_100
+                    }
+                unit to stringResource(text, typed, unit.toKcalPerKg(typed))
+            },
+        chosen = draft.unit,
+        onChoose = onChoose,
+        problem = if (draft.unit == null) stringResource(R.string.energy_unit_problem) else null,
+    )
+}
+
+@Composable
+private fun Shares(
+    form: FoodForm,
+    onSave: (FoodMixDraft) -> Unit,
+    onClose: () -> Unit,
+) {
+    var draft by rememberSaved { form.before.toFoodMixDraft() }
+    var isChecked by rememberSaveable { mutableStateOf(false) }
+    val problem = draft.problem()
+    Form(stringResource(R.string.change_shares), onClose) {
+        Text(stringResource(R.string.shares_help))
+        for ((foodId, share) in draft.shares) {
+            val name =
+                form.before.foods
+                    .first { it.id == foodId }
+                    .name
+            key(foodId) {
+                Field(
+                    label = stringResource(R.string.share_of, name),
+                    value = share,
+                    onChange = { draft = draft.copy(shares = draft.shares + (foodId to it)) },
+                    keyboard = KeyboardType.Number,
+                )
+            }
+        }
+        draft.sum?.let { Text(stringResource(R.string.sum, it)) }
+        Preview(form.before, draft.check(form.before)?.let { form.before.with(it) }, form.today)
+        if (isChecked && problem != null) {
+            Problem(
+                stringResource(
+                    when (problem) {
+                        FoodMixProblem.NUMBER -> R.string.percent_problem
+                        FoodMixProblem.SUM -> R.string.sum_problem
+                        FoodMixProblem.TOO_MANY -> R.string.too_many_foods
+                    },
+                ),
+            )
+        }
+        Button(
+            onClick = {
+                isChecked = true
+                if (problem == null) onSave(draft)
+            },
+        ) { Text(stringResource(R.string.save)) }
+    }
+}
+
+@Composable
+private fun Meals(
+    form: FoodForm,
+    onSave: (MealSlotsDraft) -> Unit,
+    onClose: () -> Unit,
+) {
+    val saved = form.before.savedMealSlots
+    var draft by rememberSaved { saved?.toDraft() ?: MealSlotsDraft.threeMeals() }
+    var isChecked by rememberSaveable { mutableStateOf(false) }
+    val problem = draft.problem()
+    Form(stringResource(if (saved == null) R.string.choose_meals else R.string.change_meals), onClose) {
+        Text(stringResource(R.string.meals_help))
+        if (saved != null) Text(stringResource(R.string.meals_from_tomorrow))
+        for (slot in draft.slots) {
+            key(slot.slotId) {
+                MealFields(
+                    slot = slot,
+                    isChecked = isChecked,
+                    onChange = { new ->
+                        draft = MealSlotsDraft(draft.slots.map { if (it.slotId == new.slotId) new else it })
+                    },
+                    onRemove = { draft = draft.withoutMeal(slot.slotId) }.takeIf { draft.slots.size > 1 },
+                )
+            }
+        }
+        if (draft.slots.size < MOST_MEALS) {
+            OutlinedButton(onClick = { draft = draft.plusMeal() }) { Text(stringResource(R.string.add_meal)) }
+        }
+        OutlinedButton(onClick = { draft = draft.sharedEqually() }) { Text(stringResource(R.string.share_equally)) }
+        draft.sum?.let { Text(stringResource(R.string.sum, it)) }
+        if (isChecked && problem != null) {
+            val text = if (problem == MealSlotsProblem.SUM) R.string.sum_problem else R.string.form_has_problems
+            Problem(stringResource(text))
+        }
+        Button(
+            onClick = {
+                isChecked = true
+                if (problem == null) onSave(draft)
+            },
+        ) { Text(stringResource(R.string.save)) }
+    }
+}
+
+@Composable
+private fun MealFields(
+    slot: MealSlotDraft,
+    isChecked: Boolean,
+    onChange: (MealSlotDraft) -> Unit,
+    onRemove: (() -> Unit)?,
+) = Card(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val problem = slot.problem()
+        Choice(
+            label = stringResource(R.string.meal),
+            options =
+                UsualMeal.entries.map { it to stringResource(it.label()) } +
+                    listOf(null to stringResource(R.string.other_meal)),
+            chosen = slot.usual,
+            onChoose = { onChange(slot.copy(usual = it)) },
+        )
+        if (slot.usual == null) {
+            Field(
+                label = stringResource(R.string.name),
+                value = slot.own,
+                onChange = { onChange(slot.copy(own = it)) },
+                problem =
+                    if (isChecked && problem == MealSlotsProblem.NAME) stringResource(R.string.name_problem) else null,
+            )
+        }
+        TimeField(stringResource(R.string.time), slot.time) { onChange(slot.copy(time = it)) }
+        Field(
+            label = stringResource(R.string.share_of_day),
+            value = slot.percent,
+            onChange = { onChange(slot.copy(percent = it)) },
+            problem =
+                if (isChecked && problem == MealSlotsProblem.PERCENT) {
+                    stringResource(R.string.meal_percent_problem)
+                } else {
+                    null
+                },
+            keyboard = KeyboardType.Number,
+        )
+        if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.remove_meal)) }
+    }
+}
+
+@Composable
+private fun AmountFields(
+    form: FoodForm,
+    onSave: (AmountDraft) -> Unit,
+    onClose: () -> Unit,
+) {
+    var draft by rememberSaved { form.before.amount.toDraft() }
+    var isChecked by rememberSaveable { mutableStateOf(false) }
+    val problem = draft.problem(form.before, form.today)
+    val estimate = form.before.plan(form.today).estimate as? Estimate.Calculated
+    Form(stringResource(R.string.change_amount), onClose) {
+        Text(stringResource(R.string.amount_help))
+        if (estimate != null) Text(stringResource(R.string.logre_estimate, kcal(estimate.kcal)))
+        Choice(
+            label = stringResource(R.string.amount),
+            options =
+                listOf(
+                    AmountKind.AS_CALCULATED to stringResource(R.string.amount_as_calculated),
+                    AmountKind.LESS to stringResource(R.string.amount_less),
+                    AmountKind.MORE to stringResource(R.string.amount_more),
+                    AmountKind.PINNED to stringResource(R.string.amount_pinned),
+                ),
+            chosen = draft.kind,
+            onChoose = { draft = AmountDraft(it) },
+        )
+        if (draft.kind != AmountKind.AS_CALCULATED) {
+            val isPinned = draft.kind == AmountKind.PINNED
+            Field(
+                label = stringResource(if (isPinned) R.string.kcal_per_day else R.string.percent),
+                value = draft.number,
+                onChange = { draft = draft.copy(number = it, isConfirmed = false) },
+                problem =
+                    if (isChecked && problem == AmountProblem.NUMBER) {
+                        stringResource(
+                            when (draft.kind) {
+                                AmountKind.PINNED -> R.string.pinned_problem
+                                AmountKind.LESS -> R.string.less_problem
+                                else -> R.string.more_problem
+                            },
+                        )
+                    } else {
+                        null
+                    },
+                keyboard = KeyboardType.Number,
+            )
+            if (isPinned) Small(stringResource(R.string.pinned_help))
+        }
+        Preview(form.before, draft.preview(form.before), form.today)
+        if (isChecked && problem == AmountProblem.TOO_LITTLE_FOOD) Problem(stringResource(R.string.stopped_too_little))
+        if (isChecked && (problem == AmountProblem.UNUSUAL || draft.isConfirmed)) {
+            Text(
+                stringResource(if (estimate == null) R.string.amount_unchecked else R.string.amount_unusual),
+                color = MaterialTheme.colorScheme.error,
+            )
+            Confirmation(draft.isConfirmed) { draft = draft.copy(isConfirmed = it) }
+        }
+        Button(
+            onClick = {
+                isChecked = true
+                if (problem == null) onSave(draft)
+            },
+        ) { Text(stringResource(R.string.save)) }
+    }
+}
+
+@Composable
+private fun Confirmation(
+    isConfirmed: Boolean,
+    onChange: (Boolean) -> Unit,
+) = Row(
+    Modifier
+        .fillMaxWidth()
+        .toggleable(isConfirmed, role = Role.Checkbox, onValueChange = onChange)
+        .padding(vertical = 12.dp),
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+) {
+    Checkbox(isConfirmed, onCheckedChange = null)
+    Text(stringResource(R.string.amount_is_meant))
+}

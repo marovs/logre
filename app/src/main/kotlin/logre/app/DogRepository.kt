@@ -4,20 +4,11 @@ import kotlinx.coroutines.flow.Flow
 import logre.domain.Dog
 import logre.domain.DogChange
 import logre.domain.DogRecord
+import logre.domain.Food
+import logre.domain.FoodMix
 import logre.domain.SettingValue
 import logre.domain.Weight
 import logre.domain.WeightChange
-
-/** Something read from Firestore, and how far to trust it. */
-data class Observed<out T>(
-    val value: T,
-    /** Everything changed on this phone has reached the server. */
-    val sent: Boolean,
-    /** Read from the server, so other people's changes are included. */
-    val current: Boolean,
-    /** Something was left out because this version of the app can't read it. */
-    val incomplete: Boolean,
-)
 
 /**
  * The writes return once the server has answered, which offline may be never. The change shows at once in what is
@@ -55,5 +46,14 @@ interface DogRepository {
         session: Session,
         dogId: String,
         value: SettingValue,
+    )
+
+    /** Changes only what differs from [before], or adds the food if that is null. Stores [mix] in the same write. */
+    suspend fun saveFood(
+        session: Session,
+        dogId: String,
+        before: Food?,
+        after: Food,
+        mix: FoodMix? = null,
     )
 }

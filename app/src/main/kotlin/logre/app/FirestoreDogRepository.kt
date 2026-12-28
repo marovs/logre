@@ -2,20 +2,17 @@ package logre.app
 
 import com.google.firebase.FirebaseException
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.MetadataChanges
-import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.WriteBatch
-import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import logre.domain.Dog
 import logre.domain.DogChange
 import logre.domain.DogRecord
+import logre.domain.Food
+import logre.domain.FoodMix
 import logre.domain.SettingValue
 import logre.domain.Weight
 import logre.domain.WeightChange
@@ -38,14 +35,15 @@ class FirestoreDogRepository(
         dogId: String,
     ) = dogs(session).document(dogId).collection("settings")
 
-    /** Leaves out the skeleton's placeholder, which goes away together with the fixed dinner. */
+    private fun foods(
+        session: Session,
+        dogId: String,
+    ) = dogs(session).document(dogId).collection("foods")
+
     override fun observeDogs(session: Session): Flow<Observed<List<Dog>>> =
-        dogs(session).observe { id, stored -> dogFrom(id, stored) }.map { read ->
+        dogs(session).observe(read = ::dogFrom).map { read ->
             Observed(
-                value =
-                    read.value
-                        .filter { it.id != session.dogId && !it.deleted }
-                        .sortedWith(compareBy({ it.createdAt }, { it.id })),
+                value = read.value.filterNot { it.deleted }.sortedWith(compareBy({ it.createdAt }, { it.id })),
                 sent = read.sent,
                 current = read.current,
                 incomplete = read.incomplete,
@@ -58,35 +56,20 @@ class FirestoreDogRepository(
     ): Flow<Observed<DogRecord>> {
         val settings =
             settings(session, dog.id).observe({ it["kind"] in readKinds }) { id, stored -> settingFrom(id, stored) }
-        return combine(weights(session, dog.id).observe(read = ::weightFrom), settings) { weights, setting ->
+        return combine(
+            weights(session, dog.id).observe(read = ::weightFrom),
+            settings,
+            foods(session, dog.id).observe(read = ::foodFrom),
+        ) { weights, setting, foods ->
+            val all = listOf(weights, setting, foods)
+            val incomplete = all.any { it.incomplete }
             Observed(
-                value = DogRecord(dog, weights.value, setting.value, session.timeZone),
-                sent = weights.sent && setting.sent,
-                current = weights.current && setting.current,
-                incomplete = weights.incomplete || setting.incomplete,
+                value = DogRecord(dog, weights.value, setting.value, session.timeZone, foods.value, incomplete),
+                sent = all.all { it.sent },
+                current = all.all { it.current },
+                incomplete = incomplete,
             )
         }
-    }
-
-    private fun <T : Any> CollectionReference.observe(
-        isUsed: (Map<String, Any?>) -> Boolean = { true },
-        read: (String, Map<String, Any?>) -> T?,
-    ): Flow<Observed<List<T>>> =
-        snapshots(MetadataChanges.INCLUDE)
-            .map { it.read(isUsed, read) }
-            .catch { throw if (it is FirebaseException) it.whileReading() else it }
-
-    private fun <T : Any> QuerySnapshot.read(
-        isUsed: (Map<String, Any?>) -> Boolean,
-        read: (String, Map<String, Any?>) -> T?,
-    ): Observed<List<T>> {
-        val items = documents.filter { isUsed(it.data.orEmpty()) }.map { read(it.id, it.data.orEmpty()) }
-        return Observed(
-            value = items.filterNotNull(),
-            sent = !metadata.hasPendingWrites(),
-            current = !metadata.isFromCache,
-            incomplete = null in items,
-        )
     }
 
     override fun newId(): String = firestore.collection("households").document().id
@@ -156,6 +139,24 @@ class FirestoreDogRepository(
         dogId: String,
         value: SettingValue,
     ) = write { now -> addSetting(session, dogId, value, now) }
+
+    override suspend fun saveFood(
+        session: Session,
+        dogId: String,
+        before: Food?,
+        after: Food,
+        mix: FoodMix?,
+    ) {
+        val food = foods(session, dogId).document(after.id)
+        write { now ->
+            if (before == null) {
+                set(food, (after.fields(now) + stamps(session, now)).withoutNulls())
+            } else {
+                update(food, changedFields(before.fields(now), after.fields(now)) + restamps(session, now))
+            }
+            if (mix != null) addSetting(session, dogId, mix, now)
+        }
+    }
 
     private fun WriteBatch.addSetting(
         session: Session,
