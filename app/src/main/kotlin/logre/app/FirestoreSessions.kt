@@ -34,10 +34,10 @@ class FirestoreSessions(
         mutex.withLock {
             try {
                 val saved = settings.data.first()
-                val session = saved.toSession() ?: prepare()
+                val session = saved.toSession() ?: orNoConnection { prepare() }
                 if (auth.currentUser?.uid != session.uid) throw AccessLostException()
                 if (saved[FOUNDED] != true) {
-                    withTimeoutOrNull(FOUNDING_TIMEOUT) { found(session) } ?: throw NoConnectionException()
+                    orNoConnection { found(session) }
                     settings.edit { it[FOUNDED] = true }
                 }
                 session
@@ -47,6 +47,9 @@ class FirestoreSessions(
                 throw AccessLostException(e)
             }
         }
+
+    private suspend fun <T : Any> orNoConnection(block: suspend () -> T): T =
+        withTimeoutOrNull(TIMEOUT) { block() } ?: throw NoConnectionException()
 
     /** Saves the IDs before anything is created, so a retry finishes the same household. */
     private suspend fun prepare(): Session {
@@ -105,7 +108,7 @@ class FirestoreSessions(
     }
 
     private companion object {
-        val FOUNDING_TIMEOUT = 15.seconds
+        val TIMEOUT = 15.seconds
         val UID = stringPreferencesKey("uid")
         val HOUSEHOLD_ID = stringPreferencesKey("householdId")
         val DOG_ID = stringPreferencesKey("dogId")

@@ -8,9 +8,13 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
 import org.junit.Assert.assertEquals
+import java.io.Closeable
 import java.net.HttpURLConnection
+import java.net.ServerSocket
+import java.net.Socket
 import java.net.URL
 import java.util.UUID
+import kotlin.concurrent.thread
 
 /** A separate Firebase client with its own identity and cache, like a second phone. */
 class Phone private constructor(
@@ -33,6 +37,38 @@ class Phone private constructor(
 fun newSettings(): DataStore<Preferences> {
     val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
     return PreferenceDataStoreFactory.create { folder.resolve("${UUID.randomUUID()}.preferences_pb") }
+}
+
+/** Makes a port that was dead come alive, like a phone that gets its connection back. */
+class Relay(
+    port: Int,
+    private val target: Int,
+) : Closeable {
+    private val server = ServerSocket(port)
+
+    init {
+        thread(isDaemon = true) {
+            runCatching {
+                while (true) {
+                    val client = server.accept()
+                    val upstream = Socket(Backend.HOST, target)
+                    copy(client, upstream)
+                    copy(upstream, client)
+                }
+            }
+        }
+    }
+
+    private fun copy(
+        from: Socket,
+        to: Socket,
+    ) = thread(isDaemon = true) {
+        runCatching { from.getInputStream().copyTo(to.getOutputStream()) }
+        runCatching { from.close() }
+        runCatching { to.close() }
+    }
+
+    override fun close() = server.close()
 }
 
 /** Writes past the security rules, for states the app can't reach yet, such as a second member. */

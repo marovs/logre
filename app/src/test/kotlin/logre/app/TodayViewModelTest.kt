@@ -104,7 +104,7 @@ class TodayViewModelTest {
         }
 
     @Test
-    fun `a refused log is shown until the next one is accepted`() =
+    fun `a refused log is shown until the next one`() =
         runTest {
             val viewModel = open()
             logFails = RefusedException()

@@ -8,12 +8,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.net.ServerSocket
 import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
@@ -24,18 +26,26 @@ class FirstStartTest {
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60.seconds, block) }
 
     @Test
-    fun aFirstStartThatCannotReachTheServerFailsAndLaterFoundsOneHousehold() =
+    fun aFirstStartWhereTheServerComesBackLaterFoundsOneHousehold() =
         test {
-            val phone = Phone.start()
+            val port = ServerSocket(0).use { it.localPort }
+            val phone = Phone.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
             val settings = newSettings()
-            val unreachable = Phone.create(firestorePort = 1).firestore
-            repeat(2) {
-                val error = runCatching { FirestoreSessions(phone.auth, unreachable, settings, clock).open() }
-                assertTrue(error.exceptionOrNull() is NoConnectionException)
-            }
-            assertEquals(0, Admin.countHouseholdsFoundedBy(phone.uid))
 
-            FirestoreSessions(phone.auth, phone.firestore, settings, clock).open()
+            suspend fun start() = runCatching { FirestoreSessions(phone.auth, phone.firestore, settings, clock).open() }
+
+            assertTrue(start().exceptionOrNull() is NoConnectionException)
+            val saved = settings.data.first()
+            assertEquals(4, saved.asMap().size)
+
+            Relay(port, Backend.FIRESTORE_PORT).use {
+                var attempt = start()
+                repeat(2) { if (attempt.isFailure) attempt = start() }
+                val session = attempt.getOrThrow()
+                phone.firestore.waitForPendingWrites().await()
+                assertTrue(session.householdId in saved.asMap().values)
+                assertTrue(session.dogId in saved.asMap().values)
+            }
             assertEquals(1, Admin.countHouseholdsFoundedBy(phone.uid))
         }
 

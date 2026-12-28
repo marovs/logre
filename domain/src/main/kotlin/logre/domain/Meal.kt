@@ -19,9 +19,10 @@ data class Meal(
 ) {
     val status: MealStatus
         get() {
+            if (hasUnreadable) return MealStatus.Unreadable
             val current = entries.filterNot { it.deleted }.sortedWith(compareBy({ it.at }, { it.by }))
             return when (current.size) {
-                0 -> if (hasUnreadable) MealStatus.Unreadable else MealStatus.NotLogged
+                0 -> MealStatus.NotLogged
                 1 -> MealStatus.Logged(current.single())
                 else -> MealStatus.LoggedBySeveral(current)
             }

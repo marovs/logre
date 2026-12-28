@@ -33,8 +33,10 @@ class MealTest {
     }
 
     @Test
-    fun `a meal with only an unreadable entry never looks like one that wasn't given`() {
+    fun `an unreadable entry is never hidden`() {
+        val a = entry("a", "2026-12-28T16:00:00Z")
         assertEquals(MealStatus.Unreadable, Meal(key, hasUnreadable = true).status)
+        assertEquals(MealStatus.Unreadable, Meal(key, listOf(a), hasUnreadable = true).status)
     }
 
     @Test
