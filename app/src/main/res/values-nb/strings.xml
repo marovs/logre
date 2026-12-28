@@ -17,15 +17,17 @@
     <string name="dogs">Hunder</string>
     <string name="back">Tilbake</string>
     <string name="kilos">%1$s kg</string>
-    <string name="dog_not_saved">Serveren avviste siste endring. Den ble ikke lagret.</string>
+    <string name="dog_not_saved">Den siste endringen ble ikke lagret. Se over og prøv igjen.</string>
     <string name="dog_not_current">Ikke sjekket mot serveren. Noen andre kan ha endret noe.</string>
     <string name="dog_incomplete">Denne versjonen av Logre kan ikke lese alt som er lagret om hunden. Oppdater appen før dere stoler på det den viser.</string>
     <string name="no_dogs">Ingen hunder ennå. Legg til hunden for å følge vekt og vekst.</string>
+    <string name="no_dogs_here">Denne telefonen kjenner ingen hunder ennå, men listen kan være gammel. Koble til nett først hvis noen andre kan ha lagt til hunden.</string>
     <string name="add_dog">Legg til hund</string>
     <string name="add_another_dog">Legg til en hund til</string>
     <string name="edit_dog">Rediger %1$s</string>
     <string name="amounts_later">Logre regner ikke ut fôrmengder ennå. Følg posen, oppdretteren og veterinæren.</string>
     <string name="settings_missing">Forventet voksenvekt mangler. Rediger hunden for å legge den inn. Før det kan ikke vektene kontrolleres.</string>
+    <string name="dog_not_here">Opplysningene om hunden er ikke på denne telefonen ennå. Koble til nett for å hente dem.</string>
     <string name="name">Navn</string>
     <string name="name_problem">Skriv et navn på høyst 40 tegn</string>
     <string name="birth_date">Fødselsdato</string>
@@ -63,7 +65,8 @@
     <string name="save">Lagre</string>
     <string name="undo">Angre</string>
     <string name="log_weight">Logg vekt</string>
-    <string name="correct_weight">Rett vekten</string>
+    <string name="log_weight_for">Logg vekt for %1$s</string>
+    <string name="correct_weight">Rett vekten til %1$s</string>
     <string name="correct">Rett</string>
     <string name="delete">Slett</string>
     <string name="restore">Gjenopprett</string>
@@ -83,7 +86,7 @@
     <string name="kept_other">%1$s brukes fortsatt, men er nå langt fra det som er forventet. Stemmer det?</string>
     <string name="yes_it_is_right">Ja, det stemmer</string>
     <string name="adult_weight_question">Stemmer forventet voksenvekt fortsatt?</string>
-    <string name="adult_weight_now">Nå er den %1$s.</string>
+    <string name="adult_weight_now">Nå er den %1$s. Sist lagret %2$s.</string>
     <string name="adult_weight_month">Det er minst en måned siden noen sjekket den.</string>
     <string name="adult_weight_outside">Hunden vokser utenfor det forventede området. Voksenvekten kan være feil. Sjekk den før noen endrer hvor mye hunden får.</string>
     <string name="adult_weight_near">Hunden har passert 90 prosent av voksenvekten før den er ett år.</string>
@@ -96,7 +99,8 @@
     <string name="growth_below">Under forventet område, %1$s</string>
     <string name="growth_above">Over forventet område, %1$s</string>
     <string name="growth_too_young">Veksten kan sammenlignes fra hunden er 8 uker.</string>
-    <string name="growth_chart_help">Det skraverte området er forventet vekst. Punktene er vektene som er brukt.</string>
+    <string name="growth_chart_help">Det fargede området er forventet vekst. Punktene er vektene som er brukt.</string>
+    <string name="growth_chart_ends">Grafen slutter ved 52 uker. Senere veiinger står i listen under.</string>
     <string name="growth_chart_weeks">Alder i uker, vekt i kilo</string>
     <string name="adult_target">Målvekt: %1$s</string>
     <string name="range">%1$s til %2$s</string>

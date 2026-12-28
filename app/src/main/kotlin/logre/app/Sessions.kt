@@ -1,5 +1,6 @@
 package logre.app
 
+import java.io.Serializable
 import java.time.ZoneId
 
 data class Session(
@@ -7,7 +8,7 @@ data class Session(
     val householdId: String,
     val dogId: String,
     val timeZone: ZoneId,
-)
+) : Serializable
 
 interface Sessions {
     /** Safe to repeat after a failure: it finishes the household it started and never founds a second one. */

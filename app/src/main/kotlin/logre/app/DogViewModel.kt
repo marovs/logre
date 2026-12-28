@@ -1,7 +1,9 @@
 package logre.app
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.domain.AdultWeightQuestion
@@ -37,8 +40,10 @@ import logre.domain.decided
 import logre.domain.measuredAt
 import logre.domain.parseWeight
 import logre.domain.problems
+import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.time.Duration.Companion.seconds
 
 sealed interface DogState {
@@ -58,8 +63,20 @@ sealed interface DogState {
         val sent: Boolean,
         val current: Boolean,
         val incomplete: Boolean,
-    ) : DogState
+    ) : DogState {
+        /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
+        val missingSettings: MissingSettings?
+            get() =
+                when {
+                    shown == null || shown.review != null -> null
+                    incomplete -> MissingSettings.UNREADABLE
+                    !current -> MissingSettings.NOT_ON_THIS_PHONE
+                    else -> MissingSettings.NOT_STORED
+                }
+    }
 }
+
+enum class MissingSettings { UNREADABLE, NOT_ON_THIS_PHONE, NOT_STORED }
 
 /** What the last change on this phone led to. */
 data class DogNotice(
@@ -82,8 +99,12 @@ data class DogForm(
     val today: LocalDate,
     /** What the person was shown when they started editing. Null for a new dog. */
     val before: DogRecord?,
-)
+    /** Opened to answer whether the adult weight is still right. */
+    val reviewsAdultWeight: Boolean = false,
+    val id: String = UUID.randomUUID().toString(),
+) : Serializable
 
+/** A change names the dog it was made for, and is not saved if another dog is shown by then. */
 interface DogActions {
     fun tryAgain()
 
@@ -91,26 +112,35 @@ interface DogActions {
 
     fun startAdding()
 
-    fun startEditing()
+    fun startEditing(
+        dogId: String,
+        reviewsAdultWeight: Boolean,
+    )
 
-    fun log(draft: WeightDraft)
+    fun log(
+        dogId: String,
+        draft: WeightDraft,
+    )
 
     fun correct(
+        dogId: String,
         shown: Weight,
         draft: WeightDraft,
     )
 
     fun setDeleted(
+        dogId: String,
         shown: Weight,
         deleted: Boolean,
     )
 
     fun decide(
+        dogId: String,
         shown: Weight,
         use: Boolean,
     )
 
-    fun keepAdultWeight()
+    fun keepAdultWeight(dogId: String)
 
     fun closeNotice()
 
@@ -122,14 +152,15 @@ class DogViewModel(
     private val sessions: Sessions,
     private val dogs: DogRepository,
     private val clock: Clock,
+    saved: SavedStateHandle,
 ) : ViewModel(),
     DogActions {
     private val attempts = MutableStateFlow(0)
-    private val selected = MutableStateFlow<String?>(null)
+    private val selected = saved.getMutableStateFlow<String?>("dog", null)
     private val lastChangeRefused = MutableStateFlow(false)
     private val lastNotice = MutableStateFlow<DogNotice?>(null)
     private val keptWeight = MutableStateFlow<KeptWeight?>(null)
-    private val openForm = MutableStateFlow<DogForm?>(null)
+    private val openForm = saved.getMutableStateFlow<DogForm?>("form", null)
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val notice: StateFlow<DogNotice?> = lastNotice.asStateFlow()
@@ -141,13 +172,18 @@ class DogViewModel(
             .flatMapLatest { observe() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), DogState.Loading)
 
+    init {
+        openForm.value = openForm.value?.let { it.copy(today = today(it.session)) }
+    }
+
     private fun observe(): Flow<DogState> =
         flow {
-            emit(DogState.Loading)
+            if (state.value !is DogState.Ready) emit(DogState.Loading)
             val session = sessions.open()
             val list = dogs.observeDogs(session)
             val record =
                 combine(list, selected) { read, id -> read.value.find { it.id == id } ?: read.value.firstOrNull() }
+                    .onEach { shown -> if (shown != null) selected.compareAndSet(null, shown.id) }
                     .distinctUntilChanged()
                     .flatMapLatest { dog -> if (dog == null) flowOf(null) else dogs.observeRecord(session, dog) }
             emitAll(combine(list, record, days(session)) { read, shown, today -> ready(session, read, shown, today) })
@@ -198,9 +234,18 @@ class DogViewModel(
         openForm.value = DogForm(session, today(session), before = null)
     }
 
-    override fun startEditing() {
-        val ready = state.value as? DogState.Ready ?: return
-        openForm.value = DogForm(ready.session, today(ready.session), ready.shown ?: return)
+    override fun startEditing(
+        dogId: String,
+        reviewsAdultWeight: Boolean,
+    ) {
+        val (ready, record) = shown(dogId) ?: return
+        openForm.value = DogForm(ready.session, today(ready.session), record, reviewsAdultWeight)
+    }
+
+    private fun shown(dogId: String): Pair<DogState.Ready, DogRecord>? {
+        val ready = state.value as? DogState.Ready
+        val record = ready?.shown?.takeIf { it.dog.id == dogId }
+        return if (record == null) null else ready to record
     }
 
     fun closeForm() {
@@ -216,7 +261,9 @@ class DogViewModel(
         val today = today(form.session)
         val checked = draft.check(today, form.before) ?: return
         if (form.before != null) {
-            val change = form.before.changeDog(checked)
+            val now = shown(form.before.dog.id)?.second
+            val confirms = form.reviewsAdultWeight && now?.adultWeight == form.before.adultWeight
+            val change = form.before.changeDog(checked, confirms)
             showUsed(change.after.id, change.usedBefore, change.usedAfter, undo = null)
             store { dogs.change(form.session, change) }
         } else {
@@ -250,15 +297,18 @@ class DogViewModel(
         )
     }
 
-    override fun log(draft: WeightDraft) =
-        changeWeight { ready, record ->
-            newWeight(ready.session, draft)?.takeIf { draft.isValidFor(record, ready.session) }
-        }
+    override fun log(
+        dogId: String,
+        draft: WeightDraft,
+    ) = changeWeight(dogId) { ready, record ->
+        newWeight(ready.session, draft)?.takeIf { draft.isValidFor(record, ready.session) }
+    }
 
     override fun correct(
+        dogId: String,
         shown: Weight,
         draft: WeightDraft,
-    ) = changeWeight { ready, record ->
+    ) = changeWeight(dogId) { ready, record ->
         val grams = parseWeight(draft.kilos)
         if (grams == null || !draft.isValidFor(record, ready.session)) return@changeWeight null
         val measuredAt = measuredAt(draft.date, clock.instant(), ready.session.timeZone, shown.measuredAt)
@@ -266,14 +316,16 @@ class DogViewModel(
     }
 
     override fun setDeleted(
+        dogId: String,
         shown: Weight,
         deleted: Boolean,
-    ) = changeWeight { _, record -> record.latest(shown)?.copy(deleted = deleted) }
+    ) = changeWeight(dogId) { _, record -> record.latest(shown)?.copy(deleted = deleted) }
 
     override fun decide(
+        dogId: String,
         shown: Weight,
         use: Boolean,
-    ) = changeWeight { _, record -> record.latest(shown)?.decided(use, shown.grams) }
+    ) = changeWeight(dogId) { _, record -> record.latest(shown)?.decided(use, shown.grams) }
 
     private fun WeightDraft.isValidFor(
         record: DogRecord,
@@ -282,11 +334,12 @@ class DogViewModel(
 
     private fun DogRecord.latest(shown: Weight) = weights.find { it.id == shown.id }
 
-    private fun changeWeight(changed: (DogState.Ready, DogRecord) -> Weight?) {
-        val ready = state.value as? DogState.Ready ?: return
-        val record = ready.shown ?: return
-        val change = record.changeWeight(changed(ready, record) ?: return) ?: return
-        val dogId = record.dog.id
+    private fun changeWeight(
+        dogId: String,
+        changed: (DogState.Ready, DogRecord) -> Weight?,
+    ) {
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
+        val change = changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved()
         val before = change.before
         val canUndo = before == null || before.deleted != change.after.deleted
         val undo = if (canUndo) change.after.copy(deleted = !change.after.deleted) else null
@@ -310,11 +363,10 @@ class DogViewModel(
         lastNotice.value = DogNotice(dogId, before, after, undo).takeIf { changed || undo != null }
     }
 
-    override fun keepAdultWeight() {
-        val ready = state.value as? DogState.Ready ?: return
-        val record = ready.shown ?: return
-        val same = record.adultWeight ?: return
-        store { dogs.addSetting(ready.session, record.dog.id, same) }
+    override fun keepAdultWeight(dogId: String) {
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
+        val same = record.adultWeight ?: return tellNotSaved()
+        store { dogs.addSetting(ready.session, dogId, same) }
     }
 
     override fun closeNotice() {
@@ -332,11 +384,15 @@ class DogViewModel(
             try {
                 write()
             } catch (_: RefusedException) {
-                lastNotice.value = null
-                keptWeight.value = null
-                lastChangeRefused.value = true
+                tellNotSaved()
             }
         }
+    }
+
+    private fun tellNotSaved() {
+        lastNotice.value = null
+        keptWeight.value = null
+        lastChangeRefused.value = true
     }
 
     companion object {
@@ -347,7 +403,7 @@ class DogViewModel(
             viewModelFactory {
                 initializer {
                     val app = this[APPLICATION_KEY] as LogreApplication
-                    DogViewModel(app.sessions, app.dogs, app.clock)
+                    DogViewModel(app.sessions, app.dogs, app.clock, createSavedStateHandle())
                 }
             }
     }

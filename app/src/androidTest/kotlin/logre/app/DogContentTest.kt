@@ -23,6 +23,7 @@ import logre.domain.Sex
 import logre.domain.Weight
 import logre.domain.WeightDraft
 import logre.domain.WeightOutcome
+import logre.domain.decided
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -48,26 +49,35 @@ class DogContentTest {
 
             override fun startAdding() = record("add")
 
-            override fun startEditing() = record("edit")
+            override fun startEditing(
+                dogId: String,
+                reviewsAdultWeight: Boolean,
+            ) = record("edit $dogId $reviewsAdultWeight")
 
-            override fun log(draft: WeightDraft) = record("log ${draft.kilos}")
+            override fun log(
+                dogId: String,
+                draft: WeightDraft,
+            ) = record("log ${draft.kilos}")
 
             override fun correct(
+                dogId: String,
                 shown: Weight,
                 draft: WeightDraft,
             ) = record("correct ${shown.id}")
 
             override fun setDeleted(
+                dogId: String,
                 shown: Weight,
                 deleted: Boolean,
             ) = record("deleted ${shown.id} $deleted")
 
             override fun decide(
+                dogId: String,
                 shown: Weight,
                 use: Boolean,
             ) = record("decide ${shown.id} $use")
 
-            override fun keepAdultWeight() = record("keep")
+            override fun keepAdultWeight(dogId: String) = record("keep $dogId")
 
             override fun closeNotice() = record("close notice")
 
@@ -140,6 +150,7 @@ class DogContentTest {
                 R.string.dog_not_saved,
                 R.string.dog_incomplete,
                 R.string.settings_missing,
+                R.string.dog_not_here,
                 R.string.cannot_start,
                 R.string.access_lost,
             )
@@ -159,6 +170,7 @@ class DogContentTest {
         state = ready.copy(shown = ready.shown?.copy(settings = emptyList()))
         assertOnlyWarning(R.string.settings_missing)
         assertShown(text(R.string.log_weight), 0)
+        assertShown(text(R.string.edit_dog, "Test"))
         state = DogState.CannotStart
         assertOnlyWarning(R.string.cannot_start)
         state = DogState.AccessLost
@@ -200,7 +212,7 @@ class DogContentTest {
         }
         tap(R.string.still_right)
         tap(R.string.change)
-        assertEquals(listOf("keep", "edit"), calls)
+        assertEquals(listOf("keep dog", "edit dog true"), calls)
     }
 
     @Test
@@ -211,5 +223,36 @@ class DogContentTest {
         tap(R.string.weight_is_deleted)
         compose.onNodeWithText(text(R.string.restore)).performClick()
         assertEquals(listOf("deleted used false"), calls)
+    }
+
+    @Test
+    fun missingSettingsMayBeEnteredOnlyWhenTheServerSaysTheyAreMissing() {
+        val without = ready(first, used).run { copy(shown = shown?.copy(settings = emptyList())) }
+        state = without.copy(current = false)
+        assertShown(text(R.string.dog_not_here))
+        assertShown(text(R.string.settings_missing), 0)
+        assertShown(text(R.string.edit_dog, "Test"), 0)
+        state = without.copy(incomplete = true)
+        assertOnlyWarning(R.string.dog_incomplete)
+        assertShown(text(R.string.edit_dog, "Test"), 0)
+    }
+
+    @Test
+    fun anEmptyListFromThePhoneMayBeOld() {
+        val none = ready().copy(dogs = emptyList(), shown = null)
+        state = none.copy(current = false)
+        assertShown(text(R.string.no_dogs_here))
+        assertShown(text(R.string.no_dogs), 0)
+        state = none
+        assertShown(text(R.string.no_dogs))
+    }
+
+    @Test
+    fun weightsAfterTheChartEndsAreMentioned() {
+        assertShown(text(R.string.growth_chart_ends), 0)
+        val dog = ready(first, used)
+        val older = dog.shown?.run { copy(dog = this.dog.copy(birthDate = today.minusWeeks(60))) }
+        state = dog.copy(shown = older?.run { copy(weights = listOf(used.decided(true))) })
+        assertShown(text(R.string.growth_chart_ends))
     }
 }

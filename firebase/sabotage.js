@@ -91,6 +91,7 @@ const holes = [
   within("a weight logged in someone else's name", weightAccess, " && stamped()"),
   within("outsiders change a weight", weightUpdate, "active(h)", signedIn),
   within("a weight changed without a stamp", weightUpdate, " && restamped()"),
+  within("weight changes that aren't checked", `${weightUpdate}(old().get('decision', null))`, " && weightOk(old().get('decision', null))"),
   within("weight deletion", weightAccess, "read:", "read, delete:"),
   within("unknown weight fields", weightKeys, weightKeyCheck, "true"),
   within("weight deletedAt", weightKeys, " && deletedOk()"),

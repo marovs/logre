@@ -3,23 +3,31 @@ package logre.app
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import logre.domain.AdultWeight
 import logre.domain.Dog
+import logre.domain.DogDraft
 import logre.domain.DogRecord
 import logre.domain.LifeStage
 import logre.domain.Sex
 import logre.domain.Weight
 import logre.domain.WeightChange
 import logre.domain.WeightOutcome
+import logre.domain.changeDog
 import logre.domain.changeWeight
+import logre.domain.check
 import logre.domain.decided
 import logre.domain.question
+import logre.domain.toDraft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -55,25 +63,22 @@ class TwoPhonesDogTest {
         fun dogs(at: Instant = Instant.now()) =
             FirestoreDogRepository(phone.firestore, Clock.fixed(at, session.timeZone))
 
-        suspend fun record(until: (DogRecord) -> Boolean = { true }): DogRecord {
-            val dog =
-                dogs()
-                    .observeDogs(session)
-                    .first { it.value.isNotEmpty() }
-                    .value
-                    .single()
-            return dogs().observeRecord(session, dog).first { until(it.value) }.value
-        }
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private fun records() =
+            dogs()
+                .observeDogs(session)
+                .filter { it.value.isNotEmpty() }
+                .flatMapLatest { list ->
+                    dogs().observeRecord(session, list.value.single()).map {
+                        it.copy(sent = it.sent && list.sent, current = it.current && list.current)
+                    }
+                }
 
-        suspend fun synced(until: (DogRecord) -> Boolean): DogRecord {
-            val dog =
-                dogs()
-                    .observeDogs(session)
-                    .first { it.value.isNotEmpty() }
-                    .value
-                    .single()
-            return dogs().observeRecord(session, dog).first { it.sent && it.current && until(it.value) }.value
-        }
+        suspend fun record(until: (DogRecord) -> Boolean = { true }): DogRecord =
+            records().first { until(it.value) }.value
+
+        suspend fun synced(until: (DogRecord) -> Boolean): DogRecord =
+            records().first { it.sent && it.current && until(it.value) }.value
 
         suspend fun change(
             weight: Weight,
@@ -295,5 +300,34 @@ class TwoPhonesDogTest {
             assertEquals(bo.phone.uid, stored.getString("decision.by"))
             assertNotNull(stored.getTimestamp("decision.at"))
             assertFalse(stored.contains("deletedAt"))
+        }
+
+    @Test
+    fun differentFieldsOfADogEditedOfflineAreBothKept() =
+        test { ann, bo ->
+            ann.add(weight("first", 4_000, daysAgo(7)))
+            for (side in listOf(ann, bo)) side.synced { it.used() == 4_000 }
+            ann.offline()
+            bo.offline()
+
+            suspend fun Side.edit(change: DogDraft.() -> DogDraft) {
+                val shown = record { it.used() == 4_000 }
+                val checked = checkNotNull(shown.toDraft('.').change().check(LocalDate.now(), shown))
+                dogs().change(session, shown.changeDog(checked))
+            }
+            val writes =
+                listOf(
+                    async { ann.edit { copy(name = "New name", low = "8", high = "10") } },
+                    async { bo.edit { copy(breed = "Mixed") } },
+                )
+            ann.record { it.dog.name == "New name" }
+            bo.record { it.dog.breed == "Mixed" }
+            ann.online()
+            bo.online()
+            writes.awaitAll()
+            for (side in listOf(ann, bo)) {
+                val seen = side.synced { it.dog.name == "New name" && it.dog.breed == "Mixed" }
+                assertEquals(AdultWeight(8_000, 10_000), seen.adultWeight)
+            }
         }
 }

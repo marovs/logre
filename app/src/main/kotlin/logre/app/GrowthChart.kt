@@ -23,7 +23,7 @@ internal data class ChartPoint(
     val grams: Int,
 )
 
-private val WEEKS = 8..52
+internal val CHART_WEEKS = 8..52
 private val WEEK_LABELS = listOf(8, 20, 32, 44, 52)
 private val STEPS_KILOS = listOf(1, 2, 5, 10, 20, 50)
 private const val MOST_LINES = 5
@@ -38,7 +38,7 @@ internal fun GrowthChart(
     val colors = MaterialTheme.colorScheme
     val labels = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
     val measurer: TextMeasurer = rememberTextMeasurer()
-    val areas = WEEKS.map { it to growthArea(adultWeight, it.toDouble()) }
+    val areas = CHART_WEEKS.map { it to growthArea(adultWeight, it.toDouble()) }
     val highest = maxOf(areas.maxOf { it.second.endInclusive }, points.maxOfOrNull { it.grams.toDouble() } ?: 0.0)
     val step = STEPS_KILOS.first { highest / 1000 / it <= MOST_LINES }
     val top = ceil(highest / 1000 / step).toInt() * step
@@ -52,7 +52,8 @@ internal fun GrowthChart(
         val bottom = size.height - labelHeight - 4.dp.toPx()
         val right = size.width - 8.dp.toPx()
 
-        fun x(week: Double) = left + ((week - WEEKS.first) / (WEEKS.last - WEEKS.first)).toFloat() * (right - left)
+        fun x(week: Double) =
+            left + ((week - CHART_WEEKS.first) / (CHART_WEEKS.last - CHART_WEEKS.first)).toFloat() * (right - left)
 
         fun y(grams: Double) = bottom - (grams / 1000 / top).toFloat() * (bottom - above)
 

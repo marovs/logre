@@ -31,8 +31,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +51,7 @@ import logre.domain.ReviewedWeight
 import logre.domain.Weight
 import logre.domain.WeightDraft
 import logre.domain.WeightOutcome
+import logre.domain.adultWeightSavedAt
 import logre.domain.growthAt
 import logre.domain.kilosText
 import logre.domain.outcomeOf
@@ -73,7 +74,7 @@ fun DogScreen(
         BackHandler(onBack = onBack)
         DogContent(state, refused, notice, kept, viewModel, onBack)
     } else {
-        DogFormScreen(open, onSave = viewModel::save, onClose = viewModel::closeForm)
+        key(open.id) { DogFormScreen(open, onSave = viewModel::save, onClose = viewModel::closeForm) }
     }
 }
 
@@ -117,11 +118,11 @@ fun DogContent(
                     Trust(state)
                     when {
                         state.dogs.isEmpty() -> {
-                            Text(stringResource(R.string.no_dogs))
+                            Text(stringResource(if (state.current) R.string.no_dogs else R.string.no_dogs_here))
                             Button(onClick = actions::startAdding) { Text(stringResource(R.string.add_dog)) }
                         }
                         shown == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                        else -> ShownDog(state, shown, notice, kept, actions)
+                        else -> key(shown.dog.id) { ShownDog(state, shown, notice, kept, actions) }
                     }
                 }
             }
@@ -152,26 +153,38 @@ private fun ShownDog(
             }
         }
     }
+    val dogId = record.dog.id
     val review = record.review
     val adultWeight = record.adultWeight
+    val missing = state.missingSettings
     if (review == null || adultWeight == null) {
-        Text(stringResource(R.string.settings_missing), color = MaterialTheme.colorScheme.error)
+        val text =
+            when (missing) {
+                MissingSettings.NOT_ON_THIS_PHONE -> R.string.dog_not_here
+                MissingSettings.NOT_STORED -> R.string.settings_missing
+                MissingSettings.UNREADABLE, null -> null
+            }
+        if (text != null) Text(stringResource(text), color = MaterialTheme.colorScheme.error)
     } else {
         notice?.takeIf { it.dogId == record.dog.id }?.let { NoticeCard(it, actions) }
         kept
             ?.takeIf { it.dogId == record.dog.id }
             ?.takeIf { it.weight.id == review.inUse?.id && it.weight.grams == review.inUse?.grams }
             ?.let { KeptCard(it, actions) }
-        review.question?.let { WeightQuestionCard(it, review.inUse, actions) }
+        review.question?.let { WeightQuestionCard(dogId, it, review.inUse, actions) }
         if (state.adultWeightQuestions.isNotEmpty()) {
-            AdultWeightCard(state.adultWeightQuestions, adultWeight, actions)
+            AdultWeightCard(state.adultWeightQuestions, record, adultWeight, actions)
         }
         GrowthCard(record, adultWeight, review.inUse)
         LogWeight(record, state.today, actions)
     }
     Text(stringResource(R.string.amounts_later))
     if (review != null) Weights(record, state.today, actions)
-    OutlinedButton(onClick = actions::startEditing) { Text(stringResource(R.string.edit_dog, record.dog.name)) }
+    if (missing == null || missing == MissingSettings.NOT_STORED) {
+        OutlinedButton(onClick = { actions.startEditing(dogId, reviewsAdultWeight = false) }) {
+            Text(stringResource(R.string.edit_dog, record.dog.name))
+        }
+    }
     OutlinedButton(onClick = actions::startAdding) { Text(stringResource(R.string.add_another_dog)) }
 }
 
@@ -201,14 +214,15 @@ private fun Question(
 
 @Composable
 private fun WeightQuestionCard(
+    dogId: String,
     asked: ReviewedWeight,
     inUse: Weight?,
     actions: DogActions,
 ) = Question(
     yes = stringResource(R.string.yes_use_it),
     no = stringResource(R.string.no_it_is_wrong),
-    onYes = { actions.decide(asked.weight, use = true) },
-    onNo = { actions.decide(asked.weight, use = false) },
+    onYes = { actions.decide(dogId, asked.weight, use = true) },
+    onNo = { actions.decide(dogId, asked.weight, use = false) },
 ) {
     val grams = kilos(asked.weight.grams)
     Text(
@@ -229,7 +243,7 @@ private fun KeptCard(
     yes = stringResource(R.string.yes_it_is_right),
     no = stringResource(R.string.no_it_is_wrong),
     onYes = actions::closeKept,
-    onNo = { actions.decide(kept.weight, use = false) },
+    onNo = { actions.decide(kept.dogId, kept.weight, use = false) },
 ) {
     val text = if (kept.outcome == WeightOutcome.HELD_UNUSUAL_GAIN) R.string.kept_gain else R.string.kept_other
     Text(stringResource(text, kilos(kept.weight.grams)))
@@ -238,16 +252,18 @@ private fun KeptCard(
 @Composable
 private fun AdultWeightCard(
     questions: Set<AdultWeightQuestion>,
+    record: DogRecord,
     adultWeight: AdultWeight,
     actions: DogActions,
 ) = Question(
     yes = stringResource(R.string.still_right),
     no = stringResource(R.string.change),
-    onYes = actions::keepAdultWeight,
-    onNo = actions::startEditing,
+    onYes = { actions.keepAdultWeight(record.dog.id) },
+    onNo = { actions.startEditing(record.dog.id, reviewsAdultWeight = true) },
 ) {
     Text(stringResource(R.string.adult_weight_question), style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.adult_weight_now, kilos(adultWeight)))
+    val savedOn = record.adultWeightSavedAt?.atZone(record.householdZone)?.toLocalDate()
+    if (savedOn != null) Text(stringResource(R.string.adult_weight_now, kilos(adultWeight), day(savedOn)))
     for (question in questions) {
         Text(
             stringResource(
@@ -292,7 +308,9 @@ private fun NoticeCard(
         }
         FlowRow {
             if (undo != null) {
-                TextButton(onClick = { actions.setDeleted(undo, undo.deleted) }) { Text(stringResource(R.string.undo)) }
+                TextButton(
+                    onClick = { actions.setDeleted(notice.dogId, undo, undo.deleted) },
+                ) { Text(stringResource(R.string.undo)) }
             }
             TextButton(onClick = actions::closeNotice) { Text(stringResource(R.string.close)) }
         }
@@ -325,24 +343,24 @@ private fun GrowthCard(
             val comparison = growth?.let { comparison(it) }
             if (comparison != null) Text(comparison)
             if (inUse != null && growth == null) Text(stringResource(R.string.growth_too_young))
-            val used =
+            val (points, tooOld) =
                 record.review
                     ?.weights
                     .orEmpty()
                     .filter { it.outcome == WeightOutcome.ACCEPTED }
+                    .mapNotNull { record.growthAt(it.weight) }
+                    .map { ChartPoint(it.ageWeeks, it.weight.grams) }
+                    .partition { it.ageWeeks <= CHART_WEEKS.last }
             GrowthChart(
                 adultWeight = adultWeight,
-                points =
-                    used
-                        .mapNotNull {
-                            record.growthAt(
-                                it.weight,
-                            )
-                        }.map { ChartPoint(it.ageWeeks, it.weight.grams) },
+                points = points,
                 description = listOfNotNull(summary, comparison).joinToString(". "),
             )
             Text(stringResource(R.string.growth_chart_weeks), style = MaterialTheme.typography.labelSmall)
             Text(stringResource(R.string.growth_chart_help), style = MaterialTheme.typography.bodySmall)
+            if (tooOld.isNotEmpty()) {
+                Text(stringResource(R.string.growth_chart_ends), style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
@@ -368,11 +386,11 @@ private fun LogWeight(
     Button(onClick = { isOpen = true }) { Text(stringResource(R.string.log_weight)) }
     if (isOpen) {
         WeightDialog(
-            title = stringResource(R.string.log_weight),
+            title = stringResource(R.string.log_weight_for, record.dog.name),
             initial = WeightDraft("", today),
             birthDate = record.dog.birthDate,
             today = today,
-            onSave = actions::log,
+            onSave = { actions.log(record.dog.id, it) },
             onClose = { isOpen = false },
         )
     }
@@ -410,6 +428,7 @@ private fun Weights(
     }
     record.weights.find { it.id == openId }?.let { weight ->
         WeightActions(
+            dogId = record.dog.id,
             weight = weight,
             outcome = review.outcomeOf(weight.id),
             zone = record.householdZone,
@@ -419,12 +438,7 @@ private fun Weights(
         )
     }
     record.weights.find { it.id == correctedId }?.let {
-        CorrectWeight(
-            it,
-            record,
-            today,
-            actions,
-        ) { correctedId = null }
+        key(it.id) { CorrectWeight(it, record, today, actions) { correctedId = null } }
     }
 }
 
@@ -436,13 +450,13 @@ private fun CorrectWeight(
     actions: DogActions,
     onClose: () -> Unit,
 ) {
-    val shown = remember { weight }
+    val shown = rememberSaveable { weight }
     WeightDialog(
-        title = stringResource(R.string.correct_weight),
+        title = stringResource(R.string.correct_weight, record.dog.name),
         initial = WeightDraft(kilosText(shown.grams, decimalSeparator), shown.day(record.householdZone)),
         birthDate = record.dog.birthDate,
         today = today,
-        onSave = { actions.correct(shown, it) },
+        onSave = { actions.correct(record.dog.id, shown, it) },
         onClose = onClose,
     )
 }
@@ -480,6 +494,7 @@ private fun WeightRow(
 
 @Composable
 private fun WeightActions(
+    dogId: String,
     weight: Weight,
     outcome: WeightOutcome?,
     zone: ZoneId,
@@ -502,16 +517,16 @@ private fun WeightActions(
         ) { Text(stringResource(text)) }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             if (weight.deleted) {
-                action(R.string.restore) { actions.setDeleted(weight, deleted = false) }
+                action(R.string.restore) { actions.setDeleted(dogId, weight, deleted = false) }
             } else {
                 if (outcome != WeightOutcome.ACCEPTED) {
-                    action(R.string.use_weight) { actions.decide(weight, use = true) }
+                    action(R.string.use_weight) { actions.decide(dogId, weight, use = true) }
                 }
                 if (outcome != WeightOutcome.REFUSED) {
-                    action(R.string.do_not_use_weight) { actions.decide(weight, use = false) }
+                    action(R.string.do_not_use_weight) { actions.decide(dogId, weight, use = false) }
                 }
                 action(R.string.correct, onCorrect)
-                action(R.string.delete) { actions.setDeleted(weight, deleted = true) }
+                action(R.string.delete) { actions.setDeleted(dogId, weight, deleted = true) }
             }
         }
     },
