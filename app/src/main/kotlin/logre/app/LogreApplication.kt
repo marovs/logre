@@ -38,7 +38,7 @@ private val Application.unsaved by preferencesDataStore(
 )
 private val Application.lastContact by preferencesDataStore(
     name = "contact",
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+    corruptionHandler = ReplaceFileCorruptionHandler { StoredContacts.lost() },
 )
 
 class LogreApplication : Application() {

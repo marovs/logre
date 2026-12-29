@@ -3,6 +3,7 @@ package logre.app.data
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.takeWhile
 import logre.domain.contact.Contact
 import logre.domain.contact.ContactWatch
 import logre.domain.contact.Moment
+import logre.domain.contact.Remembered
 import kotlin.time.Duration.Companion.seconds
 
 /** What decides whether a page is up to date. */
@@ -36,7 +38,7 @@ class Contacts(
         ) : Event<T>
 
         data class Stored(
-            val contacts: Map<String, Moment>?,
+            val contacts: Remembered,
         ) : Event<Nothing>
 
         data object Beat : Event<Nothing>
@@ -45,8 +47,11 @@ class Contacts(
     private class Following<T : Any>(
         var page: T?,
         var watch: ContactWatch,
-        var stored: Map<String, Moment>? = null,
+        var stored: Remembered = Remembered(isIncomplete = true),
     )
+
+    /** For a page that [follow] is a part of. */
+    fun whileWatched(): SharingStarted = WhileWatched { now().sinceStart }
 
     /**
      * Starts with what was shown [before], which the server hasn't answered for this time. Reads the [pages] anew when
@@ -91,6 +96,7 @@ class Contacts(
                     is Event.Stored -> stored = event.contacts
                     is Event.Beat -> watch = watch.beat(now)
                 }
+                watch = watch.putRight(stored, now)
                 save(session, watch.toSave())
                 page?.let { emit(Followed(it, watch.contact(stored, now))) }
             }

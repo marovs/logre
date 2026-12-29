@@ -20,6 +20,7 @@ import logre.app.data.SavedContacts
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.domain.contact.Moment
+import logre.domain.contact.Remembered
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Dog
 import logre.domain.dog.DogChange
@@ -71,7 +72,13 @@ class FakeSessions(
 ) : Sessions {
     var fails: Exception? = null
 
-    override suspend fun open() = fails?.let { throw it } ?: session
+    /** Held, it waits, like when the server has to be asked first. */
+    var opens = CompletableDeferred(Unit)
+
+    override suspend fun open(): Session {
+        opens.await()
+        return fails?.let { throw it } ?: session
+    }
 }
 
 /** Shows every change once it is noted and only then waits for the server, like Firestore does. */
@@ -371,7 +378,7 @@ class FakeContacts(
     private val clock: Clock,
     private val sinceStart: () -> Long,
 ) : SavedContacts {
-    val stored = MutableStateFlow<Map<String, Moment>?>(emptyMap())
+    val stored = MutableStateFlow(Remembered())
     var saves = 0
         private set
 
@@ -390,11 +397,11 @@ class FakeContacts(
     ) {
         if (contacts.isEmpty()) return
         saves++
-        stored.value = stored.value.orEmpty() + contacts
+        stored.value = stored.value.copy(contacts = stored.value.contacts + contacts)
     }
 
     override suspend fun clear() {
-        stored.value = emptyMap()
+        stored.value = Remembered()
     }
 }
 

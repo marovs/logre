@@ -340,6 +340,56 @@ class TodayViewModelTest {
         }
 
     @Test
+    fun `Today that is opened again is checked at once, also while the household is being opened`() =
+        runTest {
+            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+            val open = launch { viewModel.state.collect {} }
+            runCurrent()
+            open.cancel()
+            advanceTimeBy(1.minutes)
+            sessions.opens = CompletableDeferred()
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+            assertNotNull(viewModel.ready().shown)
+            assertIs<Contact.Checking>(viewModel.ready().contact)
+            advanceTimeBy(ContactWatch.PATIENCE.toMillis() + 1_000)
+            assertIs<Contact.NotUpToDate>(viewModel.ready().contact)
+            sessions.opens.complete(Unit)
+            runCurrent()
+            assertEquals(Contact.UpToDate, viewModel.ready().contact)
+        }
+
+    @Test
+    fun `a phone that slept right after Today was left checks at once`() =
+        runTest {
+            val phone = FakeContacts(clock) { testScheduler.currentTime }
+            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, phone.follow(), clock, saved)
+            val open = launch { viewModel.state.collect {} }
+            runCurrent()
+            open.cancel()
+            advanceTimeBy(500)
+            phone.slept = Duration.ofHours(3)
+            sessions.opens = CompletableDeferred()
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+            assertIs<Contact.Checking>(viewModel.ready().contact)
+        }
+
+    @Test
+    fun `turning the phone does not start Today again`() =
+        runTest {
+            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+            val open = launch { viewModel.state.collect {} }
+            runCurrent()
+            open.cancel()
+            advanceTimeBy(2_000)
+            sessions.opens = CompletableDeferred()
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+            assertEquals(Contact.UpToDate, viewModel.ready().contact)
+        }
+
+    @Test
     fun `a dog that is still being read is not up to date`() =
         runTest {
             dogs.records.value = emptyList()

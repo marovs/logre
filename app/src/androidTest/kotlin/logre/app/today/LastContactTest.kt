@@ -36,6 +36,7 @@ import logre.app.waitUntilConfirmed
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
 import logre.domain.contact.Moment
+import logre.domain.contact.Remembered
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -108,7 +109,7 @@ class LastContactTest {
         }
 
     private suspend fun Phone.stored(): Map<String, Moment> =
-        checkNotNull(contacts.observe(session.householdId).first { !it.isNullOrEmpty() })
+        contacts.observe(session.householdId).first { it.contacts.isNotEmpty() }.contacts
 
     @Test
     fun aStartWithoutAConnectionTellsWhenItWasLastUpToDateUntilItHasAnAnswer() =
@@ -160,7 +161,7 @@ class LastContactTest {
 
             phone.localCopy.clearIfAsked(phone.firestore, phone.saved)
             assertTrue("Firestore is in use", phone.localCopy.isToBeCleared)
-            assertEquals(emptyMap<String, Moment>(), phone.contacts.observe(session.householdId).first())
+            assertEquals(Remembered(), phone.contacts.observe(session.householdId).first())
 
             val again = phones.restart(phone)
             again.localCopy.clearIfAsked(again.firestore, again.saved)
@@ -209,7 +210,7 @@ class LastContactTest {
         assertNotNull(first.start)
         assertEquals(first.start, next.start)
         assertTrue(next.sinceStart > first.sinceStart)
-        assertTrue(next.isAfter(first))
+        assertTrue(first.isOlderThan(next))
         val seen: Instant? = first.seenFrom(next)
         assertEquals(first.at, seen)
     }

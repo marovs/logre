@@ -2,7 +2,9 @@ package logre.app.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import logre.domain.contact.Moment
+import logre.domain.contact.Remembered
 import org.json.JSONObject
 import java.io.IOException
 import java.time.Duration
@@ -20,8 +23,7 @@ import java.time.Instant
 
 /** When everything that Today shows was last read from the server, for each dog. Belongs to [LocalCopy]. */
 interface SavedContacts {
-    /** By dog. Null if the phone can't read it. */
-    fun observe(householdId: String): Flow<Map<String, Moment>?>
+    fun observe(householdId: String): Flow<Remembered>
 
     /** Returns at once. What can't be saved is left out, and then the time that is shown is older. */
     fun save(
@@ -37,10 +39,10 @@ class StoredContacts(
     private val store: DataStore<Preferences>,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : SavedContacts {
-    override fun observe(householdId: String): Flow<Map<String, Moment>?> =
+    override fun observe(householdId: String): Flow<Remembered> =
         store.data
-            .map<Preferences, Map<String, Moment>?> { it.contacts(householdId) }
-            .catch { if (it is IOException) emit(null) else throw it }
+            .map { it.remembered(householdId) }
+            .catch { if (it is IOException) emit(Remembered(isIncomplete = true)) else throw it }
             .distinctUntilChanged()
 
     override fun save(
@@ -51,9 +53,11 @@ class StoredContacts(
         scope.launch {
             try {
                 store.edit { saved ->
-                    val before = saved.contacts(householdId)
-                    val newer = contacts.filter { (dog, contact) -> before[dog]?.let(contact::isAfter) != false }
-                    saved[key(householdId)] = (before + newer).toJson().toString()
+                    val before = saved.remembered(householdId)
+                    val newer =
+                        contacts.filterNot { (dog, contact) -> before.contacts[dog]?.let(contact::isOlderThan) == true }
+                    saved[key(householdId)] = (before.contacts + newer).toJson().toString()
+                    if (before.isIncomplete) saved[LOST] = true
                 }
             } catch (_: IOException) {
             }
@@ -64,10 +68,24 @@ class StoredContacts(
         store.edit { it.clear() }
     }
 
-    private fun Preferences.contacts(householdId: String): Map<String, Moment> =
-        this[key(householdId)]?.let { readable { contactsFrom(JSONObject(it)) } }.orEmpty()
+    private fun Preferences.remembered(householdId: String): Remembered {
+        val stored = this[key(householdId)]?.let { readable { JSONObject(it) } ?: return UNREADABLE }
+        val dogs = stored?.run { keys().asSequence().associateWith { readable { momentFrom(getJSONObject(it)) } } }
+        val contacts = dogs.orEmpty().mapNotNull { (dog, contact) -> contact?.let { dog to it } }.toMap()
+        return Remembered(contacts, isIncomplete = this[LOST] == true || contacts.size < dogs.orEmpty().size)
+    }
 
     private fun key(householdId: String) = stringPreferencesKey("contact $householdId")
+
+    companion object {
+        private val UNREADABLE = Remembered(isIncomplete = true)
+
+        /** Something that was stored has been lost, so that a missing time doesn't mean that there never was one. */
+        private val LOST = booleanPreferencesKey("lost")
+
+        /** Instead of a file that can't be read. */
+        fun lost(): Preferences = preferencesOf(LOST to true)
+    }
 }
 
 private fun Map<String, Moment>.toJson(): JSONObject {
@@ -79,12 +97,9 @@ private fun Map<String, Moment>.toJson(): JSONObject {
     return dogs
 }
 
-private fun contactsFrom(json: JSONObject): Map<String, Moment> =
-    json.keys().asSequence().associateWith { dog ->
-        val moment = json.getJSONObject(dog)
-        Moment(
-            at = Instant.parse(moment.getString("at")),
-            sinceStart = Duration.ofMillis(moment.getLong("sinceStart")),
-            start = if (moment.has("start")) moment.getInt("start") else null,
-        )
-    }
+private fun momentFrom(json: JSONObject) =
+    Moment(
+        at = Instant.parse(json.getString("at")),
+        sinceStart = Duration.ofMillis(json.getLong("sinceStart")),
+        start = if (json.has("start")) json.getInt("start") else null,
+    )

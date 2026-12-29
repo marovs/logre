@@ -5,6 +5,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -68,9 +69,21 @@ class MomentTest {
     @Test
     fun `the order does not depend on the clock`() {
         val next = later(Duration.ofSeconds(1), moved = Duration.ofDays(-1))
-        assertTrue(next.isAfter(contact))
-        assertFalse(contact.isAfter(next))
-        assertFalse(contact.isAfter(contact))
-        assertTrue(afterRestart(contact.at, Duration.ZERO).isAfter(contact))
+        assertTrue(contact.isOlderThan(next))
+        assertFalse(next.isOlderThan(contact))
+        assertFalse(contact.isOlderThan(contact))
+        assertFalse(afterRestart(contact.at, Duration.ZERO).isOlderThan(contact))
+    }
+
+    @Test
+    fun `it can be put right until the phone is started again, and then survives that`() {
+        val soon = later(Duration.ofHours(1), moved = Duration.ofHours(-3))
+        val right = assertNotNull(contact.putRight(soon))
+        assertEquals(contact.at - Duration.ofHours(3), right.at)
+        assertNull(right.putRight(soon))
+        val restarted = afterRestart(soon.at + Duration.ofHours(2), on = Duration.ofHours(1))
+        assertEquals(right.at, right.seenFrom(restarted))
+        assertNull(contact.putRight(later(Duration.ofHours(1))))
+        assertNull(contact.putRight(restarted))
     }
 }

@@ -31,8 +31,8 @@ class ContactWatchTest {
 
     private fun ContactWatch.contact(
         seconds: Long,
-        stored: Map<String, Moment>? = emptyMap(),
-    ) = contact(stored, after(seconds))
+        stored: Map<String, Moment> = emptyMap(),
+    ) = contact(Remembered(stored), after(seconds))
 
     private fun at(moment: Moment) = LastContact.At(moment.at)
 
@@ -108,16 +108,54 @@ class ContactWatchTest {
         val future = mapOf("ada" to opened.copy(at = opened.at + Duration.ofDays(1), start = 6))
         assertEquals(Contact.Checking(LastContact.Unknown), watch.contact(0, future))
         assertEquals(Contact.NotUpToDate(LastContact.Unknown), watch.contact(60, future))
-        assertEquals(Contact.NotUpToDate(LastContact.Unknown), watch.contact(60, stored = null))
+    }
+
+    @Test
+    fun `when something stored cannot be read, a dog without a time may have had one`() {
+        val watch = watch().shows(isAnswered = false, seconds = 0)
+        val left = Remembered(mapOf("bob" to yesterday), isIncomplete = true)
+        assertEquals(Contact.NotUpToDate(LastContact.Unknown), watch.contact(left, after(60)))
+        val bob = watch.shows(isAnswered = false, seconds = 1, dog = "bob")
+        assertEquals(Contact.NotUpToDate(at(yesterday)), bob.contact(left, after(60)))
+    }
+
+    @Test
+    fun `two dogs that are both up to date keep a time each`() {
+        val ada = watch().shows(isAnswered = true, seconds = 0)
+        val bob = ada.shows(isAnswered = true, seconds = 10, dog = "bob").runs(11..600L)
+        assertEquals(mapOf("ada" to opened, "bob" to after(600 - NOTICED_WITHIN.seconds)), bob.unsaved())
+    }
+
+    @Test
+    fun `every time is put right and saved when the clock has been changed`() {
+        val hour = Duration.ofHours(1)
+
+        fun early(seconds: Long) = after(seconds).let { it.copy(at = it.at - hour) }
+        val stored =
+            Remembered(mapOf("ada" to opened - Duration.ofMinutes(10), "bob" to opened - Duration.ofMinutes(20)))
+        val watch = watch().shows(isAnswered = false, seconds = 0)
+        assertEquals(emptyMap(), watch.putRight(stored, after(1)).toSave())
+        val moved = watch.beat(early(1)).putRight(stored, early(1))
+        assertEquals(stored.contacts.mapValues { it.value.copy(at = it.value.at - hour) }, moved.toSave())
+        val saved = moved.handedOver(moved.toSave())
+        assertEquals(emptyMap(), saved.beat(early(2)).putRight(stored, early(2)).toSave())
+    }
+
+    @Test
+    fun `a clock that is changed while the page is open changes its own time too`() {
+        fun early(seconds: Long) = after(seconds).let { it.copy(at = it.at - Duration.ofHours(1)) }
+        val answered = watch().shows(isAnswered = true, seconds = 0).runs(1..10L)
+        val watch = answered.handedOver(answered.toSave()).beat(early(11)).putRight(Remembered(), early(11))
+        assertEquals(mapOf("ada" to early(0)), watch.unsaved())
     }
 
     @Test
     fun `how long it waits does not depend on the clock`() {
         val watch = watch().shows(isAnswered = false, seconds = 0)
         val moved = after(PATIENCE.seconds).let { it.copy(at = it.at - Duration.ofDays(1)) }
-        assertEquals(Contact.NotUpToDate(LastContact.Never), watch.contact(emptyMap(), moved))
+        assertEquals(Contact.NotUpToDate(LastContact.Never), watch.contact(Remembered(), moved))
         val soon = after(1).let { it.copy(at = it.at + Duration.ofDays(1)) }
-        assertEquals(Contact.Checking(LastContact.Never), watch.contact(emptyMap(), soon))
+        assertEquals(Contact.Checking(LastContact.Never), watch.contact(Remembered(), soon))
     }
 
     @Test

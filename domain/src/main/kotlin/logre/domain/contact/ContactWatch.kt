@@ -18,7 +18,7 @@ data class ContactWatch(
     fun beat(now: Moment): ContactWatch {
         if (answeredAt == null) return copy(heardAt = now)
         val surelyBefore = now - NOTICED_WITHIN
-        val contact = if (surelyBefore.isAfter(answeredAt)) surelyBefore else answeredAt
+        val contact = if (surelyBefore.sinceStart > answeredAt.sinceStart) surelyBefore else answeredAt
         return copy(heardAt = now, confirmed = confirmed + (dogId to contact))
     }
 
@@ -45,18 +45,29 @@ data class ContactWatch(
 
     fun startedAgain(now: Moment): ContactWatch = copy(heardAt = now, answeredAt = null, unansweredFrom = now)
 
-    /** With what was [stored] by dog before the page was opened. Null if the phone can't read it. */
+    /**
+     * After somebody has changed the clock, also for dogs that aren't shown. Once the phone is started again, the clock
+     * is all there is to go by.
+     */
+    fun putRight(
+        stored: Remembered,
+        now: Moment,
+    ): ContactWatch {
+        val moved = (stored.contacts + confirmed).mapNotNull { (dog, last) -> last.putRight(now)?.let { dog to it } }
+        return if (moved.isEmpty()) this else copy(confirmed = confirmed + moved)
+    }
+
     fun contact(
-        stored: Map<String, Moment>?,
+        stored: Remembered,
         now: Moment,
     ): Contact {
         if (answeredAt != null) return Contact.UpToDate
-        val last = confirmed[dogId] ?: stored?.get(dogId)
+        val last = confirmed[dogId] ?: stored.contacts[dogId]
         val lastContact =
             when {
                 last != null -> last.seenFrom(now)?.let(LastContact::At) ?: LastContact.Unknown
-                stored != null -> LastContact.Never
-                else -> LastContact.Unknown
+                stored.isIncomplete -> LastContact.Unknown
+                else -> LastContact.Never
             }
         val isPatient = now.sinceStart - unansweredFrom.sinceStart < PATIENCE
         return if (isPatient) Contact.Checking(lastContact) else Contact.NotUpToDate(lastContact)

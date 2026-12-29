@@ -19,6 +19,7 @@ import logre.domain.contact.ContactWatch.Companion.NOTICED_WITHIN
 import logre.domain.contact.ContactWatch.Companion.PATIENCE
 import logre.domain.contact.ContactWatch.Companion.SAVE_EVERY
 import logre.domain.contact.LastContact
+import logre.domain.contact.Remembered
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -103,7 +104,7 @@ class ContactsTest {
                 passes(Duration.ofSeconds(1))
                 val age =
                     Duration.between(
-                        phone.stored.value!!
+                        phone.stored.value.contacts
                             .getValue("ada")
                             .at,
                         clock.now,
@@ -145,7 +146,7 @@ class ContactsTest {
             assertEquals(2, timesRead)
             assertEquals(
                 last.time,
-                phone.stored.value!!
+                phone.stored.value.contacts
                     .getValue("ada")
                     .at,
             )
@@ -166,7 +167,7 @@ class ContactsTest {
             val expected = opened + Duration.ofMinutes(10) - NOTICED_WITHIN
             assertEquals(
                 expected,
-                phone.stored.value!!
+                phone.stored.value.contacts
                     .getValue("ada")
                     .at,
             )
@@ -199,8 +200,34 @@ class ContactsTest {
     @Test
     fun `a phone that cannot read what it stored still shows the page`() =
         runTest {
-            val phone = phone().also { it.stored.value = null }
+            val phone = phone().also { it.stored.value = Remembered(isIncomplete = true) }
             follow(phone, MutableStateFlow(fromCopy))
             assertEquals(Contact.Checking(LastContact.Unknown), seen.last())
+        }
+
+    @Test
+    fun `a stored time is put right when the clock is, also for a dog that is not shown`() =
+        runTest {
+            val phone = phone()
+            val pages = MutableStateFlow(answered)
+            val run = follow(phone, pages)
+            passes(Duration.ofSeconds(10))
+            pages.value = answered.copy(dogId = "bob")
+            passes(Duration.ofSeconds(10))
+            run.cancel()
+            runCurrent()
+            clock.now -= Duration.ofHours(3)
+            pages.value = fromCopy
+            follow(phone, pages)
+            val expected =
+                mapOf(
+                    "ada" to at(Duration.ofHours(-3)).time,
+                    "bob" to at(Duration.ofSeconds(10 - 3 * 3_600)).time,
+                )
+            assertEquals(
+                expected,
+                phone.stored.value.contacts
+                    .mapValues { it.value.at },
+            )
         }
 }
