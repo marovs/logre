@@ -98,11 +98,11 @@ class WeightNoticeTest {
     }
 
     @Test
-    fun `case 1, no to a weight that waits changes nothing`() {
+    fun `case 1, no to a weight that waits changes no food, and says that it isn't used`() {
         val waiting = puppy(weight(3_700, dayOld(84), id = "a"), weight(3_300, dayOld(90), id = "b"))
         val refused = waiting.does(waiting.weighing("b").decided(false), hoursAgo(1))
         assertEquals(waiting.grams(), refused.grams())
-        assertEquals(emptyList(), refused.told())
+        assertIs<PlanChange.WeightNotUsed>(refused.told().single())
     }
 
     @Test

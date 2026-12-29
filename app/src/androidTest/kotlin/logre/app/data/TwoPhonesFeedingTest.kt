@@ -20,8 +20,10 @@ import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.MealSlots
 import logre.domain.dog.Weight
+import logre.domain.dog.answer
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
+import logre.domain.dog.weightQuestion
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.WeightEvent
@@ -378,6 +380,27 @@ class TwoPhonesFeedingTest {
             val undone = bo.synced { record, _ -> record.weights.none { it.use == false } }.first
             assertEquals(plan.foods, (undone.plan(bo.today) as DayPlan.Calculated).foods)
             assertEquals(ann.session.uid, undone.byWeight(bo).first().by)
+        }
+
+    @Test
+    fun aNoToAWaitingWeightIsToldAboutOnBothPhonesAndAskedAgainFromTheOther() =
+        test { ann, bo ->
+            ann.change(ann.fed(), Weight("low", 3_200, clock.instant(), clock.instant()))
+            val asked = bo.synced { record, _ -> record.weightQuestion != null }.first
+            val question = checkNotNull(asked.weightQuestion)
+            bo.dogs.change(bo.session, "Test", checkNotNull(asked.answer(question, use = false, stored = asked)))
+            val anns = ann.synced { record, _ -> record.weights.any { it.use == false } }.first
+            val bos = bo.synced { record, _ -> record.weights.any { it.use == false } }.first
+            val told = anns.told(ann).filterIsInstance<PlanChange.WeightNotUsed>().single()
+            assertEquals(bos.told(bo), anns.told(ann))
+            assertEquals(bo.session.uid, told.by)
+            assertEquals(question, told.question)
+            ann.dogs.change(ann.session, "Test", checkNotNull(anns.undo(told)))
+            val again = bo.synced { record, _ -> record.weightQuestion != null }.first
+            assertEquals(question, again.weightQuestion)
+            val (before, after) = listOf(asked, again).map { it.plan(bo.today) as DayPlan.Calculated }
+            assertEquals(before.meals, after.meals)
+            assertEquals(emptyList<PlanChange>(), again.told(bo).filterIsInstance<PlanChange.WeightNotUsed>())
         }
 
     @Test
