@@ -83,15 +83,17 @@ class TodayRecreationTest {
             object : Sessions {
                 override suspend fun open() = session
             }
-        return TodayViewModel(
-            sessions = sessions,
-            dogs = phone.dogs(clock),
-            meals = meals(),
-            members = FirestoreMemberRepository(phone.firestore, clock),
-            closedNotices = noNotices,
-            contacts = phone.follower(),
-            clock = clock,
-            saved = saved,
+        return phones.closeAfterTest(
+            TodayViewModel(
+                sessions = sessions,
+                dogs = phone.dogs(clock),
+                meals = meals(),
+                members = FirestoreMemberRepository(phone.firestore, clock),
+                closedNotices = noNotices,
+                contacts = phone.follower(),
+                clock = clock,
+                saved = saved,
+            ),
         )
     }
 

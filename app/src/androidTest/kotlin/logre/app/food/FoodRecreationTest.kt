@@ -82,7 +82,7 @@ class FoodRecreationTest {
             object : Sessions {
                 override suspend fun open() = session
             }
-        return FoodViewModel(sessions, phone.dogs(clock), phone.follower(clock), clock, saved)
+        return phones.closeAfterTest(FoodViewModel(sessions, phone.dogs(clock), phone.follower(clock), clock, saved))
     }
 
     private fun puppy(name: String) = Samples.puppy(clock.today(session), session.timeZone, name)
