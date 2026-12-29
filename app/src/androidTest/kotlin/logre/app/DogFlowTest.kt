@@ -114,6 +114,7 @@ class DogFlowTest {
             waitFor(text(R.string.weight_refused))
             log("3.7")
             waitFor(text(R.string.weight_used_changed, text(R.string.kilos, "3.7"), text(R.string.kilos, "3.4")))
+            app.writes.waitUntilConfirmed(runBlocking { app.sessions.open() })
             compose.waitUntilDoesNotExist(hasText(text(R.string.not_synced)), TIMEOUT_MILLIS)
         }
         assertStoredOnServer()

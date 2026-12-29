@@ -73,16 +73,10 @@ class DogRecreationTest {
         dogs(daysAgo(days)).add(session, dog, listOf(AdultWeight(7_000, 9_000), LifeStage.Puppy), weight)
     }
 
-    private fun stored(name: String): DogRecord =
-        waiting {
-            val dog =
-                dogs()
-                    .observeDogs(session)
-                    .first { read -> read.value.any { it.id == name } }
-                    .value
-                    .first { it.id == name }
-            dogs().observeRecord(session, dog).first { it.current && it.sent }.value
-        }
+    private fun stored(name: String): DogRecord {
+        val dog = phone.stored(session, dogs().observeDogs(session)).first { it.id == name }
+        return phone.stored(session, dogs().observeRecord(session, dog))
+    }
 
     private fun grams(name: String) = stored(name).weights.map { it.grams }
 

@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -24,12 +27,16 @@ import kotlinx.coroutines.withTimeout
 import logre.domain.Amount
 import logre.domain.BagReading
 import logre.domain.DogRecord
+import logre.domain.UnsavedLog
 import logre.domain.savedMealSlots
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** Forms about food that Android ends the app under. */
@@ -42,7 +49,8 @@ class FoodRecreationTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val clock = AppClock()
+    private var clock: Clock = AppClock()
+    private val disk = SlowDisk()
     private lateinit var phone: Phone
     private lateinit var session: Session
     private lateinit var saved: SavedStateHandle
@@ -61,19 +69,14 @@ class FoodRecreationTest {
 
     private fun puppy(name: String) = Samples.puppy(clock.today(session), session.timeZone, name)
 
-    private fun stored(name: String): DogRecord =
-        waiting {
-            phone
-                .dogs(clock)
-                .observeRecord(session, puppy(name).dog)
-                .first { it.current && it.sent }
-                .value
-        }
+    private fun record(name: String) = phone.dogs(clock).observeRecord(session, puppy(name).dog)
+
+    private fun stored(name: String): DogRecord = phone.stored(session, record(name))
 
     @Before
     fun setUp() {
         waiting {
-            phone = phones.start()
+            phone = phones.start(disk)
             session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).found("Test")
             for (name in listOf("Ada", "Bob")) phone.store(session, puppy(name))
         }
@@ -170,10 +173,79 @@ class FoodRecreationTest {
     }
 
     @Test
-    fun changedMealsComeBackAsTyped() {
+    fun aReadAfterATapWaitsForAWriteThatHasNotBeenNotedYet() {
+        tap(text(R.string.change_amount))
+        tap(text(R.string.amount_pinned))
+        field(R.string.kcal_per_day).performTextInput("450")
+        disk.hold()
+        saveForm()
+        val read = CoroutineScope(Dispatchers.IO).async { stored("Bob").amount }
+        repeat(3) { assertEquals(Amount.Calculated(0), waiting { record("Bob").first { it.current } }.value.amount) }
+        assertTrue(read.isActive)
+        disk.release()
+        assertEquals(Amount.Pinned(450), waiting { read.await() })
+    }
+
+    private fun changeMeals() {
         tap(text(R.string.change_meals))
         compose.onNode(hasSetTextAction() and hasText("40")).performScrollTo().performTextReplacement("45")
         compose.onNode(hasSetTextAction() and hasText("35")).performScrollTo().performTextReplacement("30")
+    }
+
+    private fun isNotSynced() = hasText(text(R.string.not_synced))
+
+    private fun heightOf(text: String) =
+        compose
+            .onNodeWithText(text)
+            .fetchSemanticsNode()
+            .positionInRoot.y
+
+    @Test
+    fun aChangeIsNotSyncedFromTheTapUntilItIsConfirmedAndNothingMoves() {
+        compose.onNode(isNotSynced()).assertDoesNotExist()
+        changeMeals()
+        disk.hold()
+        saveForm()
+        compose.waitUntilExactlyOneExists(isNotSynced(), 20_000)
+        waitFor(text(R.string.meals))
+        val before = heightOf(text(R.string.meals))
+        disk.release()
+        phone.writes.waitUntilConfirmed(session)
+        compose.waitUntilDoesNotExist(isNotSynced(), 20_000)
+        waitFor("45")
+        assertEquals(before, heightOf(text(R.string.meals)))
+    }
+
+    @Test
+    fun aRefusedChangeIsNoLongerWaiting() {
+        clock = Clock.offset(AppClock(), Duration.ofDays(3))
+        endTheProcess()
+        waitFor(text(R.string.change_meals))
+        changeMeals()
+        disk.hold()
+        saveForm()
+        compose.waitUntilExactlyOneExists(isNotSynced(), 20_000)
+        disk.release()
+        phone.writes.waitUntilConfirmed(session)
+        assertEquals(listOf(UnsavedLog.State.LOST), waiting { phone.saved.now() }?.logs?.map { it.state })
+        compose.waitUntilDoesNotExist(isNotSynced(), 20_000)
+        waitFor("40")
+    }
+
+    @Test
+    fun losingAccessWhileTheScreenIsOpenIsToldAndNoted() {
+        Admin.setMember(session.householdId, session.uid, "removed")
+        compose.runOnIdle { viewModel.select("Ada") }
+        waitFor(text(R.string.access_lost))
+        waitingFor("the removal to be noted") {
+            phone.saved.observe().first { it?.removedFrom.orEmpty().isNotEmpty() }
+        }
+        assertTrue(phone.localCopy.isToBeCleared)
+    }
+
+    @Test
+    fun changedMealsComeBackAsTyped() {
+        changeMeals()
         endTheProcess()
         waitFor(text(R.string.sum, 100))
         saveForm()
