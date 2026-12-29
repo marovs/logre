@@ -99,7 +99,7 @@ class FastAndSlowTest {
                 assertEquals(slow.record.settings, fast.record.settings, what)
                 assertEquals(slow.record.foods, fast.record.foods, what)
                 assertEquals(slow.changes, fast.changes, what)
-                if (Tapping.SAME_AGAIN !in done) assertEquals(slow.notice, fast.notice, what)
+                assertEquals(slow.notice, fast.notice, what)
                 assertEquals(slow.plan, fast.plan, what)
                 if (slow.changes.isNotEmpty()) different++
                 if (slow.record.settings.any { it.deletedAt != null }) undone++

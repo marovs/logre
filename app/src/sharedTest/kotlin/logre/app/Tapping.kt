@@ -67,7 +67,7 @@ class Tapping(
                 val grams = if (number % 2 == 0) 3_470 else 3_200 + number % 700
                 val day = weight.measuredAt.atZone(expected.householdZone).toLocalDate()
                 dogs.correct(id, weight, (dogs.state.value as DogState.Ready).under, WeightDraft(kilosText(grams, '.'), day))
-                if (grams == weight.grams) SAME_AGAIN else "correct to $grams"
+                "correct to $grams"
             }
             4 -> {
                 if (!weight.deleted) dogs.setDeleted(id, onScreen, deleted = true)
@@ -81,7 +81,8 @@ class Tapping(
             }
             7 -> {
                 val isAsBefore = weight.grams == before.weights.first { it.id == weight.id }.grams
-                if (isAsBefore && !weight.deleted) dogs.decide(id, onScreen, number % 2 == 0)
+                val use = number % 2 == 0
+                if (isAsBefore && !weight.deleted && weight.use != use) dogs.decide(id, onScreen, use)
                 "decide"
             }
             8 -> {
@@ -149,9 +150,6 @@ class Tapping(
 
     companion object {
         const val ANSWER = "answer"
-
-        /** The page for the dog then takes its notice away, or not when the change before it is still on its way. */
-        const val SAME_AGAIN = "correct to the same"
     }
 
     private fun DogRecord.bagCheck() =
