@@ -165,6 +165,7 @@ No task may take more taps without a reason. The first two were counted at norma
 | Log a weight | 4 and the weight | 3 and the weight |
 | Give less food | 5 and the percentage, and scrolling | 5 and the percentage |
 | Invite somebody | 2, then the other person joins | The same |
+| Remove somebody | 3 | 4. It can't be undone, so the name is tapped first |
 
 Seconds are not measured. That needs a person and a real phone.
 
