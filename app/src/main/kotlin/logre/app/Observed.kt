@@ -26,7 +26,13 @@ internal fun <T : Any> Query.observe(
 ): Flow<Observed<List<T>>> =
     snapshots(MetadataChanges.INCLUDE)
         .map { it.read(isUsed, read) }
-        .catch { throw if (it is FirebaseException) it.whileReading() else it }
+        .catch { throw it.fromFirebase()?.whileReading() ?: it }
+
+/** `snapshots` wraps an error in a cancellation, which `combine` would ignore and wait for ever. */
+private fun Throwable.fromFirebase() =
+    generateSequence(this) {
+        it.cause
+    }.firstNotNullOfOrNull { it as? FirebaseException }
 
 private fun <T : Any> QuerySnapshot.read(
     isUsed: (Map<String, Any?>) -> Boolean,
