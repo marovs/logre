@@ -56,19 +56,29 @@ class FirestoreDogRepository(
         dog: Dog,
     ): Flow<Observed<DogRecord>> {
         val settings =
-            settings(session, dog.id).observe({ it["kind"] in readKinds }) { id, stored -> settingFrom(id, stored) }
+            settings(session, dog.id).observe(writes.unsettled, { it["kind"] in readKinds }, ::settingFrom)
         return combine(
-            weights(session, dog.id).observe(read = ::weightFrom),
+            weights(session, dog.id).observe(writes.unsettled, read = ::weightFrom),
             settings,
-            foods(session, dog.id).observe(read = ::foodFrom),
-        ) { weights, setting, foods ->
+            foods(session, dog.id).observe(writes.unsettled, read = ::foodFrom),
+            dogs(session).observe(writes.unsettled, read = ::dogFrom),
+        ) { weights, setting, foods, dogs ->
             val all = listOf(weights, setting, foods)
             val incomplete = all.any { it.incomplete }
+            val stored = DogRecord(dog, weights.value, setting.value, session.timeZone, foods.value, incomplete)
             Observed(
-                value = DogRecord(dog, weights.value, setting.value, session.timeZone, foods.value, incomplete),
+                value = stored,
                 sent = all.all { it.sent },
                 current = all.all { it.current },
                 incomplete = incomplete,
+                expected =
+                    stored.copy(
+                        dog = dogs.expected.find { it.id == dog.id } ?: dog,
+                        weights = weights.expected,
+                        settings = setting.expected,
+                        foods = foods.expected,
+                    ),
+                under = (all + dogs).flatMap { it.under }.toSet(),
             )
         }.untilConfirmed(session)
     }

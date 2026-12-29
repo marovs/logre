@@ -361,6 +361,23 @@ private fun DogRecord.onlyKeepsTheFood(weight: Weight): Boolean =
         weight.decidedAt == weight.changedAt &&
         weights.any { it.id != weight.id && it.changedAt == weight.changedAt }
 
+/** Whether it is as undoing the [change] would leave it, such as when Undo is pressed twice. */
+fun DogRecord.isUndone(change: PlanChange): Boolean {
+    fun isTurned(setting: Setting) =
+        settings.find { it.id == setting.id }?.let { (it.deletedAt == null) != (setting.deletedAt == null) } == true
+
+    fun isTurned(change: PlanChange.ByWeight): Boolean {
+        val weight = weights.find { it.id == change.weight.id } ?: return false
+        return if (change.event == WeightEvent.REFUSED) weight.use != false else weight.deleted != change.weight.deleted
+    }
+    return when (change) {
+        is PlanChange.BySetting -> isTurned(change.setting)
+        is PlanChange.MealsTomorrow -> isTurned(change.setting)
+        is PlanChange.ByWeight -> isTurned(change)
+        is PlanChange.WeightChanged, is PlanChange.SettingChanged, is PlanChange.FoodCorrected -> false
+    }
+}
+
 /** The setting with the change taken back: deleted if it is there, and there if it is deleted. */
 fun Setting.undone(now: Instant): Setting = copy(deletedAt = if (deletedAt == null) now else null)
 

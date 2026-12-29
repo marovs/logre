@@ -33,7 +33,7 @@ class DogDocumentsTest {
     private val instant = Instant.parse("2026-12-28T17:00:00Z")
     private val now = Timestamp(instant)
     private val stamps = mapOf("createdBy" to "ann", "createdAt" to now, "updatedBy" to "ann", "updatedAt" to now)
-    private val dog = Dog("dog", "Test", LocalDate.of(2026, 10, 1), Sex.MALE, "Mixed", instant)
+    private val dog = Dog("dog", "Test", LocalDate.of(2026, 10, 1), Sex.MALE, "Mixed", instant, changedBy = "ann")
     private val weight =
         Weight("w", 4_200, instant, instant, WeightDecision(use = false, grams = 4_200), true, instant, "ann", instant)
 

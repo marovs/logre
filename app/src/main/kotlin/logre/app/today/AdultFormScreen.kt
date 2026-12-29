@@ -27,9 +27,11 @@ import logre.app.ui.stage
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.DogField
+import logre.domain.dog.LifeStage
 import logre.domain.dog.adultDraft
 import logre.domain.dog.check
 import logre.domain.dog.problems
+import logre.domain.dog.settingChangedBy
 import logre.domain.dog.targetToConfirm
 import logre.domain.food.with
 
@@ -43,12 +45,15 @@ internal fun AdultFormScreen(
 ) {
     var draft by rememberSaved { form.before.adultDraft(decimalSeparator) }
     var isChecked by rememberSaveable { mutableStateOf(false) }
-    val now = state?.shown?.takeIf { it.record.dog.id == form.before.dog.id }?.let { Now(it.record, it.date) }
+    val now = state?.shown?.takeIf { it.record.dog.id == form.before.dog.id }?.let { Now(it.expected, it.date) }
     val expected = now?.record?.adultWeight
     val problems = draft.problems(expected)
     Form(stringResource(R.string.feed_as_adult), onClose, Modifier.ignoresTapsForOthers(form to now?.record)) {
         if (now != null && now.record.lifeStage != form.before.lifeStage) {
-            ChangedMeanwhile(stage(now.record.lifeStage))
+            ChangedMeanwhile(
+                stage(now.record.lifeStage),
+                now.record.settingChangedBy(form.before, form.under, form.session.uid) { it is LifeStage },
+            )
             Text(stringResource(R.string.save_again))
         }
         Text(stringResource(R.string.can_be_adult))

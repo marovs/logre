@@ -48,15 +48,14 @@ internal fun SaveButton(
     }
 }
 
-/** Tells what somebody else has made of the thing this form changes. */
+/** Tells when the thing this form changes is no longer as it was shown, and who changed it. */
 @Composable
 internal fun ChangedMeanwhile(
     form: FoodForm,
     now: Now?,
     value: @Composable (DogRecord) -> String,
 ) {
-    if (now == null || form.edited(now.record) == form.edited(form.before)) return
-    ChangedMeanwhile(value(now.record))
-    val help = if (form.kind == FoodForm.Kind.FOOD) R.string.only_yours_saved else R.string.save_again
-    Text(stringResource(help))
+    val by = now?.let { form.changedBy(it.record) } ?: return
+    ChangedMeanwhile(value(now.record), by)
+    Text(stringResource(if (form.keepsOthersChanges(by)) R.string.only_yours_saved else R.string.save_again))
 }

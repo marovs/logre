@@ -1,0 +1,140 @@
+package logre.app
+
+import logre.app.dog.DogState
+import logre.app.dog.DogViewModel
+import logre.app.food.FoodForm
+import logre.app.food.FoodState
+import logre.app.food.FoodViewModel
+import logre.domain.dog.DogRecord
+import logre.domain.dog.Weight
+import logre.domain.dog.WeightDraft
+import logre.domain.dog.adultWeightQuestions
+import logre.domain.dog.kilosText
+import logre.domain.dog.toDraft
+import logre.domain.food.AmountDraft
+import logre.domain.food.AmountKind
+import logre.domain.food.DayPlan
+import logre.domain.food.FoodMixDraft
+import logre.domain.food.MealSlotsDraft
+import logre.domain.food.bagChecks
+import logre.domain.food.savedMealSlots
+import logre.domain.food.toDraft
+import logre.domain.food.toFoodMixDraft
+import java.time.Clock
+import java.time.LocalDate
+import kotlin.random.Random
+
+/**
+ * Taps what the screens offer. What is chosen only depends on the seed and on how things are once everything has been
+ * stored, so that the same taps can be made with and without a pause between them.
+ */
+class Tapping(
+    private val dogs: DogViewModel,
+    private val food: FoodViewModel,
+    private val clock: Clock,
+    seed: Int,
+) {
+    private val random = Random(seed)
+
+    private val today: LocalDate get() = (food.state.value as FoodState.Ready).today
+    private val shown: DogRecord get() = checkNotNull((dogs.state.value as DogState.Ready).shown)
+    private val expected: DogRecord get() = checkNotNull((dogs.state.value as DogState.Ready).expected)
+    private val id: String get() = shown.dog.id
+
+    /** An answer about figures that have been corrected since doesn't count, so nobody is asked to give one here. */
+    private val before = shown
+
+    /** What was tapped, for the message when a test fails. */
+    fun tap(): String {
+        val number = random.nextInt(10_000)
+        val weight =
+            expected.weights
+                .filter { it.createdAt < clock.instant().minusSeconds(86_400) }
+                .sortedBy { it.createdAt }
+                .let { it[number % it.size] }
+        val onScreen = shown.weights.first { it.id == weight.id }
+        return when (random.nextInt(14)) {
+            0, 1 -> {
+                dogs.log(id, WeightDraft(kilosText(3_000 + number % 1_500, '.'), today.minusDays(number % 3L)))
+                "log"
+            }
+            2, 3 -> {
+                val grams = if (number % 2 == 0) 3_470 else 3_200 + number % 700
+                val day = weight.measuredAt.atZone(expected.householdZone).toLocalDate()
+                dogs.correct(id, weight, (dogs.state.value as DogState.Ready).under, WeightDraft(kilosText(grams, '.'), day))
+                "correct to $grams"
+            }
+            4 -> {
+                if (!weight.deleted) dogs.setDeleted(id, onScreen, deleted = true)
+                "delete"
+            }
+            5, 6 -> {
+                val undo = dogs.notice.value?.undo
+                if (undo != null) dogs.setDeleted(id, undo, undo.deleted)
+                "undo"
+            }
+            7 -> {
+                val isAsBefore = weight.grams == before.weights.first { it.id == weight.id }.grams
+                if (isAsBefore && !weight.deleted) dogs.decide(id, onScreen, number % 2 == 0)
+                "decide"
+            }
+            8 -> {
+                if (shown.adultWeightQuestions(clock).isNotEmpty()) dogs.keepAdultWeight(id)
+                "still right"
+            }
+            9 -> {
+                dogs.startEditing(id, reviewsAdultWeight = false)
+                val draft = checkNotNull(dogs.form.value?.before).toDraft('.')
+                val new = if (number % 2 == 0) draft.copy(low = "6.${number % 9}") else draft.copy(high = "9.${number % 9}")
+                dogs.save(if (number % 5 == 0) new.copy(name = "Name $number") else new, null)
+                "dog form"
+            }
+            10 -> {
+                food.open(id, FoodForm.Kind.AMOUNT)
+                val less = AmountDraft(AmountKind.LESS, "${1 + number % 9}")
+                food.save(if (number % 3 == 0) AmountDraft(AmountKind.AS_CALCULATED) else less)
+                "amount"
+            }
+            11 -> {
+                food.open(id, FoodForm.Kind.SHARES)
+                val dry = 10 + number % 80
+                val shares = checkNotNull(food.form.value).before.toFoodMixDraft().shares
+                food.save(FoodMixDraft(shares + ("dry" to "$dry") + ("wet" to "${100 - dry}")))
+                "shares"
+            }
+            12 -> {
+                food.open(id, FoodForm.Kind.MEALS)
+                val slots = checkNotNull(food.form.value?.before?.savedMealSlots).toDraft().slots
+                val moved = 1 + number % 9
+                val (first, second) = slots.map { it.percent.toInt() }
+                val rest = slots.drop(2)
+                food.save(
+                    MealSlotsDraft(
+                        listOf(
+                            slots[0].copy(percent = "${first - moved}"),
+                            slots[1].copy(percent = "${second + moved}"),
+                        ) + rest,
+                    ),
+                )
+                "meals"
+            }
+            else -> {
+                val dry = shown.foods.first { it.id == "dry" }
+                val check = shown.bagCheck()
+                val isForAnotherWeight = expected.bagCheck()?.isForAnotherWeight != false
+                if (number % 2 == 0) {
+                    if (check?.isOld == true && !isForAnotherWeight) food.confirmBag(id, check.food)
+                } else {
+                    food.open(id, FoodForm.Kind.FOOD, dry)
+                    val draft = checkNotNull(food.form.value?.food).toDraft('.')
+                    val grams = "${100 + number % 100}"
+                    food.save(if (number % 3 == 0) draft.copy(energy = "38$grams".take(4)) else draft.copy(bagGrams = grams))
+                }
+                "food"
+            }
+        }
+    }
+
+    private fun DogRecord.bagCheck() =
+        (plan(today) as? DayPlan.Calculated)?.let { bagChecks(it, today) }?.find { it.food.id == "dry" }
+}

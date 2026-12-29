@@ -142,6 +142,7 @@ class SlowDisk(
     private val settings: DataStore<Preferences> = newSettings(),
 ) : DataStore<Preferences> by settings {
     private val isHeld = MutableStateFlow(false)
+    private val failsNext = AtomicBoolean()
 
     fun hold() {
         isHeld.value = true
@@ -151,8 +152,15 @@ class SlowDisk(
         isHeld.value = false
     }
 
+    /** Lets go, but what was held first is lost, as if the phone was full for a moment. */
+    fun fail() {
+        failsNext.set(true)
+        release()
+    }
+
     override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
         isHeld.first { !it }
+        if (failsNext.getAndSet(false)) throw IOException("No space left")
         return settings.updateData(transform)
     }
 }

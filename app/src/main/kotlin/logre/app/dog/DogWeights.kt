@@ -28,11 +28,13 @@ import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
 import logre.app.ui.rememberSaved
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Version
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.kilosText
 import logre.domain.dog.outcomeOf
+import java.io.Serializable
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -59,6 +61,8 @@ internal fun LogWeight(
 @Composable
 internal fun Weights(
     record: DogRecord,
+    expected: DogRecord,
+    under: Set<Version>,
     today: LocalDate,
     actions: DogActions,
 ) {
@@ -97,26 +101,32 @@ internal fun Weights(
             onClose = { openId = null },
         )
     }
-    record.weights.find { it.id == correctedId }?.let {
-        key(it.id) { CorrectWeight(it, record, today, actions) { correctedId = null } }
+    expected.weights.find { it.id == correctedId }?.let {
+        key(it.id) { CorrectWeight(ShownWeight(it, under), record, today, actions) { correctedId = null } }
     }
 }
 
+private data class ShownWeight(
+    val weight: Weight,
+    val under: Set<Version>,
+) : Serializable
+
 @Composable
 private fun CorrectWeight(
-    weight: Weight,
+    opened: ShownWeight,
     record: DogRecord,
     today: LocalDate,
     actions: DogActions,
     onClose: () -> Unit,
 ) {
-    val shown by rememberSaved { weight }
+    val form by rememberSaved { opened }
+    val shown = form.weight
     WeightDialog(
         title = stringResource(R.string.correct_weight, record.dog.name),
         initial = WeightDraft(kilosText(shown.grams, decimalSeparator), shown.day(record.householdZone)),
         birthDate = record.dog.birthDate,
         today = today,
-        onSave = { actions.correct(record.dog.id, shown, it) },
+        onSave = { actions.correct(record.dog.id, shown, form.under, it) },
         onClose = onClose,
     )
 }

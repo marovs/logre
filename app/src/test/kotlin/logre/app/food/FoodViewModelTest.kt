@@ -54,6 +54,7 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class FoodViewModelTest {
     private val session = Session("ann", "home", ZoneId.of("Europe/Oslo"))
+    private val bo = session.copy(uid = "bo")
     private val clock = TestClock(Instant.parse("2026-12-28T17:00:00Z"))
     private val today = LocalDate.of(2026, 12, 28)
     private val dogs = FakeDogs(clock)
@@ -179,7 +180,7 @@ class FoodViewModelTest {
         runTest {
             val viewModel = open()
             viewModel.open("Ada", FoodForm.Kind.AMOUNT)
-            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-10))
             runCurrent()
             viewModel.save(Amount.Calculated(0).toDraft())
             assertTrue(assertNotNull(viewModel.form.value).isWarned)
@@ -193,7 +194,7 @@ class FoodViewModelTest {
             val viewModel = open()
             val half = FoodMix(listOf(FoodPart("dry", 50), FoodPart("wet", 50)))
             viewModel.open("Ada", FoodForm.Kind.SHARES)
-            dogs.addSetting(session, "Ada", half)
+            dogs.addSetting(bo, "Ada", half)
             runCurrent()
             val typed = FoodMixDraft(mapOf("dry" to "80", "wet" to "20"))
             viewModel.save(typed)
@@ -202,7 +203,7 @@ class FoodViewModelTest {
             assertEquals(listOf(80, 20), record().foodMix?.parts?.map { it.percent })
             viewModel.open("Ada", FoodForm.Kind.MEALS)
             val theirs = assertNotNull(MealSlotsDraft.threeMeals().check())
-            dogs.addSetting(session, "Ada", theirs)
+            dogs.addSetting(bo, "Ada", theirs)
             runCurrent()
             val mine = MealSlotsDraft.threeMeals().plusMeal()
             viewModel.save(mine)
@@ -217,7 +218,7 @@ class FoodViewModelTest {
             val viewModel = open()
             val food = record().foods.first { it.id == "dry" }
             viewModel.open("Ada", FoodForm.Kind.FOOD, food)
-            dogs.saveFood(session, "Ada", food, food.copy(kcalPerKg = 3_900, updatedAt = clock.now))
+            dogs.saveFood(bo, "Ada", food, food.copy(kcalPerKg = 3_900, updatedAt = clock.now))
             runCurrent()
             val typed = food.toDraft(',').copy(name = "Better name")
             viewModel.save(typed)
@@ -331,7 +332,7 @@ class FoodViewModelTest {
         runTest {
             val viewModel = open()
             viewModel.open("Ada", FoodForm.Kind.AMOUNT)
-            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-10))
             runCurrent()
             viewModel.save(AmountDraft(AmountKind.MORE, "5"))
             assertEquals(Amount.Calculated(-10), record().amount)

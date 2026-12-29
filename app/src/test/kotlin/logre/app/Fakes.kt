@@ -12,6 +12,7 @@ import logre.app.data.MealRepository
 import logre.app.data.Member
 import logre.app.data.MemberRepository
 import logre.app.data.NewInvite
+import logre.app.data.NotNotedException
 import logre.app.data.Observed
 import logre.app.data.Session
 import logre.app.data.Sessions
@@ -29,9 +30,11 @@ import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
 import logre.domain.dog.Sex
 import logre.domain.dog.UsualMeal
+import logre.domain.dog.Version
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
 import logre.domain.dog.stored
+import logre.domain.dog.version
 import logre.domain.dog.with
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
@@ -66,7 +69,7 @@ class FakeSessions(
     override suspend fun open() = fails?.let { throw it } ?: session
 }
 
-/** Shows every change at once and only then waits for the server, like Firestore does. */
+/** Shows every change once it is noted and only then waits for the server, like Firestore does. */
 class FakeDogs(
     private val clock: TestClock,
 ) : DogRepository {
@@ -75,18 +78,38 @@ class FakeDogs(
     val changes = mutableListOf<WeightChange>()
     val edits = mutableListOf<DogChange>()
     var server = CompletableDeferred(Unit)
+
+    /** Held, the phone has not noted what is written. If it fails, nothing is stored. */
+    var note = CompletableDeferred(Unit)
+    private val coming = MutableStateFlow(emptyList<Pair<String, (DogRecord) -> DogRecord>>())
+    private val under = MutableStateFlow(emptyList<Set<Version>>())
     private var ids = 0
 
     override fun observeDogs(session: Session) =
-        records.map { all -> Observed(all.map { it.dog }, sent = true, current = true, incomplete = false) }
+        combine(records, coming) { all, coming ->
+            Observed(all.map { it.dog }, sent = coming.isEmpty(), current = true, incomplete = false)
+        }
 
     override fun observeRecord(
         session: Session,
         dog: Dog,
-    ) = combine(records, isCurrent) { all, isCurrent ->
+    ) = combine(records, isCurrent, coming, under) { all, isCurrent, coming, under ->
         val record = all.first { it.dog.id == dog.id }
-        Observed(record, sent = true, current = isCurrent, incomplete = record.hasUnreadable)
+        Observed(
+            value = record,
+            sent = coming.isEmpty(),
+            current = isCurrent,
+            incomplete = record.hasUnreadable,
+            expected = record.with(coming),
+            under = under.flatten().toSet() + if (coming.isEmpty()) emptySet() else record.versions(),
+        )
     }
+
+    private fun DogRecord.with(coming: List<Pair<String, (DogRecord) -> DogRecord>>) =
+        coming.filter { it.first == dog.id }.fold(this) { expected, (_, change) -> change(expected) }
+
+    private fun DogRecord.versions() =
+        (weights.map { it.version } + settings.map { it.version } + foods.map { it.version } + dog.version).toSet()
 
     override fun newId() = "id${ids++}"
 
@@ -96,21 +119,59 @@ class FakeDogs(
         settings: List<SettingValue>,
         weight: Weight,
     ) {
-        records.value += DogRecord(dog, listOf(weight), settings.map { it.stored() }, session.timeZone)
+        note.await()
+        records.value += DogRecord(dog, listOf(weight), settings.map { it.stored(session) }, session.timeZone)
         server.await()
     }
 
-    private fun SettingValue.stored() = Setting(newId(), this, clock.now, clock.now)
+    private fun SettingValue.stored(session: Session) =
+        Setting(newId(), this, clock.now, clock.now, updatedBy = session.uid)
+
+    private suspend fun write(
+        dogId: String,
+        change: (DogRecord) -> DogRecord,
+    ) {
+        val made = dogId to change
+        val before =
+            records.value
+                .first { it.dog.id == dogId }
+                .with(coming.value)
+                .versions()
+        under.value = under.value.plusElement(before)
+        coming.value += made
+        try {
+            note.await()
+            edit(dogId, change)
+        } catch (e: NotNotedException) {
+            under.value = under.value.minusElement(before)
+            throw e
+        } finally {
+            coming.value -= made
+        }
+        server.await()
+        under.value = under.value.minusElement(before)
+    }
 
     override suspend fun change(
         session: Session,
         change: DogChange,
     ) {
         edits += change
-        edit(change.after.id) { record ->
-            record.copy(dog = change.after, settings = record.settings + change.settings.map { it.stored() })
+        val settings = change.settings.map { it.stored(session) }
+        val now = clock.now
+        val (before, after) = change.before to change.after
+        write(after.id) { record ->
+            val dog =
+                record.dog.copy(
+                    name = if (after.name == before.name) record.dog.name else after.name,
+                    birthDate = if (after.birthDate == before.birthDate) record.dog.birthDate else after.birthDate,
+                    sex = if (after.sex == before.sex) record.dog.sex else after.sex,
+                    breed = if (after.breed == before.breed) record.dog.breed else after.breed,
+                    changedAt = now,
+                    changedBy = session.uid,
+                )
+            record.copy(dog = if (before == after) record.dog else dog, settings = record.settings + settings)
         }
-        server.await()
     }
 
     override suspend fun change(
@@ -119,17 +180,37 @@ class FakeDogs(
         change: WeightChange,
     ) {
         changes += change
-        edit(dogId) { it.with(change.stored(session.uid, clock.now)) }
-        server.await()
+        if (change.changesNothing) return
+        val stored = change.stored(session.uid, clock.now)
+        write(dogId) { record ->
+            fun latest(
+                before: Weight?,
+                after: Weight,
+            ) = record.weights.find { it.id == after.id }?.withChanges(before ?: after, after) ?: after
+            val confirm = stored.confirm?.let { latest(change.confirm, it) }
+            record.with(stored.copy(after = latest(change.before, stored.after), confirm = confirm))
+        }
     }
+
+    private fun Weight.withChanges(
+        before: Weight,
+        after: Weight,
+    ) = after.copy(
+        grams = if (after.grams == before.grams) grams else after.grams,
+        measuredAt = if (after.measuredAt == before.measuredAt) measuredAt else after.measuredAt,
+        deleted = if (after.deleted == before.deleted) deleted else after.deleted,
+        decision = if (after.decision == before.decision) decision else after.decision,
+        decidedAt = if (after.decision == before.decision) decidedAt else after.decidedAt,
+        usedBefore = if (after.usedBefore == before.usedBefore) usedBefore else after.usedBefore,
+    )
 
     override suspend fun addSetting(
         session: Session,
         dogId: String,
         value: SettingValue,
     ) {
-        edit(dogId) { it.copy(settings = it.settings + value.stored()) }
-        server.await()
+        val setting = value.stored(session)
+        write(dogId) { it.copy(settings = it.settings + setting) }
     }
 
     override suspend fun change(
@@ -138,11 +219,10 @@ class FakeDogs(
         before: Setting,
         after: Setting,
     ) {
-        edit(dogId) { record ->
-            val changed = after.copy(updatedAt = clock.now, updatedBy = session.uid)
+        val changed = after.copy(updatedAt = clock.now, updatedBy = session.uid)
+        write(dogId) { record ->
             record.copy(settings = record.settings.map { if (it.id == before.id) changed else it })
         }
-        server.await()
     }
 
     override suspend fun saveFood(
@@ -152,15 +232,17 @@ class FakeDogs(
         after: Food,
         mix: FoodMix?,
     ) {
-        edit(dogId) { record ->
+        val now = clock.now
+        val setting = mix?.stored(session)
+        write(dogId) { record ->
             val stored = record.foods.find { it.id == after.id }
             val new = if (stored == null || before == null) after else stored.withChanges(before, after)
+            val stamped = new.copy(deleted = after.deleted, updatedAt = now, updatedBy = session.uid)
             record.copy(
-                foods = record.foods.filter { it.id != after.id } + new.copy(deleted = after.deleted),
-                settings = record.settings + listOfNotNull(mix?.stored()),
+                foods = record.foods.filter { it.id != after.id } + stamped,
+                settings = record.settings + listOfNotNull(setting),
             )
         }
-        server.await()
     }
 
     fun edit(
