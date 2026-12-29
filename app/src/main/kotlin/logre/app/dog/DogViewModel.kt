@@ -44,7 +44,9 @@ import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
+import logre.domain.dog.WeightQuestion
 import logre.domain.dog.adultWeightQuestions
+import logre.domain.dog.answer
 import logre.domain.dog.asItCame
 import logre.domain.dog.basis
 import logre.domain.dog.changeDog
@@ -52,6 +54,7 @@ import logre.domain.dog.changeWeight
 import logre.domain.dog.check
 import logre.domain.dog.corrected
 import logre.domain.dog.decided
+import logre.domain.dog.isAnswered
 import logre.domain.dog.measuredAt
 import logre.domain.dog.parseWeight
 import logre.domain.dog.problems
@@ -182,6 +185,12 @@ interface DogActions {
     fun decide(
         dogId: String,
         shown: Weight,
+        use: Boolean,
+    )
+
+    fun answer(
+        dogId: String,
+        question: WeightQuestion,
         use: Boolean,
     )
 
@@ -417,6 +426,18 @@ class DogViewModel(
         shown: Weight,
         use: Boolean,
     ) = changeWeight(dogId) { _, record -> record.latest(shown)?.decided(use, shown.grams) }
+
+    override fun answer(
+        dogId: String,
+        question: WeightQuestion,
+        use: Boolean,
+    ) {
+        lastChangeRefused.value = false
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
+        val stored = ready.shown ?: return tellNotSaved()
+        if (record.isAnswered(question, use, ready.session.uid)) return
+        store(dogId, ready, record.answer(question, use, stored) ?: return tellNotSaved())
+    }
 
     override fun undo(
         dogId: String,

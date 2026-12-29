@@ -10,9 +10,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 fun ComposeTestRule.touch(
     point: Offset,
     at: Long,
+    vararg actions: Int = intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP),
 ) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
-    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+    for (action in actions) {
         val event = MotionEvent.obtain(at, at, action, point.x, point.y, 0)
         event.source = InputDevice.SOURCE_TOUCHSCREEN
         instrumentation.sendPointerSync(event)

@@ -36,6 +36,7 @@ import logre.app.newSettings
 import logre.app.puppyWithQuestions
 import logre.app.waitUntilConfirmed
 import logre.app.waitingFor
+import logre.app.withLowerWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogRecord
@@ -448,7 +449,8 @@ class SavedTwiceTest {
         isFast: Boolean,
     ): Pair<List<String>, List<Any?>> {
         val time = SetClock(start)
-        val puppy = puppyWithQuestions(start, session.timeZone).run { copy(dog = dog.copy(id = dogId)) }
+        val plain = puppyWithQuestions(start, session.timeZone).run { copy(dog = dog.copy(id = dogId)) }
+        val puppy = if (seed % 2 == 1) plain.withLowerWeight(start) else plain
         val sessions =
             object : Sessions {
                 override suspend fun open() = session
@@ -477,7 +479,7 @@ class SavedTwiceTest {
                         it.shown
                             ?.weights
                             .orEmpty()
-                            .size >= 3 &&
+                            .size >= puppy.weights.size &&
                         it.shown == it.expected
                 }
                 food.state.first {
@@ -510,10 +512,17 @@ class SavedTwiceTest {
     @Test
     fun theSameDocumentsAreStoredWithAndWithoutTimeBetweenTheTaps() {
         val start = clock.instant().minusSeconds(3_600)
-        for (seed in 1..20) {
+        var answered = 0
+        for (seed in (1..20) + ANSWERING) {
             val slow = tapTwice("slow$seed", seed, start, isFast = false)
             val fast = tapTwice("fast$seed", seed, start, isFast = true)
             assertEquals("Seed $seed", slow, fast)
+            answered += slow.first.count { it == Tapping.ANSWER }
         }
+        assertEquals("Answers about a weight", ANSWERING.size, answered)
+    }
+
+    private companion object {
+        val ANSWERING = listOf(31, 55, 57, 59)
     }
 }

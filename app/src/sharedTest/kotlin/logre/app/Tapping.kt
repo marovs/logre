@@ -11,6 +11,7 @@ import logre.domain.dog.WeightDraft
 import logre.domain.dog.adultWeightQuestions
 import logre.domain.dog.kilosText
 import logre.domain.dog.toDraft
+import logre.domain.dog.weightQuestion
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import logre.domain.food.DayPlan
@@ -56,7 +57,7 @@ class Tapping(
                 .sortedBy { it.createdAt }
                 .let { it[number % it.size] }
         val onScreen = shown.weights.first { it.id == weight.id }
-        return when (random.nextInt(14)) {
+        return when (random.nextInt(15)) {
             0, 1 -> {
                 val draft = WeightDraft(kilosText(3_000 + number % 1_500, '.'), today.minusDays(number % 3L))
                 dogs.log(id, "logged ${clock.instant()}", draft)
@@ -66,7 +67,7 @@ class Tapping(
                 val grams = if (number % 2 == 0) 3_470 else 3_200 + number % 700
                 val day = weight.measuredAt.atZone(expected.householdZone).toLocalDate()
                 dogs.correct(id, weight, (dogs.state.value as DogState.Ready).under, WeightDraft(kilosText(grams, '.'), day))
-                "correct to $grams"
+                if (grams == weight.grams) SAME_AGAIN else "correct to $grams"
             }
             4 -> {
                 if (!weight.deleted) dogs.setDeleted(id, onScreen, deleted = true)
@@ -123,6 +124,12 @@ class Tapping(
                 )
                 "meals"
             }
+            13 -> {
+                val question = expected.weightQuestion
+                val isOnScreen = question != null && question == before.weightQuestion
+                if (isOnScreen) dogs.answer(id, question, number % 2 == 0)
+                if (isOnScreen) ANSWER else "no question"
+            }
             else -> {
                 val dry = shown.foods.first { it.id == "dry" }
                 val check = shown.bagCheck()
@@ -138,6 +145,13 @@ class Tapping(
                 "food"
             }
         }
+    }
+
+    companion object {
+        const val ANSWER = "answer"
+
+        /** The page for the dog then takes its notice away, or not when the change before it is still on its way. */
+        const val SAME_AGAIN = "correct to the same"
     }
 
     private fun DogRecord.bagCheck() =

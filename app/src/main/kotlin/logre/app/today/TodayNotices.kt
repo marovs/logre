@@ -15,6 +15,7 @@ import logre.app.ui.MessageKind
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.Small
+import logre.app.ui.WeightQuestionMessage
 import logre.app.ui.WhyNoAmounts
 import logre.app.ui.amount
 import logre.app.ui.day
@@ -251,19 +252,19 @@ internal fun Questions(
     state: TodayState.Ready,
     shown: ShownDay,
     messages: Messages,
+    actions: TodayActions,
     onDogs: (String?) -> Unit,
 ) {
     val dog = shown.record.dog
-    val reasons = messages.reasons
-    if (reasons.isNotEmpty()) {
-        Notice(stringResource(R.string.no_amounts), MessageKind.RED) {
-            WhyNoAmounts(reasons, state.current)
-            if (messages.asksOnlyAboutWeight) Text(stringResource(R.string.stopped_weight_question))
-            OpenDog(dog, onDogs)
+    messages.weightQuestion?.let { asked ->
+        val help = if (messages.isWeightNeeded) stringResource(R.string.no_amounts_before_answer) else null
+        WeightQuestionMessage(asked, { actions.answer(dog.id, asked, it) }, help) {
+            LogreButton(stringResource(R.string.open_dog, dog.name), { onDogs(dog.id) }, kind = ButtonKind.TEXT)
         }
-    } else if (messages.asksOnlyAboutWeight) {
-        Notice(stringResource(R.string.weight_needs_answer), MessageKind.RED) {
-            Text(stringResource(R.string.stopped_weight_question))
+    }
+    if (messages.reasons.isNotEmpty()) {
+        Notice(stringResource(R.string.no_amounts), MessageKind.RED) {
+            WhyNoAmounts(messages.reasons, state.current)
             OpenDog(dog, onDogs)
         }
     }
