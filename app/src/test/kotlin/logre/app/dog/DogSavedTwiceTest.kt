@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import logre.app.FakeContacts
 import logre.app.FakeDogs
 import logre.app.FakeSessions
 import logre.app.TestClock
@@ -62,7 +63,7 @@ class DogSavedTwiceTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        DogViewModel(FakeSessions(session), dogs, clock, saved).also { viewModel ->
+        DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
@@ -444,7 +445,7 @@ class DogSavedTwiceTest {
         runTest {
             open().startAdding()
             saved = saved.writtenAndRead()
-            val unread = DogViewModel(FakeSessions(session), dogs, clock, saved)
+            val unread = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, saved)
             unread.save(new, weight)
             assertNotNull(unread.form.value)
             assertEquals(listOf("Ada"), names())

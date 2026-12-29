@@ -45,8 +45,9 @@ class UndoTapTest {
     private val clock = TestClock(Instant.parse("2026-12-28T12:00:00Z"))
     private val today = LocalDate.of(2026, 12, 28)
     private val dogs = FakeDogs(clock).also { it.records.value = listOf(fedPuppy("Ada", today)) }
-    private val dog = DogViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
-    private val food = FoodViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
+    private val dog = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
+    private val food =
+        FoodViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
 
     private fun record() = dogs.records.value.single()
 

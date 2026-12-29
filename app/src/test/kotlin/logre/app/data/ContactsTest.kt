@@ -128,6 +128,29 @@ class ContactsTest {
         }
 
     @Test
+    fun `a page that reads less than Today follows its own answers, but never says when Today was up to date`() =
+        runTest {
+            val phone = phone()
+            phone.stored.value = Remembered(mapOf("ada" to phone.now()))
+            val before = phone.stored.value
+            passes(Duration.ofMinutes(5))
+            val pages = MutableStateFlow(fromCopy)
+            val run =
+                backgroundScope.launch {
+                    phone.follow().follow(session, null, pages, keeps = false) { it }.collect { seen += it.contact }
+                }
+            runCurrent()
+            assertEquals(Contact.Checking(LastContact.At(opened)), seen.last())
+            pages.value = answered
+            passes(Duration.ofMinutes(5))
+            assertEquals(Contact.UpToDate, seen.last())
+            run.cancel()
+            runCurrent()
+            assertEquals(before, phone.stored.value)
+            assertEquals(0, phone.saves)
+        }
+
+    @Test
     fun `a phone that has slept reads again, and is not up to date before it has an answer`() =
         runTest {
             val phone = phone()

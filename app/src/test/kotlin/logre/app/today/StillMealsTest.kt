@@ -242,7 +242,7 @@ class StillMealsTest {
 
     @Test
     fun noMealMovesWhenTheDogTurnsOne() {
-        val notCurrent = ready(turnedOne).copy(current = false)
+        val notCurrent = ready(turnedOne).copy(contact = Samples.outOfDate)
         state = notCurrent
         showOnASmallPhone(fontScale = 2f)
         val places = places()

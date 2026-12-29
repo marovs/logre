@@ -35,6 +35,7 @@ import logre.app.recordingActions
 import logre.app.ui.LocalMillisToReact
 import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
+import logre.domain.contact.Contact
 import logre.domain.dog.Activity
 import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
@@ -423,11 +424,11 @@ class TapGuardTest {
 
     @Test
     fun theServerAnsweringKeepsNobodyFromLoggingAtOnce() {
-        state = state.copy(sent = false, current = false)
+        state = state.copy(sent = false, contact = Samples.outOfDate)
         show()
         assertEquals(
             listOf("given a"),
-            tapJustAfter(R.string.mark_given) { state = state.copy(sent = true, current = true) },
+            tapJustAfter(R.string.mark_given) { state = state.copy(sent = true, contact = Contact.UpToDate) },
         )
     }
 

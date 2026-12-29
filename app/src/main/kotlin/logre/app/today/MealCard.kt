@@ -44,6 +44,7 @@ import logre.app.ui.CardTextButtons
 import logre.app.ui.GivenMark
 import logre.app.ui.GuardedMenu
 import logre.app.ui.KeepsHeight
+import logre.app.ui.LONG_TIME
 import logre.app.ui.LabelKind
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard

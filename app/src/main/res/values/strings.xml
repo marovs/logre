@@ -8,7 +8,6 @@
     <string name="logged_by_several">Logged by more than one person. Was it the same meal, or was the dog fed twice?</string>
     <string name="mark_given">Given</string>
     <string name="not_synced">Not sent yet.</string>
-    <string name="not_current">Not checked yet. Others may have fed the dog.</string>
     <string name="not_saved">A change was not saved. Check it and try again.</string>
     <string name="cannot_start">Logre can\'t reach the server</string>
     <string name="cannot_start_help">The first start needs a connection.</string>
@@ -484,6 +483,17 @@
     <string name="no_meals_logged">No meals logged lately</string>
     <string name="no_meals_known">Last known: no meals</string>
     <string name="up_to_date">Up to date</string>
+    <string name="not_up_to_date_since">Not up to date since %1$s.</string>
+    <string name="never_up_to_date">Never up to date on this phone.</string>
+    <string name="last_contact_unknown">Not up to date. Last contact unknown.</string>
+    <string name="others_may_have_fed">Others may have fed the dog.</string>
+    <string name="others_may_have_changed">Others may have changed something.</string>
+    <string name="others_may_have_fed_since">Others may have fed the dog since %1$s.</string>
+    <string name="others_may_have_changed_since">Others may have changed something since %1$s.</string>
+    <string name="since_yesterday">yesterday</string>
+    <string name="checking">Checking.</string>
+    <string name="checking_last">Checking. Last contact %1$s.</string>
+    <string name="not_sent">Not sent.</string>
     <string name="no_messages">No messages</string>
     <string name="unreadable_meal">A meal can\'t be read</string>
     <string name="unreadable_meal_help">This version of Logre can\'t read it. The dog may have been fed later than it says at the top. Look for an update.</string>

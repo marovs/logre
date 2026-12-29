@@ -98,7 +98,7 @@ class MealNotSavedTest {
                 phone.meals(clock),
                 FirestoreMemberRepository(phone.firestore, clock),
                 noNotices,
-                phone.contactsOfToday(clock),
+                phone.follower(clock),
                 clock,
                 SavedStateHandle(),
             )

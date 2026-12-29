@@ -62,8 +62,8 @@ class FastAndSlowTest {
         val less = Setting("less", Amount.Calculated(-10), start.minusSeconds(3_600), start.minusSeconds(3_600))
         val asked = if (seed % 3 < 2) puppy else puppy.withLowerWeight(start)
         dogs.records.value = listOf(if (seed % 4 < 2) asked else asked.copy(settings = asked.settings + less))
-        val dog = DogViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
-        val food = FoodViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
+        val dog = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
+        val food = FoodViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
         backgroundScope.launch { dog.state.collect {} }
         backgroundScope.launch { food.state.collect {} }
         runCurrent()

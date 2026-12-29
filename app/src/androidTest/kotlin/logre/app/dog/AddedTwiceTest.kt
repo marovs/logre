@@ -83,7 +83,16 @@ class AddedTwiceTest {
             object : Sessions {
                 override suspend fun open() = session
             }
-        viewModel = onMain { DogViewModel(sessions, phone.dogs(clock), clock, saved).also { opened.put("dogs", it) } }
+        viewModel =
+            onMain {
+                DogViewModel(
+                    sessions,
+                    phone.dogs(clock),
+                    phone.follower(clock),
+                    clock,
+                    saved,
+                ).also { opened.put("dogs", it) }
+            }
         scope.launch { viewModel.state.collect {} }
     }
 

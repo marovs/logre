@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -15,23 +14,27 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.data.AccessLostException
+import logre.app.data.Contacts
 import logre.app.data.DogRepository
 import logre.app.data.NoConnectionException
 import logre.app.data.NotNotedException
 import logre.app.data.Observed
+import logre.app.data.PageRead
 import logre.app.data.RefusedException
-import logre.app.data.STOP_AFTER_MILLIS
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.StorageException
+import logre.app.data.contact
 import logre.app.data.days
 import logre.app.data.shown
 import logre.app.data.today
 import logre.app.ui.savedValue
+import logre.domain.contact.Contact
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
 import logre.domain.dog.DogDraft
@@ -82,7 +85,7 @@ sealed interface DogState {
         val adultWeightQuestions: Set<AdultWeightQuestion>,
         val today: LocalDate,
         val sent: Boolean,
-        val current: Boolean,
+        val contact: Contact,
         val incomplete: Boolean,
         /** [shown] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = shown,
@@ -91,6 +94,8 @@ sealed interface DogState {
         val coming: List<Dog> = emptyList(),
         val undoable: Undoable = Undoable(),
     ) : DogState {
+        val current: Boolean get() = contact == Contact.UpToDate
+
         /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
         val missingSettings: MissingSettings?
             get() =
@@ -204,6 +209,7 @@ interface DogActions {
 class DogViewModel(
     private val sessions: Sessions,
     private val dogs: DogRepository,
+    private val contacts: Contacts,
     private val clock: Clock,
     saved: SavedStateHandle,
 ) : ViewModel(),
@@ -223,7 +229,7 @@ class DogViewModel(
     val state: StateFlow<DogState> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), DogState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), DogState.Loading)
 
     init {
         openForm.value = openForm.value?.let { it.copy(today = clock.today(it.session)) }
@@ -231,17 +237,13 @@ class DogViewModel(
 
     private fun observe(): Flow<DogState> =
         flow {
-            if (state.value !is DogState.Ready) emit(DogState.Loading)
-            val session = sessions.open()
-            val list = dogs.observeDogs(session).onEach { closeIfAdded(it.expected) }
-            val record =
-                list.shown(selected).flatMapLatest { dog ->
-                    if (dog == null) flowOf(null) else dogs.observeRecord(session, dog)
-                }
+            val before = state.value as? DogState.Ready
+            if (before == null) emit(DogState.Loading)
+            val read = { page: DogState.Ready -> PageRead(page.shown?.run { dog.id }, page.current) }
             emitAll(
-                combine(list, record, clock.days(session)) { read, shown, today ->
-                    ready(session, read, shown, today)
-                },
+                contacts
+                    .open(sessions, before, DogState.Ready::session, read, keeps = false, ::observe)
+                    .map { (page, contact) -> page.copy(contact = contact) },
             )
         }.catch {
             when (it) {
@@ -251,6 +253,15 @@ class DogViewModel(
                 else -> throw it
             }
         }
+
+    private fun observe(session: Session): Flow<DogState.Ready> {
+        val list = dogs.observeDogs(session).onEach { closeIfAdded(it.expected) }
+        val record =
+            list.shown(selected).flatMapLatest { dog ->
+                if (dog == null) flowOf(null) else dogs.observeRecord(session, dog)
+            }
+        return combine(list, record, clock.days(session)) { read, shown, today -> ready(session, read, shown, today) }
+    }
 
     private fun ready(
         session: Session,
@@ -264,7 +275,7 @@ class DogViewModel(
         adultWeightQuestions = record?.value?.adultWeightQuestions(clock).orEmpty(),
         today = today,
         sent = list.sent && record?.sent != false,
-        current = list.current && record?.current != false,
+        contact = contact(list.current && (record?.current ?: list.value.isEmpty())),
         incomplete = list.incomplete || record?.incomplete == true,
         expected = record?.expected,
         under = record?.under.orEmpty(),

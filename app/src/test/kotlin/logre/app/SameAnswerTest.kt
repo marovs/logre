@@ -76,7 +76,7 @@ class SameAnswerTest {
         val random = Random(seed + 1_000_000)
         val clock = TestClock(start)
         val dogs = FakeDogs(clock).apply { records.value = listOf(puppy) }
-        val dog = DogViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
+        val dog = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
         val contacts = FakeContacts(clock) { testScheduler.currentTime }.follow()
         val day =
             TodayViewModel(

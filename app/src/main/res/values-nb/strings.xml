@@ -7,7 +7,6 @@
     <string name="logged_by_several">Logget av flere. Var det samme måltid, eller fikk hunden mat to ganger?</string>
     <string name="mark_given">Gitt</string>
     <string name="not_synced">Ikke sendt ennå.</string>
-    <string name="not_current">Ikke sjekket ennå. Andre kan ha gitt mat.</string>
     <string name="not_saved">En endring ble ikke lagret. Se over og prøv igjen.</string>
     <string name="cannot_start">Logre når ikke serveren</string>
     <string name="cannot_start_help">Første oppstart trenger nett.</string>
@@ -483,6 +482,17 @@
     <string name="no_meals_logged">Ingen måltider logget nylig</string>
     <string name="no_meals_known">Sist kjent: ingen måltider</string>
     <string name="up_to_date">Oppdatert</string>
+    <string name="not_up_to_date_since">Ikke oppdatert siden %1$s.</string>
+    <string name="never_up_to_date">Aldri oppdatert på denne telefonen.</string>
+    <string name="last_contact_unknown">Ikke oppdatert. Siste kontakt er ukjent.</string>
+    <string name="others_may_have_fed">Andre kan ha gitt mat.</string>
+    <string name="others_may_have_changed">Andre kan ha endret noe.</string>
+    <string name="others_may_have_fed_since">Andre kan ha gitt mat siden %1$s.</string>
+    <string name="others_may_have_changed_since">Andre kan ha endret noe siden %1$s.</string>
+    <string name="since_yesterday">i går</string>
+    <string name="checking">Sjekker.</string>
+    <string name="checking_last">Sjekker. Sist kontakt %1$s.</string>
+    <string name="not_sent">Ikke sendt.</string>
     <string name="no_messages">Ingen beskjeder</string>
     <string name="unreadable_meal">Et måltid kan ikke leses</string>
     <string name="unreadable_meal_help">Denne versjonen av Logre kan ikke lese det. Hunden kan ha fått mat senere enn det som står øverst. Se etter en oppdatering.</string>

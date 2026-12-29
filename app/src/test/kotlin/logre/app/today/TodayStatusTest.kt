@@ -15,7 +15,10 @@ import logre.app.Samples
 import logre.app.recordingActions
 import logre.app.ui.LogreTheme
 import logre.app.ui.StatusKind
+import logre.app.ui.statusKind
 import logre.app.ui.time
+import logre.domain.contact.Contact
+import logre.domain.contact.LastContact
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
@@ -27,6 +30,7 @@ import org.junit.runner.RunWith
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 /** Somebody who reads that the dog was fed doesn't feed it, so the line may not say more than the phone knows. */
@@ -77,11 +81,67 @@ class TodayStatusTest {
         assertSays(text(R.string.no_meals_logged))
     }
 
+    private fun since(time: String) = LastContact.At(Instant.parse("${time}Z"))
+
+    private val fed get() = text(R.string.others_may_have_fed)
+
+    private fun sinceWhen(time: String) = text(R.string.not_up_to_date_since, time) + " " + fed
+
     @Test
-    fun theIconSaysTheSameAsTheText() {
-        assertEquals(StatusKind.UP_TO_DATE, statusKind(sent = true, current = true))
-        assertEquals(StatusKind.NOT_SENT, statusKind(sent = false, current = true))
-        for (sent in listOf(true, false)) assertEquals(StatusKind.CHECKING, statusKind(sent, current = false))
+    fun sinceWhenThePhoneIsNotUpToDate() {
+        val times =
+            mapOf(
+                since("2026-12-28T14:02:00") to at("14:02"),
+                since("2026-12-27T23:59:00") to text(R.string.yesterday_at, at("23:59")),
+                since("2026-12-26T14:02:00") to "Dec 26 " + at("14:02"),
+            )
+        val says =
+            times.mapValues { (_, time) -> sinceWhen(time) to text(R.string.others_may_have_fed_since, time) } +
+                (LastContact.Never to (text(R.string.never_up_to_date) + " " + fed to fed)) +
+                (LastContact.Unknown to (text(R.string.last_contact_unknown) + " " + fed to fed))
+        for ((last, expected) in says) {
+            val (all, short) = expected
+            state = day(log("b", "bo" to lunch)).copy(contact = Contact.NotUpToDate(last))
+            assertSays(all)
+            assertSays(text(R.string.last_known, at("12:10"), "Bo"))
+            state = state.copy(sent = false)
+            assertSays(short + " " + text(R.string.not_sent))
+        }
+    }
+
+    @Test
+    fun checkingTellsTheLastContactAndWarnsOfNothing() {
+        state = day().copy(contact = Contact.Checking(since("2026-12-27T14:02:00")))
+        assertSays(text(R.string.checking_last, text(R.string.yesterday_at, at("14:02"))))
+        for (last in listOf(LastContact.Never, LastContact.Unknown)) {
+            state = day().copy(contact = Contact.Checking(last))
+            assertSays(text(R.string.checking))
+        }
+        state = state.copy(sent = false)
+        assertSays(text(R.string.checking) + " " + text(R.string.not_sent))
+        compose.onNodeWithText(fed, substring = true).assertDoesNotExist()
+    }
+
+    /** Where the household is, and not where the phone is. */
+    @Test
+    fun theDayAndTheTimeAreTheHouseholds() {
+        val ready = day()
+        val tokyo = ready.session.copy(timeZone = ZoneId.of("Asia/Tokyo"))
+        state = ready.copy(session = tokyo, contact = Contact.NotUpToDate(since("2026-12-27T16:30:00")))
+        assertSays(sinceWhen(at("01:30")))
+        state = ready.copy(session = tokyo, contact = Contact.NotUpToDate(since("2026-12-27T14:30:00")))
+        assertSays(sinceWhen(text(R.string.yesterday_at, at("23:30"))))
+    }
+
+    @Test
+    fun onlyAPageThatIsNotUpToDateIsMarked() {
+        val last = since("2026-12-28T14:02:00")
+        for (sent in listOf(true, false)) {
+            assertEquals(StatusKind.NOT_UP_TO_DATE, statusKind(Contact.NotUpToDate(last), sent))
+            assertEquals(StatusKind.CHECKING, statusKind(Contact.Checking(last), sent))
+        }
+        assertEquals(StatusKind.UP_TO_DATE, statusKind(Contact.UpToDate, sent = true))
+        assertEquals(StatusKind.NOT_SENT, statusKind(Contact.UpToDate, sent = false))
     }
 
     @Test
@@ -113,17 +173,12 @@ class TodayStatusTest {
     }
 
     @Test
-    fun aPhoneThatHasNotCheckedOnlySaysWhatItKnows() {
-        state = day(log("b", "bo" to lunch)).copy(current = false)
-        assertSays(text(R.string.last_known, at("12:10"), "Bo"))
-        assertSays(text(R.string.not_current))
-        state = day().copy(current = false)
+    fun aPhoneThatIsNotUpToDateOnlySaysWhatItKnows() {
+        state = day().copy(contact = Samples.outOfDate)
         assertSays(text(R.string.no_meals_known))
         state = day(log("b", "ann" to lunch)).copy(sent = false)
         assertSays(text(R.string.last_fed, at("12:10"), text(R.string.you)))
         assertSays(text(R.string.not_synced))
-        state = state.copy(current = false)
-        assertSays(text(R.string.not_current) + " " + text(R.string.not_synced))
     }
 
     @Test

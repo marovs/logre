@@ -24,6 +24,7 @@ import logre.app.Samples
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
+import logre.domain.contact.Contact
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
@@ -181,7 +182,7 @@ class TodayContentTest {
         val warnings =
             listOf(
                 R.string.not_synced,
-                R.string.not_current,
+                R.string.others_may_have_fed,
                 R.string.not_saved,
                 R.string.dog_incomplete,
                 R.string.cannot_start,
@@ -212,8 +213,8 @@ class TodayContentTest {
         assertOnlyWarning(null)
         state = ready().copy(sent = false)
         assertOnlyWarning(R.string.not_synced)
-        state = ready().copy(current = false)
-        assertOnlyWarning(R.string.not_current)
+        state = ready().copy(contact = Samples.outOfDate)
+        assertOnlyWarning(R.string.others_may_have_fed)
         state = ready().copy(incomplete = true)
         assertOnlyWarning(R.string.dog_incomplete)
         state = TodayState.CannotStart
@@ -245,9 +246,9 @@ class TodayContentTest {
         val places = places()
         assertEquals(3, places.size)
         for (sent in listOf(true, false)) {
-            for (current in listOf(true, false)) {
-                state = answered.copy(sent = sent, current = current)
-                assertEquals("sent $sent, current $current", places, places())
+            for (contact in listOf(Contact.UpToDate, Samples.outOfDate)) {
+                state = answered.copy(sent = sent, contact = contact)
+                assertEquals("sent $sent, $contact", places, places())
             }
         }
     }
@@ -280,7 +281,7 @@ class TodayContentTest {
     @Test
     fun whatIsMissingFromThePhoneIsNotCalledMissing() {
         val bare = ready(puppy.copy(foods = emptyList(), weights = emptyList(), settings = emptyList()))
-        state = bare.copy(current = false)
+        state = bare.copy(contact = Samples.outOfDate)
         assertShown(text(R.string.dog_not_here))
         for (advice in listOf(R.string.stopped_no_food, R.string.stopped_no_meals, R.string.settings_missing)) {
             assertShown(text(advice), 0)
@@ -636,7 +637,7 @@ class TodayContentTest {
         assertShown(text(R.string.no_less_too_much_left), 0)
         assertShown(text(R.string.eats_less_no_proposal))
         assertShown(text(R.string.use_proposal), 0)
-        state = ready().shown!!.with { it.copy(appetite = poor) }.copy(current = false)
+        state = ready().shown!!.with { it.copy(appetite = poor) }.copy(contact = Samples.outOfDate)
         assertShown(text(R.string.eats_less), 0)
     }
 
@@ -754,7 +755,7 @@ class TodayContentTest {
             "one was skipped" to ready(meals = allLogged(MealEntry.State.SKIPPED)),
             "one is logged by two" to ready(meals = allLogged().take(2) + logged("ann", "bo")),
             "not sent" to happy.copy(sent = false),
-            "not checked" to happy.copy(current = false),
+            "not checked" to happy.copy(contact = Samples.outOfDate),
             "something can't be read" to happy.copy(incomplete = true),
             "a message" to
                 happy.copy(
@@ -775,7 +776,7 @@ class TodayContentTest {
     @Test
     fun withoutADogTheAppAsksForOneOnlyWhenItKnows() {
         val none = ready().copy(dogs = emptyList(), shown = null)
-        state = none.copy(current = false)
+        state = none.copy(contact = Samples.outOfDate)
         assertShown(text(R.string.no_dogs_here))
         assertDogs("not checked", 0)
         state = none
