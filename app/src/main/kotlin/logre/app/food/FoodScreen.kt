@@ -50,7 +50,6 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
-import logre.domain.dog.version
 import logre.domain.food.BAG_DIFFERENCE_PERCENT
 import logre.domain.food.BagCheck
 import logre.domain.food.DayPlan

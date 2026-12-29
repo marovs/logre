@@ -35,11 +35,10 @@ import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
 import logre.domain.dog.Sex
 import logre.domain.dog.UsualMeal
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
 import logre.domain.dog.stored
-import logre.domain.dog.version
 import logre.domain.dog.with
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
@@ -95,7 +94,7 @@ class FakeDogs(
     /** Held, the phone has not noted what is written. If it fails, nothing is stored. */
     var note = CompletableDeferred(Unit)
     private val coming = MutableStateFlow(emptyList<Pair<String, (DogRecord) -> DogRecord>>())
-    private val under = MutableStateFlow(emptyList<Set<Version>>())
+    private val under = MutableStateFlow(emptyList<Set<Versioned>>())
     private val added = MutableStateFlow(emptyList<Dog>())
     private var ids = 0
 
@@ -122,15 +121,14 @@ class FakeDogs(
             current = isCurrent,
             incomplete = record.hasUnreadable,
             expected = record.with(coming),
-            under = under.flatten().toSet() + if (coming.isEmpty()) emptySet() else record.versions(),
+            under = under.flatten().toSet() + if (coming.isEmpty()) emptySet() else record.documents(),
         )
     }
 
     private fun DogRecord.with(coming: List<Pair<String, (DogRecord) -> DogRecord>>) =
         coming.filter { it.first == dog.id }.fold(this) { expected, (_, change) -> change(expected) }
 
-    private fun DogRecord.versions() =
-        (weights.map { it.version } + settings.map { it.version } + foods.map { it.version } + dog.version).toSet()
+    private fun DogRecord.documents(): Set<Versioned> = (weights + settings + foods + dog).toSet()
 
     override fun newId() = "id${ids++}"
 
@@ -164,7 +162,7 @@ class FakeDogs(
             records.value
                 .first { it.dog.id == dogId }
                 .with(coming.value)
-                .versions()
+                .documents()
         under.value = under.value.plusElement(before)
         coming.value += made
         try {

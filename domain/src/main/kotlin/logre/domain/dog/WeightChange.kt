@@ -97,9 +97,9 @@ fun Weight.corrected(
     shown: Weight,
     grams: Int,
     measuredAt: Instant,
-    under: Set<Version> = emptySet(),
+    under: Set<Versioned> = emptySet(),
 ): Weight {
-    if (version.isBackFrom(shown.version, under)) return copy(grams = grams, measuredAt = measuredAt)
+    if (isBackFrom(shown, under)) return copy(grams = grams, measuredAt = measuredAt)
     return copy(
         grams = if (grams == shown.grams) this.grams else grams,
         measuredAt = if (measuredAt == shown.measuredAt) this.measuredAt else measuredAt,

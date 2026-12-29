@@ -20,7 +20,9 @@ data class Dog(
     val deleted: Boolean = false,
     val changedAt: Instant = createdAt,
     val changedBy: String? = null,
-) : Serializable
+) : Versioned {
+    override val version get() = Version(id, changedAt, changedBy)
+}
 
 enum class Sex { FEMALE, MALE }
 

@@ -23,13 +23,10 @@ data class Version(
     val by: String?,
 ) : Serializable
 
-val Setting.version get() = Version(id, updatedAt, updatedBy)
-
-val Dog.version get() = Version(id, changedAt, changedBy)
-
-val Weight.version get() = Version(id, changedAt, changedBy)
-
-val Food.version get() = Version(id, updatedAt, updatedBy)
+/** Something that is stored as one document. */
+interface Versioned : Serializable {
+    val version: Version
+}
 
 /**
  * Compares every setting that [isAbout] it, because one that is taken back leaves an older one in force. [under] is
@@ -37,12 +34,12 @@ val Food.version get() = Version(id, updatedAt, updatedBy)
  */
 fun DogRecord.settingChangedBy(
     before: DogRecord,
-    under: Set<Version>,
+    under: Set<Versioned>,
     me: String,
     isAbout: (SettingValue) -> Boolean,
 ): ChangedBy {
     fun DogRecord.versions() = settings.filter { isAbout(it.value) }.map { it.version }.toSet()
-    val changed = versions() - under - before.versions()
+    val changed = versions() - under.map { it.version }.toSet() - before.versions()
     return when {
         changed.any { it.by != me } -> ChangedBy.SOMEBODY_ELSE
         changed.isNotEmpty() -> ChangedBy.MYSELF
@@ -53,39 +50,46 @@ fun DogRecord.settingChangedBy(
 /** Only for a food that is no longer as it was in [before]. */
 fun DogRecord.foodChangedBy(
     before: DogRecord,
-    under: Set<Version>,
+    under: Set<Versioned>,
     me: String,
     foodId: String,
 ): ChangedBy {
-    fun DogRecord.versionOfFood() = foods.find { it.id == foodId }?.version
-    return changedBy(before.versionOfFood(), versionOfFood(), under, me)
+    fun DogRecord.food() = foods.find { it.id == foodId }
+    return changedBy(before.food(), food(), under, me)
 }
 
 /** Only for a dog that is no longer as it was in [before]. */
 fun DogRecord.dogChangedBy(
     before: DogRecord,
-    under: Set<Version>,
+    under: Set<Versioned>,
     me: String,
-): ChangedBy = changedBy(before.dog.version, dog.version, under, me)
+): ChangedBy = changedBy(before.dog, dog, under, me)
 
 /** Firestore lays an own change that waits for an answer on what others have stored, so theirs can show with its stamp. */
 private fun changedBy(
-    shown: Version?,
-    now: Version?,
-    under: Set<Version>,
+    shown: Versioned?,
+    now: Versioned?,
+    under: Set<Versioned>,
     me: String,
 ): ChangedBy =
     when {
         now != null && shown != null && now.isBackFrom(shown, under) -> ChangedBy.NOBODY
-        now != shown && now?.by == me -> ChangedBy.MYSELF
+        now == null || now.version == shown?.version -> ChangedBy.SOMEBODY_ELSE
+        now.version.by == me && under.none { it.version == now.version } -> ChangedBy.MYSELF
         else -> ChangedBy.SOMEBODY_ELSE
     }
 
-/** This person's own change, as they were [shown] it, was never saved: it is back at what that was built on. */
-internal fun Version.isBackFrom(
-    shown: Version,
-    under: Set<Version>,
-): Boolean = this != shown && this in under
+/**
+ * This person's own change, as they were [shown] it, was never saved: it is back at exactly what that was built on. The
+ * stamp isn't enough, because fields are stored one by one, so what somebody else changed can be under an own stamp.
+ */
+internal fun Versioned.isBackFrom(
+    shown: Versioned,
+    under: Set<Versioned>,
+): Boolean {
+    val known = under.filter { it.version == version }
+    return version != shown.version && known.isNotEmpty() && known.all { it == this }
+}
 
 /**
  * What the typed values are compared with, so that a change that only the form still has is stored with the rest. When
@@ -93,13 +97,13 @@ internal fun Version.isBackFrom(
  */
 fun Food.asItCame(
     now: Food,
-    under: Set<Version>,
-): Food = if (now.version.isBackFrom(version, under)) now else this
+    under: Set<Versioned>,
+): Food = if (now.isBackFrom(this, under)) now else this
 
 /** The same for the dog, its adult weight and its life stage. */
 fun DogRecord.asItCame(
     now: DogRecord,
-    under: Set<Version>,
+    under: Set<Versioned>,
     me: String,
 ): DogRecord {
     fun isLost(value: SettingValue) =
@@ -109,7 +113,7 @@ fun DogRecord.asItCame(
             else -> false
         }
     return copy(
-        dog = if (now.dog.version.isBackFrom(dog.version, under)) now.dog else dog,
+        dog = if (now.dog.isBackFrom(dog, under)) now.dog else dog,
         settings = settings.filterNot { isLost(it.value) } + now.settings.filter { isLost(it.value) },
     )
 }

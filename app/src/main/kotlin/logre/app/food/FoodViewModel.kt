@@ -40,7 +40,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.asItCame
 import logre.domain.dog.foodChangedBy
 import logre.domain.dog.settingChangedBy
@@ -82,7 +82,7 @@ sealed interface FoodState {
         val contact: Contact,
         /** With what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = record,
-        val under: Set<Version> = emptySet(),
+        val under: Set<Versioned> = emptySet(),
         val undoable: Undoable = Undoable(),
     ) : FoodState {
         val current: Boolean get() = contact == Contact.UpToDate
@@ -108,7 +108,7 @@ data class FoodForm(
     /** Null for a new food, and when the form is about something else. */
     val food: Food? = null,
     /** What this person's own changes were built on, and are back at if they are never stored. */
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
     /** The newest that the person has been told about. */
     val seen: DogRecord = before,
     /** Becomes the ID of a new food, so that the same form can't add two. */
