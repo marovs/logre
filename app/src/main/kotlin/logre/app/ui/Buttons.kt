@@ -54,7 +54,7 @@ internal fun LogreButton(
     val padding = PaddingValues(horizontal = if (kind == ButtonKind.TEXT) 12.dp else 20.dp, vertical = 8.dp)
     val content: @Composable RowScope.() -> Unit = {
         if (isSaving) {
-            SmallLoading()
+            SmallLoading(if (isOnColour) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(LogreTheme.spacing.s))
         }
         Text(

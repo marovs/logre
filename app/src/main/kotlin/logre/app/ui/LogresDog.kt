@@ -4,8 +4,9 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -15,27 +16,34 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.RenderVectorGroup
-import androidx.compose.ui.graphics.vector.VectorConfig
-import androidx.compose.ui.graphics.vector.VectorProperty
+import androidx.compose.ui.graphics.vector.VectorGroup
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import logre.app.R
 import kotlin.math.PI
 import kotlin.math.sin
 
-enum class Wag { WHILE_SHOWN, WHEN_OPENED }
+private const val LARGEST_TEXT = 1.3f
+internal const val LOGRES_DOG = "Logre's dog"
+
+internal enum class Wag { WHILE_SHOWN, WHEN_OPENED }
 
 /** Says nothing to TalkBack, so what it stands for must also be in words. */
 @Composable
-fun LogresDog(
+internal fun LogresDog(
     wag: Wag,
     size: Dp,
     modifier: Modifier = Modifier,
@@ -45,16 +53,22 @@ fun LogresDog(
     modifier = modifier.size(size),
 )
 
-/** In the colour of the words beside it. */
+/** Says hello when a page opens. Large text needs the room itself. */
 @Composable
-fun LogresDogInButton(
+internal fun DogOnPage() {
+    if (LocalDensity.current.fontScale <= LARGEST_TEXT) LogresDog(Wag.WHEN_OPENED, 148.dp)
+}
+
+@Composable
+internal fun LogresDogInButton(
     size: Dp,
+    color: Color,
     modifier: Modifier = Modifier,
 ) = WaggingDog(
     drawing = R.drawable.dog_button,
     wag = Wag.WHILE_SHOWN,
     modifier = modifier.size(size),
-    color = ColorFilter.tint(LocalContentColor.current),
+    color = ColorFilter.tint(color),
 )
 
 @Composable
@@ -65,30 +79,74 @@ private fun WaggingDog(
     color: ColorFilter? = null,
 ) {
     val tail by tailOver(wag)
-    val turned = remember { mapOf("tail" to Turned { tail.stem }, "tip" to Turned { tail.tip }) }
-    val dog = ImageVector.vectorResource(drawing)
-    val painter =
-        rememberVectorPainter(
-            defaultWidth = dog.defaultWidth,
-            defaultHeight = dog.defaultHeight,
-            viewportWidth = dog.viewportWidth,
-            viewportHeight = dog.viewportHeight,
-            name = dog.name,
-            tintColor = Color.Unspecified,
-            tintBlendMode = BlendMode.SrcIn,
-            autoMirror = false,
-        ) { _, _ -> RenderVectorGroup(dog.root, turned) }
-    Image(painter, contentDescription = null, modifier, colorFilter = color)
+    val whole = ImageVector.vectorResource(drawing)
+    val dog = remember(whole) { DogInParts(whole) }
+    Box(modifier.testTag(LOGRES_DOG)) {
+        Box(Modifier.matchParentSize().turned(dog.stemTurns) { tail.stem }) {
+            Part(dog.stem, color)
+            Part(dog.tip, color, Modifier.turned(dog.tipTurns) { tail.tip })
+        }
+        Part(dog.body, color)
+    }
 }
 
-private class Turned(
-    private val degrees: () -> Float,
-) : VectorConfig {
-    @Suppress("UNCHECKED_CAST")
-    override fun <T> getOrDefault(
-        property: VectorProperty<T>,
-        defaultValue: T,
-    ): T = if (property is VectorProperty.Rotation) degrees() as T else defaultValue
+@Composable
+private fun Part(
+    part: ImageVector,
+    color: ColorFilter?,
+    modifier: Modifier = Modifier,
+) = Image(rememberVectorPainter(part), contentDescription = null, modifier.fillMaxSize(), colorFilter = color)
+
+private fun Modifier.turned(
+    around: TransformOrigin,
+    degrees: () -> Float,
+) = graphicsLayer {
+    transformOrigin = around
+    rotationZ = degrees()
+}
+
+/** Each part is drawn once and then only turned, which is less work than to draw the whole dog for every frame. */
+private class DogInParts(
+    private val whole: ImageVector,
+) {
+    private val all = whole.root.filterIsInstance<VectorGroup>().single()
+    private val tail = all.group("tail")
+    private val end = tail.group("tip")
+    val body = only(all)
+    val stem = only(tail)
+    val tip = only(end)
+    val stemTurns = pivotOf(tail)
+    val tipTurns = pivotOf(end)
+
+    private fun VectorGroup.group(name: String) = filterIsInstance<VectorGroup>().single { it.name == name }
+
+    private fun pivotOf(group: VectorGroup) =
+        TransformOrigin(
+            (group.pivotX + all.translationX) / whole.viewportWidth,
+            (group.pivotY + all.translationY) / whole.viewportHeight,
+        )
+
+    /** The shapes that lie directly in [group]. */
+    private fun only(group: VectorGroup) =
+        ImageVector
+            .Builder(
+                defaultWidth = whole.defaultWidth,
+                defaultHeight = whole.defaultHeight,
+                viewportWidth = whole.viewportWidth,
+                viewportHeight = whole.viewportHeight,
+            ).group(translationX = all.translationX, translationY = all.translationY) {
+                for (shape in group.filterIsInstance<VectorPath>()) {
+                    addPath(
+                        pathData = shape.pathData,
+                        pathFillType = shape.pathFillType,
+                        fill = shape.fill,
+                        stroke = shape.stroke,
+                        strokeLineWidth = shape.strokeLineWidth,
+                        strokeLineCap = shape.strokeLineCap,
+                        strokeLineJoin = shape.strokeLineJoin,
+                    )
+                }
+            }.build()
 }
 
 @Composable

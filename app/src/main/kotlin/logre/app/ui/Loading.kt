@@ -1,31 +1,72 @@
 package logre.app.ui
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import logre.app.R
+import kotlin.time.Duration.Companion.milliseconds
 
-/** The only place that shows that something loads. */
+/** Beside something else on a page. The word is there for a phone where the dog stands still. */
 @Composable
-internal fun Loading(modifier: Modifier = Modifier) = CircularProgressIndicator(modifier.saysLoading())
+internal fun Loading(modifier: Modifier = Modifier) =
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LogresDog(Wag.WHILE_SHOWN, 40.dp)
+        LoadingWord()
+    }
 
-/** In a button, in the colour of its text. */
+/** Empty at first. Most loading is over before anybody sees it, and to draw the dog takes time from what is loading. */
 @Composable
-internal fun SmallLoading(modifier: Modifier = Modifier) =
-    CircularProgressIndicator(
-        modifier.size(20.dp).saysLoading(),
-        color = LocalContentColor.current,
-        strokeWidth = 2.dp,
-    )
+internal fun LoadingPage(
+    modifier: Modifier = Modifier,
+    lasts: Boolean = lastsAWhile(),
+) {
+    if (!lasts) return
+    Column(
+        modifier.fillMaxWidth().padding(LogreTheme.spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        LogresDog(Wag.WHILE_SHOWN, 120.dp)
+        LoadingWord()
+    }
+}
 
 @Composable
-private fun Modifier.saysLoading(): Modifier {
+internal fun lastsAWhile(): Boolean {
+    var lasts by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(300.milliseconds)
+        lasts = true
+    }
+    return lasts
+}
+
+@Composable
+internal fun LoadingWord() = Small(stringResource(R.string.loading))
+
+/** In a button, before its word. */
+@Composable
+internal fun SmallLoading(color: Color) {
     val words = stringResource(R.string.loading)
-    return semantics { contentDescription = words }
+    LogresDogInButton(24.dp, color, Modifier.semantics { contentDescription = words })
 }

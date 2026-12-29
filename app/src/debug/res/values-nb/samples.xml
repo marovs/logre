@@ -38,8 +38,6 @@
     <string name="sample_grams">Tørrfôr (gram)</string>
     <string name="sample_grams_wrong">Skriv hele gram, høyst 5000.</string>
     <string name="sample_code">Invitasjonskode</string>
-    <string name="sample_no_dog">Ingen hund her ennå</string>
-    <string name="sample_no_dog_text">Legg til hunden, så kan alle i husstanden se og logge måltidene.</string>
     <string name="sample_sure">Ja, dette stemmer</string>
     <string name="sample_all_eaten">Alt</string>
     <string name="sample_half_eaten">Omtrent halvparten</string>
