@@ -119,6 +119,13 @@ class FoodContentTest {
         @StringRes id: Int,
     ) = compose.onNodeWithText(text(id)).performScrollTo().performClick()
 
+    /** Otherwise TalkBack reads the share as something of its own. */
+    @Test
+    fun aMealIsReadTogetherWithItsShare() {
+        val breakfast = hasText(text(R.string.breakfast), substring = true)
+        compose.onNode(breakfast and hasText("40", substring = true)).assertExists()
+    }
+
     @Test
     fun sharesMealsAndTheAmountHaveUndoWhereTheyStand() {
         assertShown(R.string.undo, 0)
