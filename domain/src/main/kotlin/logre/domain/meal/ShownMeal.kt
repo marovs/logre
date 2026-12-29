@@ -4,7 +4,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.MealName
 import logre.domain.dog.MealSlot
 import logre.domain.food.DayPlan
-import logre.domain.food.FoodAmount
+import logre.domain.food.served
 import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
@@ -62,13 +62,6 @@ private fun DogRecord.plannedServing(
             with(plan.settings) { listOfNotNull(adultWeight, lifeStage, amount, foodMix, mealSlots, treatShare) },
     )
 }
-
-/** The amounts with their foods' names, leaving out a food that this meal gets none of. */
-fun DogRecord.served(amounts: List<FoodAmount>): List<ServedFood> =
-    amounts.filter { it.grams > 0 }.map { amount ->
-        val food = foods.first { it.id == amount.foodId }
-        ServedFood(food.id, food.name, amount.grams, food.kcalPerKg)
-    }
 
 /** The planned meal, given in full now by the person who logs it. */
 fun ShownMeal.givenAsPlanned(

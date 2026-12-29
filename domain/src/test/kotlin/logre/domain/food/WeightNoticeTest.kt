@@ -13,7 +13,6 @@ import logre.domain.dog.decided
 import logre.domain.dog.stored
 import logre.domain.dog.with
 import logre.domain.fedPuppy
-import logre.domain.meal.ServedFood
 import logre.domain.setting
 import logre.domain.weighing
 import logre.domain.weight

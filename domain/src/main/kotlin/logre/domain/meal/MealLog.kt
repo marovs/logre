@@ -2,6 +2,7 @@ package logre.domain.meal
 
 import logre.domain.dog.DogRecord
 import logre.domain.food.Food
+import logre.domain.food.ServedFood
 import logre.domain.food.parseWhole
 import java.io.Serializable
 import java.time.Instant

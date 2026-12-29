@@ -24,9 +24,9 @@ import logre.domain.dog.UsualMeal
 import logre.domain.dog.Weight
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
+import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
-import logre.domain.meal.ServedFood
 import logre.domain.meal.ShownMeal
 import logre.domain.meal.mealsOn
 import java.io.ByteArrayInputStream

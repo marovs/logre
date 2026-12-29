@@ -13,7 +13,9 @@ import logre.domain.dog.newestWeight
 import logre.domain.dog.question
 import logre.domain.food.DayPlan
 import logre.domain.food.Estimate
+import logre.domain.food.ServedFood
 import logre.domain.food.isUnusual
+import logre.domain.food.served
 import logre.domain.food.uses
 import logre.domain.food.with
 import java.io.Serializable

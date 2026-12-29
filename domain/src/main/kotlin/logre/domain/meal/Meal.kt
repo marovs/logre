@@ -3,16 +3,9 @@ package logre.domain.meal
 import logre.domain.dog.MealName
 import logre.domain.dog.SettingValue
 import logre.domain.food.CALCULATOR_VERSION
+import logre.domain.food.ServedFood
 import java.io.Serializable
 import java.time.Instant
-
-/** An amount of a food, with the food's name and energy as they were at that moment. */
-data class ServedFood(
-    val foodId: String,
-    val name: String,
-    val grams: Int,
-    val kcalPerKg: Int,
-) : Serializable
 
 /** What the plan said when the meal was logged, and what it was worked out from. */
 data class PlannedServing(

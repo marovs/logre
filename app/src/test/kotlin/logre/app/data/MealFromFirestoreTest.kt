@@ -12,12 +12,12 @@ import logre.domain.dog.MealSlot
 import logre.domain.dog.MealSlots
 import logre.domain.dog.TreatShare
 import logre.domain.dog.UsualMeal
+import logre.domain.food.ServedFood
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.MealStatus
 import logre.domain.meal.PlannedServing
 import logre.domain.meal.Resolution
-import logre.domain.meal.ServedFood
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime

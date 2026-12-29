@@ -14,7 +14,6 @@ import logre.domain.dog.Weight
 import logre.domain.dog.with
 import logre.domain.fedPuppy
 import logre.domain.food
-import logre.domain.meal.served
 import logre.domain.setting
 import logre.domain.threeMeals
 import logre.domain.weighing

@@ -42,12 +42,12 @@ import logre.domain.dog.with
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.recentChanges
+import logre.domain.food.served
 import logre.domain.meal.Meal
 import logre.domain.meal.MealKey
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.ShownMeal
 import logre.domain.meal.mealsOn
-import logre.domain.meal.served
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

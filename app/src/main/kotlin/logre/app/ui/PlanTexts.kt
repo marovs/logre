@@ -29,7 +29,7 @@ import logre.domain.dog.TreatShare
 import logre.domain.food.DayPlan
 import logre.domain.food.Estimate
 import logre.domain.food.NotCalculatedReason
-import logre.domain.meal.served
+import logre.domain.food.served
 import java.time.LocalDate
 
 /** What this phone hasn't read may be on the server, so nobody is told to enter it again. */

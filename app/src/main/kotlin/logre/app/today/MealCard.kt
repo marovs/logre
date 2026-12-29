@@ -37,10 +37,10 @@ import logre.app.ui.eaten
 import logre.app.ui.grams
 import logre.app.ui.mealName
 import logre.app.ui.time
+import logre.domain.food.ServedFood
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealStatus
 import logre.domain.meal.Resolution
-import logre.domain.meal.ServedFood
 import logre.domain.meal.ShownMeal
 
 /** What can be done with one meal. */

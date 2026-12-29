@@ -1,11 +1,10 @@
 package logre.domain.meal
 
+import logre.domain.dog.SLOT_ID
 import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-
-internal val SLOT_ID = Regex("[A-Za-z0-9]{1,40}")
 
 data class MealKey(
     val date: LocalDate,

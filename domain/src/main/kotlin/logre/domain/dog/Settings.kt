@@ -1,12 +1,13 @@
 package logre.domain.dog
 
-import logre.domain.meal.SLOT_ID
 import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+
+internal val SLOT_ID = Regex("[A-Za-z0-9]{1,40}")
 
 data class Setting(
     val id: String,

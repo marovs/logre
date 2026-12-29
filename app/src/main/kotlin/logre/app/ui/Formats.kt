@@ -12,7 +12,7 @@ import logre.domain.dog.AdultWeight
 import logre.domain.dog.MealName
 import logre.domain.dog.UsualMeal
 import logre.domain.dog.ageInWeeks
-import logre.domain.meal.ServedFood
+import logre.domain.food.ServedFood
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.LocalDate

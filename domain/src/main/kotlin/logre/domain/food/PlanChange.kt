@@ -12,7 +12,6 @@ import logre.domain.dog.WeightChange
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.dog.newestMealSlots
-import logre.domain.meal.ServedFood
 import java.io.Serializable
 import java.time.Duration
 import java.time.Instant

@@ -1,12 +1,12 @@
 package logre.app.data
 
 import com.google.firebase.Timestamp
+import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.PlannedServing
 import logre.domain.meal.Resolution
-import logre.domain.meal.ServedFood
 import java.time.LocalDate
 
 internal fun mealFrom(stored: Map<String, Any?>): Meal? =

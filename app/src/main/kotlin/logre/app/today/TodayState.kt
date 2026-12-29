@@ -6,13 +6,13 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
+import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.MealToLog
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.Resolution
-import logre.domain.meal.ServedFood
 import logre.domain.meal.ShownMeal
 import java.io.Serializable
 import java.time.Instant

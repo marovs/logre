@@ -19,7 +19,6 @@ import logre.domain.dog.with
 import logre.domain.dryAndWet
 import logre.domain.fedPuppy
 import logre.domain.food
-import logre.domain.meal.served
 import logre.domain.setting
 import logre.domain.weight
 import java.time.Duration

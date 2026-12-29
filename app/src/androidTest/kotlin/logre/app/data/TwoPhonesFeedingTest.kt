@@ -28,6 +28,7 @@ import logre.domain.food.WeightEvent
 import logre.domain.food.mealSlotsWaitUntilTomorrow
 import logre.domain.food.recentChanges
 import logre.domain.food.savedMealSlots
+import logre.domain.food.served
 import logre.domain.food.undo
 import logre.domain.food.undone
 import logre.domain.meal.Meal
@@ -37,7 +38,6 @@ import logre.domain.meal.ShownMeal
 import logre.domain.meal.answered
 import logre.domain.meal.givenAsPlanned
 import logre.domain.meal.mealsOn
-import logre.domain.meal.served
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull

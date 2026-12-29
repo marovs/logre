@@ -37,13 +37,13 @@ import logre.domain.dog.question
 import logre.domain.food.DayPlan
 import logre.domain.food.NotCalculatedReason
 import logre.domain.food.PlanChange
+import logre.domain.food.ServedFood
 import logre.domain.food.WeightEvent
+import logre.domain.food.served
 import logre.domain.food.undo
 import logre.domain.food.with
 import logre.domain.meal.NoLessFood
 import logre.domain.meal.PoorAppetite
-import logre.domain.meal.ServedFood
-import logre.domain.meal.served
 
 @Composable
 private fun Notice(

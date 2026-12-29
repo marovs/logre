@@ -7,8 +7,6 @@ import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDecision
-import logre.domain.meal.ServedFood
-import logre.domain.meal.served
 import java.time.Instant
 import java.time.LocalDate
 

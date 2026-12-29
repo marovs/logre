@@ -4,6 +4,7 @@ import logre.domain.born
 import logre.domain.dog.DogRecord
 import logre.domain.fedPuppy
 import logre.domain.food
+import logre.domain.food.ServedFood
 import logre.domain.oslo
 import java.time.Instant
 import java.time.LocalDate
