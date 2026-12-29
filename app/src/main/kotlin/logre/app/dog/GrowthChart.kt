@@ -79,7 +79,7 @@ internal fun GrowthChart(
 
         for (point in points) {
             val at = Offset(x(point.ageWeeks), y(point.grams.toDouble()))
-            drawCircle(colors.surfaceContainerHighest, 7.dp.toPx(), at)
+            drawCircle(colors.surfaceContainerLow, 7.dp.toPx(), at)
             drawCircle(colors.primary, 5.dp.toPx(), at)
         }
     }

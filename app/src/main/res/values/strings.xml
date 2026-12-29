@@ -10,7 +10,8 @@
     <string name="not_synced">Not synced yet</string>
     <string name="not_current">Not checked with the server. Someone else may have logged or changed something.</string>
     <string name="not_saved">The last log or change was not saved. Check it and try again.</string>
-    <string name="cannot_start">Logre can\'t reach the server. The first start needs a connection.</string>
+    <string name="cannot_start">Logre can\'t reach the server</string>
+    <string name="cannot_start_help">The first start needs a connection.</string>
     <string name="access_lost">This phone no longer has access to its household.</string>
     <string name="try_again">Try again</string>
     <string name="dogs">Dogs</string>
@@ -55,7 +56,7 @@
     <string name="weighed_on">Weighed</string>
     <string name="weighed_on_problem">The date can\'t be in the future or before the dog was born</string>
     <string name="label_and_value">%1$s: %2$s</string>
-    <string name="choose_date">choose a date</string>
+    <string name="choose_date">Choose a date</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
@@ -372,7 +373,8 @@
         <item quantity="one">%1$d change is not saved</item>
         <item quantity="other">%1$d changes are not saved</item>
     </plurals>
-    <string name="no_storage">Logre can\'t save anything on this phone. It is probably full. Free up some space and try again.</string>
+    <string name="no_storage">Logre can\'t save anything on this phone</string>
+    <string name="no_storage_help">It is probably full. Free up some space and try again.</string>
     <string name="access_lost_help">Someone may have removed it. Ask a person in the household to make a new invite. What is already saved in the household is not lost.</string>
     <string name="access_lost_alone">If nobody else was in the household, it can\'t be opened again. To start one of your own, clear the app\'s data in the phone\'s settings and open Logre again. Anything that hasn\'t been sent is then lost.</string>
     <string name="have_invite">I have an invite</string>
@@ -444,4 +446,5 @@
     </plurals>
     <string name="asks_fed_twice">Was the dog fed twice?</string>
     <string name="and_more">%1$s +%2$d</string>
+    <string name="loading">Loading</string>
 </resources>

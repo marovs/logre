@@ -10,7 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
@@ -37,6 +35,7 @@ import kotlinx.coroutines.launch
 import logre.app.R
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
+import logre.app.ui.LoadingPage
 import logre.app.ui.LostAccess
 import logre.app.ui.SyncLines
 import logre.app.ui.WhyThisMuch
@@ -128,10 +127,20 @@ fun TodayContent(
                         Text(stringResource(R.string.not_saved), color = MaterialTheme.colorScheme.error)
                     }
                     when (state) {
-                        TodayState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                        TodayState.CannotStart -> Failed(stringResource(R.string.cannot_start), actions::tryAgain)
+                        TodayState.Loading -> LoadingPage()
+                        TodayState.CannotStart ->
+                            Failed(
+                                stringResource(R.string.cannot_start),
+                                stringResource(R.string.cannot_start_help),
+                                actions::tryAgain,
+                            )
                         TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-                        TodayState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
+                        TodayState.NoStorage ->
+                            Failed(
+                                stringResource(R.string.no_storage),
+                                stringResource(R.string.no_storage_help),
+                                actions::tryAgain,
+                            )
                         is TodayState.Ready -> {
                             if (state.incomplete && messages == null) {
                                 Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
@@ -143,7 +152,7 @@ fun TodayContent(
                                     Button(onClick = { onDogs(null) }) { Text(stringResource(R.string.dogs)) }
                                 }
                                 shown == null || messages == null ->
-                                    CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                                    LoadingPage()
                                 else ->
                                     key(shown.record.dog.id) {
                                         Day(state, shown, messages, actions, onDogs, onFood, seen, cards)

@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -23,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,6 +30,8 @@ import logre.app.R
 import logre.app.data.Member
 import logre.app.ui.Failed
 import logre.app.ui.Field
+import logre.app.ui.Loading
+import logre.app.ui.LoadingPage
 import logre.app.ui.LostAccess
 import logre.app.ui.Section
 import logre.app.ui.Small
@@ -73,10 +73,20 @@ fun HouseholdContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         when (state) {
-            HouseholdState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            HouseholdState.CannotStart -> Failed(stringResource(R.string.cannot_start), actions::tryAgain)
+            HouseholdState.Loading -> LoadingPage()
+            HouseholdState.CannotStart ->
+                Failed(
+                    stringResource(R.string.cannot_start),
+                    stringResource(R.string.cannot_start_help),
+                    actions::tryAgain,
+                )
             HouseholdState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-            HouseholdState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
+            HouseholdState.NoStorage ->
+                Failed(
+                    stringResource(R.string.no_storage),
+                    stringResource(R.string.no_storage_help),
+                    actions::tryAgain,
+                )
             is HouseholdState.Ready -> {
                 if (removal != null) RemovalDialog(removal, state, actions::answer)
                 if (!state.sent) Small(stringResource(R.string.not_synced))
@@ -85,7 +95,7 @@ fun HouseholdContent(
                     Text(stringResource(R.string.household_incomplete), color = MaterialTheme.colorScheme.error)
                 }
                 if (problem != null) Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
-                if (isWorking) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                if (isWorking) Loading(Modifier.align(Alignment.CenterHorizontally))
                 Section(stringResource(R.string.members)) { Members(state, isWorking, actions) }
                 Section(stringResource(R.string.invite_someone)) { Invitation(state, isWorking, actions) }
                 Section(stringResource(R.string.new_phone)) {

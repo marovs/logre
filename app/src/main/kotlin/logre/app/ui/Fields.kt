@@ -1,6 +1,8 @@
 package logre.app.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,18 +14,17 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -34,8 +35,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import logre.app.R
@@ -53,22 +62,42 @@ internal fun Field(
     onChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     problem: String? = null,
+    help: String? = null,
+    isEnabled: Boolean = true,
     keyboard: KeyboardType = KeyboardType.Text,
+    options: KeyboardOptions = KeyboardOptions(keyboardType = keyboard),
 ) = OutlinedTextField(
     value = value,
     onValueChange = onChange,
-    modifier = modifier.fillMaxWidth(),
+    modifier = modifier.fillMaxWidth().showsMistake(problem),
+    enabled = isEnabled,
+    textStyle = LogreTheme.text.fieldText,
     label = { Text(label) },
-    supportingText = problem?.let { { Text(it) } },
+    supportingText =
+        when {
+            problem != null -> {
+                { FormProblem(problem) }
+            }
+            help != null -> {
+                { Text(help, style = MaterialTheme.typography.bodyMedium) }
+            }
+            else -> null
+        },
     isError = problem != null,
     singleLine = true,
-    keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+    keyboardOptions = options,
+    shape = LogreTheme.corners.field,
 )
 
+/** Said with a sign too, never only by colour. */
 @Composable
 internal fun FormProblem(text: String?) {
     if (text != null) {
-        Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
+            val error = MaterialTheme.colorScheme.error
+            Sign(R.drawable.ic_error, tint = error)
+            Text(text, color = error, style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
@@ -80,14 +109,90 @@ internal fun <T> Choice(
     chosen: T?,
     onChoose: (T) -> Unit,
     problem: String? = null,
-) = Column {
-    Text(label, style = MaterialTheme.typography.labelLarge)
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for ((option, text) in options) {
-            FilterChip(selected = option == chosen, onClick = { onChoose(option) }, label = { Text(text) })
-        }
+    isEnabled: Boolean = true,
+) = Column(Modifier.showsMistake(problem)) {
+    Text(label, style = MaterialTheme.typography.titleSmall)
+    FlowRow(
+        Modifier.selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
+    ) {
+        for ((option, text) in options) Chip(text, option == chosen, { onChoose(option) }, isEnabled = isEnabled)
     }
     FormProblem(problem)
+}
+
+/** One of several, such as one of the dogs. */
+@Composable
+internal fun Chip(
+    text: String,
+    isChosen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isEnabled: Boolean = true,
+) {
+    val colors = MaterialTheme.colorScheme
+    FilterChip(
+        selected = isChosen,
+        onClick = onClick,
+        label = {
+            Text(
+                text,
+                Modifier.padding(vertical = LogreTheme.spacing.s),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        },
+        modifier = modifier,
+        enabled = isEnabled,
+        leadingIcon = if (isChosen) ({ Sign(R.drawable.ic_check) }) else null,
+        shape = LogreTheme.corners.field,
+        colors = FilterChipDefaults.filterChipColors(labelColor = colors.onSurface),
+        border =
+            FilterChipDefaults.filterChipBorder(
+                enabled = isEnabled,
+                selected = isChosen,
+                borderColor = colors.outline,
+                selectedBorderColor = colors.primary,
+                selectedBorderWidth = 2.dp,
+            ),
+    )
+}
+
+/** Looks like a field, and opens something to choose from. Read aloud as a button. */
+@Composable
+internal fun PickerField(
+    label: String,
+    value: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    problem: String? = null,
+) = Column(modifier.showsMistake(problem)) {
+    Box {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            modifier = Modifier.fillMaxWidth().focusProperties { canFocus = false }.clearAndSetSemantics {},
+            readOnly = true,
+            textStyle = LogreTheme.text.fieldText,
+            label = { Text(label) },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = null) },
+            isError = problem != null,
+            shape = LogreTheme.corners.field,
+        )
+        val words = stringResource(R.string.label_and_value, label, value)
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(LogreTheme.corners.field)
+                .clickable(role = Role.Button, onClick = onClick)
+                .semantics {
+                    text = AnnotatedString(words)
+                    if (problem != null) error(problem)
+                },
+        )
+    }
+    if (problem != null) {
+        Box(Modifier.padding(start = LogreTheme.spacing.l, top = LogreTheme.spacing.xs)) { FormProblem(problem) }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,11 +203,10 @@ internal fun DateField(
     today: LocalDate,
     onChange: (LocalDate) -> Unit,
     problem: String? = null,
-) = Column {
+) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val shown = date?.let(::day) ?: stringResource(R.string.choose_date)
-    OutlinedButton(onClick = { isOpen = true }) { Text(stringResource(R.string.label_and_value, label, shown)) }
-    FormProblem(problem)
+    PickerField(label, shown, onClick = { isOpen = true }, problem = problem)
     if (isOpen) {
         val state =
             rememberDatePickerState(
@@ -117,16 +221,15 @@ internal fun DateField(
         DatePickerDialog(
             onDismissRequest = { isOpen = false },
             confirmButton = {
-                TextButton(
+                DialogButton(
+                    stringResource(R.string.ok),
                     onClick = {
                         state.selectedDateMillis?.let { onChange(dateFromUtcMillis(it)) }
                         isOpen = false
                     },
-                ) { Text(stringResource(R.string.ok)) }
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { isOpen = false }) { Text(stringResource(R.string.cancel)) }
-            },
+            dismissButton = { DialogButton(stringResource(R.string.cancel), onClick = { isOpen = false }) },
         ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
     }
 }
@@ -139,25 +242,23 @@ internal fun TimeField(
     onChange: (LocalTime) -> Unit,
 ) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton(onClick = { isOpen = true }) { Text(stringResource(R.string.label_and_value, label, time(time))) }
+    PickerField(label, time(time), onClick = { isOpen = true })
     if (isOpen) {
         val state = rememberTimePickerState(time.hour, time.minute)
-        AlertDialog(
-            onDismissRequest = { isOpen = false },
-            title = { Text(label) },
-            text = { Column(Modifier.verticalScroll(rememberScrollState())) { TimeInput(state) } },
-            confirmButton = {
-                TextButton(
+        LogreDialog(
+            title = label,
+            onClose = { isOpen = false },
+            confirm = {
+                DialogButton(
+                    stringResource(R.string.ok),
                     onClick = {
                         onChange(LocalTime.of(state.hour, state.minute))
                         isOpen = false
                     },
-                ) { Text(stringResource(R.string.ok)) }
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { isOpen = false }) { Text(stringResource(R.string.cancel)) }
-            },
-        )
+            dismiss = { DialogButton(stringResource(R.string.cancel), onClick = { isOpen = false }) },
+        ) { TimeInput(state) }
     }
 }
 
@@ -174,8 +275,8 @@ internal fun Confirmation(
     Modifier
         .fillMaxWidth()
         .toggleable(isConfirmed, role = Role.Checkbox, onValueChange = onChange)
-        .padding(vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+        .padding(vertical = LogreTheme.spacing.m),
+    horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Checkbox(isConfirmed, onCheckedChange = null)

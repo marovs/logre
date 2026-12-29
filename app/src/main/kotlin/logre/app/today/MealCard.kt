@@ -6,10 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -24,13 +21,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.app.ui.KeepsHeight
+import logre.app.ui.LogreCard
 import logre.app.ui.PartEaten
 import logre.app.ui.Small
 import logre.app.ui.eaten
@@ -80,46 +77,44 @@ internal fun MealCard(
     val status = shown.meal.status
     val name = mealName(shown.name)
     val card = CardActions(state, dogId, shown, actions)
-    Card(modifier.fillMaxWidth().ignoresTapsForOthers(shown to canLogNow)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val slot = shown.slot
-            Text(
-                if (slot == null) name else stringResource(R.string.name_and_time, name, time(slot.time)),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (slot == null) Small(stringResource(R.string.meal_not_in_plan))
-            when (status) {
-                MealStatus.NotLogged -> NotLogged(shown, name, card, canLogNow)
-                MealStatus.Unreadable ->
-                    Text(stringResource(R.string.unreadable), color = MaterialTheme.colorScheme.error)
-                is MealStatus.Logged -> Logged(status, card)
-                is MealStatus.LoggedBySeveral -> {
-                    Text(stringResource(R.string.logged_by_several), color = MaterialTheme.colorScheme.error)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { card.answer(Resolution.Answer.SAME) }) {
-                            Text(stringResource(R.string.same_meal))
-                        }
-                        OutlinedButton(onClick = { card.answer(Resolution.Answer.TWICE) }) {
-                            Text(stringResource(R.string.fed_twice))
-                        }
+    LogreCard(modifier.ignoresTapsForOthers(shown to canLogNow)) {
+        val slot = shown.slot
+        Text(
+            if (slot == null) name else stringResource(R.string.name_and_time, name, time(slot.time)),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        if (slot == null) Small(stringResource(R.string.meal_not_in_plan))
+        when (status) {
+            MealStatus.NotLogged -> NotLogged(shown, name, card, canLogNow)
+            MealStatus.Unreadable ->
+                Text(stringResource(R.string.unreadable), color = MaterialTheme.colorScheme.error)
+            is MealStatus.Logged -> Logged(status, card)
+            is MealStatus.LoggedBySeveral -> {
+                Text(stringResource(R.string.logged_by_several), color = MaterialTheme.colorScheme.error)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { card.answer(Resolution.Answer.SAME) }) {
+                        Text(stringResource(R.string.same_meal))
                     }
-                    for (entry in status.entries) key(entry.key) { Entry(entry, card) }
-                    Others(status.skipped, card)
+                    OutlinedButton(onClick = { card.answer(Resolution.Answer.TWICE) }) {
+                        Text(stringResource(R.string.fed_twice))
+                    }
                 }
-                is MealStatus.GivenTwice -> {
-                    Text(stringResource(R.string.was_fed_twice))
-                    for (entry in status.entries) key(entry.key) { Entry(entry, card) }
-                    Others(status.skipped, card)
-                    ChangeAnswer(card)
-                }
+                for (entry in status.entries) key(entry.key) { Entry(entry, card) }
+                Others(status.skipped, card)
             }
-            if (status != MealStatus.Unreadable) {
-                val logged = shown.meal.current
-                if (logged.isNotEmpty() && logged.none { it.by == state.session.uid }) {
-                    TextButton(onClick = { card.open() }) { Text(stringResource(R.string.fed_too)) }
-                }
-                for (entry in shown.meal.entries.filter { it.deleted }) key(entry.key) { Undone(entry, card) }
+            is MealStatus.GivenTwice -> {
+                Text(stringResource(R.string.was_fed_twice))
+                for (entry in status.entries) key(entry.key) { Entry(entry, card) }
+                Others(status.skipped, card)
+                ChangeAnswer(card)
             }
+        }
+        if (status != MealStatus.Unreadable) {
+            val logged = shown.meal.current
+            if (logged.isNotEmpty() && logged.none { it.by == state.session.uid }) {
+                TextButton(onClick = { card.open() }) { Text(stringResource(R.string.fed_too)) }
+            }
+            for (entry in shown.meal.entries.filter { it.deleted }) key(entry.key) { Undone(entry, card) }
         }
     }
 }
@@ -193,27 +188,29 @@ private fun Foods(foods: List<ServedFood>) {
 /** As high as the amounts, so that the meals stay where they are when the amounts come or go. */
 @Composable
 private fun NoAmounts(day: ShownDay?) =
-    Box(contentAlignment = Alignment.CenterStart) {
-        val parts =
-            day
-                ?.plan
-                ?.settings
-                ?.foodMix
-                ?.parts
-                .orEmpty()
-        Column(Modifier.alpha(0f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Foods(
-                parts.filter { it.percent > 0 }.mapNotNull { part ->
-                    day
-                        ?.record
-                        ?.foods
-                        ?.find { it.id == part.foodId }
-                        ?.run { ServedFood(id, name, 100, kcalPerKg) }
-                },
-            )
-        }
-        Text(stringResource(R.string.no_amounts))
-    }
+    KeepsHeight(
+        alternatives = {
+            val parts =
+                day
+                    ?.plan
+                    ?.settings
+                    ?.foodMix
+                    ?.parts
+                    .orEmpty()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Foods(
+                    parts.filter { it.percent > 0 }.mapNotNull { part ->
+                        day
+                            ?.record
+                            ?.foods
+                            ?.find { it.id == part.foodId }
+                            ?.run { ServedFood(id, name, 100, kcalPerKg) }
+                    },
+                )
+            }
+        },
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(stringResource(R.string.no_amounts)) }
 
 @Composable
 internal fun person(

@@ -1,16 +1,12 @@
 package logre.app.today
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.app.ui.LogreCard
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.Small
@@ -49,11 +46,9 @@ import logre.domain.meal.PoorAppetite
 private fun Notice(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
-) = OutlinedCard(Modifier.fillMaxWidth().ignoresTapsForOthers()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        content()
-    }
+) = LogreCard(Modifier.ignoresTapsForOthers()) {
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    content()
 }
 
 @Composable
