@@ -159,8 +159,9 @@ class FoodRecreationTest {
     fun anOpenFormTellsWhatSomebodyElseChangedBeforeItReplacesIt() {
         tap(text(R.string.change_amount))
         waiting {
-            phone.dogs(clock).addSetting(session, "Bob", Amount.Calculated(-10))
-            phone.firestore.waitForPendingWrites().await()
+            val other = phones.start()
+            Admin.setMember(session.householdId, other.uid, "active")
+            other.dogs(clock).addSetting(session.copy(uid = other.uid), "Bob", Amount.Calculated(-10))
         }
         endTheProcess()
         val theirs = text(R.string.changed_meanwhile, text(R.string.amount_percent_less, 10))
@@ -181,6 +182,7 @@ class FoodRecreationTest {
         compose.runOnIdle { viewModel.open("Bob", FoodForm.Kind.FOOD, dry) }
         waitFor(text(R.string.bag_grams))
         waiting { phone.dogs(clock).saveFood(session, "Bob", dry, read) }
+        waitFor(text(R.string.changed_by_myself, "").trim())
         waitFor(text(R.string.only_yours_saved))
         compose.onAllNodes(hasText(text(R.string.bag_replaced))).assertCountEquals(0)
         field(R.string.bag_grams).performTextInput("180")
@@ -245,6 +247,28 @@ class FoodRecreationTest {
         assertEquals(listOf(UnsavedLog.State.LOST), waiting { phone.saved.now() }?.logs?.map { it.state })
         compose.waitUntilDoesNotExist(isNotSynced(), 20_000)
         waitFor("40")
+    }
+
+    @Test
+    fun aFormOpenedAgainAtOnceShowsWhatWasSavedAndTellsWhenItWasNotNoted() {
+        changeMeals()
+        disk.hold()
+        saveForm()
+        compose.waitUntilExactlyOneExists(isNotSynced(), 20_000)
+        waitFor(text(R.string.meals))
+        compose
+            .onNode(
+                hasText("40", substring = true) and hasText(text(R.string.breakfast), substring = true),
+            ).assertExists()
+        tap(text(R.string.change_meals))
+        compose.onNode(hasSetTextAction() and hasText("45")).performScrollTo().assertExists()
+        compose.onNode(hasSetTextAction() and hasText("30")).performScrollTo().assertExists()
+        disk.fail()
+        waitFor(text(R.string.earlier_not_saved, "").trim())
+        saveForm()
+        tap(text(R.string.save_anyway))
+        compose.waitForIdle()
+        assertEquals(listOf(45, 30, 25), stored("Bob").savedMealSlots?.slots?.map { it.percent })
     }
 
     @Test

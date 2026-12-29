@@ -30,8 +30,15 @@ import logre.app.data.days
 import logre.app.data.shown
 import logre.app.data.today
 import logre.app.ui.savedValue
+import logre.domain.dog.Amount
+import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodMix
+import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
+import logre.domain.dog.asItCame
+import logre.domain.dog.foodChangedBy
+import logre.domain.dog.settingChangedBy
 import logre.domain.food.AmountDraft
 import logre.domain.food.Food
 import logre.domain.food.FoodDraft
@@ -58,18 +65,20 @@ sealed interface FoodState {
 
     data class Ready(
         val session: Session,
-        /** Null while it is being read. */
+        /** As it is stored. Null while it is being read. */
         val record: DogRecord?,
         val today: LocalDate,
         val sent: Boolean,
         val current: Boolean,
+        /** With what has been saved here but isn't stored yet. Only for forms and what is saved. */
+        val expected: DogRecord? = record,
     ) : FoodState {
         /** Foods and meals that aren't on this phone may still be on the server, and must not be entered twice. */
         val isMissingHere: Boolean
             get() = !current && record != null && (record.foodMix == null || record.savedMealSlots == null)
 
         /** The form's dog as it is now. Null while it is being read. */
-        fun recordFor(form: FoodForm): DogRecord? = record?.takeIf { it.dog.id == form.before.dog.id }
+        fun recordFor(form: FoodForm): DogRecord? = expected?.takeIf { it.dog.id == form.before.dog.id }
     }
 }
 
@@ -80,13 +89,15 @@ data class FoodForm(
     val before: DogRecord,
     /** Null for a new food, and when the form is about something else. */
     val food: Food? = null,
+    /** The food as it was stored then. Differs from [food] when a change was still on its way. */
+    val storedFood: Food? = food,
     /** The newest that the person has been told about. */
     val seen: DogRecord = before,
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     enum class Kind { FOOD, SHARES, MEALS, AMOUNT }
 
-    /** The person has pressed save once, and been told what somebody else has changed. */
+    /** The person has pressed save once, and been told what has changed. */
     val isWarned: Boolean get() = edited(seen) != edited(before)
 
     /** What this form changes, as it is in [record]. */
@@ -97,6 +108,26 @@ data class FoodForm(
             Kind.MEALS -> record.savedMealSlots
             Kind.AMOUNT -> record.amount
         }
+
+    /** Null while it is as it was shown when the form was opened. */
+    fun changedBy(now: DogRecord): ChangedBy? {
+        if (edited(now) == edited(before)) return null
+        return when (kind) {
+            Kind.FOOD -> food?.let { now.foodChangedBy(before, session.uid, it.id) }
+            Kind.SHARES -> now.settingChangedBy(before, session.uid) { it is FoodMix }
+            Kind.MEALS -> now.settingChangedBy(before, session.uid) { it is MealSlots }
+            Kind.AMOUNT -> now.settingChangedBy(before, session.uid) { it is Amount }
+        }
+    }
+
+    /** Only a food is stored field by field. */
+    fun keepsOthersChanges(by: ChangedBy): Boolean = kind == Kind.FOOD && by != ChangedBy.NOBODY
+
+    /** The food that what was typed is compared with. */
+    fun foodBefore(now: DogRecord): Food? {
+        val latest = now.foods.find { it.id == food?.id }
+        return if (latest == null || storedFood == null) food else food?.asItCame(storedFood, latest, session.uid)
+    }
 }
 
 /** A change names the dog it was made for, and is not saved if another dog is shown by then. */
@@ -153,7 +184,14 @@ class FoodViewModel(
                 }
             emitAll(
                 combine(record, clock.days(session)) { read, today ->
-                    FoodState.Ready(session, read?.value, today, read?.sent != false, read?.current != false)
+                    FoodState.Ready(
+                        session = session,
+                        record = read?.value,
+                        today = today,
+                        sent = read?.sent != false,
+                        current = read?.current != false,
+                        expected = read?.expected,
+                    )
                 },
             )
         }.catch {
@@ -176,7 +214,7 @@ class FoodViewModel(
 
     private fun shown(dogId: String): Pair<FoodState.Ready, DogRecord>? {
         val ready = state.value as? FoodState.Ready
-        val record = ready?.record?.takeIf { it.dog.id == dogId }
+        val record = ready?.expected?.takeIf { it.dog.id == dogId }
         return if (record == null) null else ready to record
     }
 
@@ -186,14 +224,24 @@ class FoodViewModel(
         food: Food?,
     ) {
         val (ready, record) = shown(dogId) ?: return
-        openForm.value = FoodForm(kind, ready.session, record, food)
+        lastChangeRefused.value = false
+        openForm.value =
+            FoodForm(
+                kind,
+                ready.session,
+                record,
+                food?.let { record.latest(it) },
+                food?.let { ready.record?.latest(it) },
+            )
     }
+
+    private fun DogRecord.latest(shown: Food) = foods.find { it.id == shown.id } ?: shown
 
     fun closeForm() {
         openForm.value = null
     }
 
-    /** Null while the dog is being read, and when the person must first be told what somebody else has changed. */
+    /** Null while the dog is being read, and when the person must first be told what has changed. */
     private fun readyToSave(form: FoodForm): DogRecord? {
         val now = (state.value as? FoodState.Ready)?.recordFor(form) ?: return null
         if (form.edited(now) == form.edited(form.seen)) return now
@@ -204,10 +252,11 @@ class FoodViewModel(
     fun save(draft: FoodDraft) {
         val form = openForm.value ?: return
         val now = readyToSave(form) ?: return
-        val food = draft.check(form.food, dogs.newId(), clock.today(form.session)) ?: return
+        val before = form.foodBefore(now)
+        val food = draft.check(before, dogs.newId(), clock.today(form.session)) ?: return
         val isCurrent = (state.value as? FoodState.Ready)?.current == true
-        val mix = if (form.food == null && isCurrent) now.mixForFirstFood(food) else null
-        if (food != form.food) store { dogs.saveFood(form.session, now.dog.id, form.food, food, mix) }
+        val mix = if (before == null && isCurrent) now.mixForFirstFood(food) else null
+        if (food != before) store { dogs.saveFood(form.session, now.dog.id, before, food, mix) }
         closeForm()
     }
 
@@ -233,6 +282,7 @@ class FoodViewModel(
         dogId: String,
         shown: Food,
     ) {
+        lastChangeRefused.value = false
         val (ready, _) = shown(dogId) ?: return tellNotSaved()
         val bag = shown.bag ?: return
         val read = shown.copy(bag = bag.copy(readOn = clock.today(ready.session)))
@@ -244,14 +294,17 @@ class FoodViewModel(
         shown: Food,
         deleted: Boolean,
     ) {
+        lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
         if (deleted && record.uses(shown.id)) return tellNotSaved()
         store { dogs.saveFood(ready.session, dogId, shown, shown.copy(deleted = deleted)) }
     }
 
-    /** Never waits for the server, which may be out of reach. What was stored shows in [state] at once. */
+    /**
+     * Never waits for the server, which may be out of reach. That an earlier change wasn't saved is still told, because
+     * it may have failed while a form hid the message.
+     */
     private fun store(write: suspend () -> Unit) {
-        lastChangeRefused.value = false
         viewModelScope.launch {
             try {
                 write()
