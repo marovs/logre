@@ -71,8 +71,10 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
 - `LogreApplication` wires everything by hand. There is no DI framework.
 - `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
-- `FirestoreSessions` signs in anonymously and founds a household on first start. It saves the IDs first, so a retry finishes the same household. The first start is one `SharedRun`: a screen that goes away stops waiting, but the run goes on and the next screen joins it.
-- Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException`, `RefusedException` and `NotNotedException`.
+- `StartScreen` shows the rest of the app once the phone has a household. `Sessions.open()` only reads what is saved, and works offline.
+- `FirestoreSessions` signs in anonymously and founds or joins a household. Both go through one `SharedRun`: a screen that goes away stops waiting, but the run goes on, the same request joins it, and another request waits for its turn. Anything that changes the saved IDs must go through it. Founding saves the IDs first, so a retry finishes the same household.
+- `LostAccess` in `StartScreen.kt` is the only screen for lost access. `FirestoreSessions.joinHousehold` is the only place where one household replaces another on the phone, and tells `HouseholdAccess` so.
+- Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException`, `StorageException`, `JoinException`, `RefusedException` and `NotNotedException`.
 - `DogRecord` in `:domain` holds a dog with its weights and settings. `changeWeight` works out everything one weight change must store together, so never write a weight without it.
 - `DogRecord.plan(date)` is where every amount of food comes from. It is worked out on each phone and never stored, except as `planned` in the entry of a logged meal. `DogRecord.mealsOn` pairs the plan with what was logged.
 - What a person types is a draft in `:domain` (`FoodDraft`, `MealSlotsDraft`, `AmountDraft`). What was shown when the form was opened only tells what the person changed. Every figure called "now", every estimate and every check comes from the record as it is now. If somebody else has changed the same thing meanwhile, the form says so and shows the new value before it saves.
@@ -94,6 +96,8 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `waitForPendingWrites` also succeeds when the server refuses the write. `TwoPhonesTest` proves it.
 - A line that comes and goes while the app is open must not push the meals. Reserve its space as `SyncLines` does, or put it under them. Otherwise a person logs the wrong meal. Only "not synced yet", "not checked with the server", *eats less* and *turned one* follow this so far. The rest is #39 (jumping messages).
 - A household and its first member are created together, and the dog in a later write, because the rules only see the membership once it is stored.
+- An invite code opens the household for anyone. Keep it as `InviteCode`, which hides itself, never as text in an exception or in saved state on the phone that made it. Read invites only in transactions: a listener that is refused writes the path, and so the code, to the log.
+- Firestore's `snapshots()` ends with a `CancellationException` when the server says no, with the reason inside. Read through `observe`, which unwraps it. Otherwise lost access is never noticed.
 - AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
 - Every text needs both `values/` and `values-nb/`. A missing one fails lint.
 - `logre.applicationId` is a placeholder, and release builds fail on purpose until Martin chooses the real one.

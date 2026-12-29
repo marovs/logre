@@ -82,6 +82,7 @@ class DogFlowTest {
 
     @Test
     fun aDogIsAddedToAnEmptyHouseholdAndATypoIsNotTrusted() {
+        runBlocking<Unit> { app.households.found("Test") }
         ActivityScenario.launch(MainActivity::class.java).use {
             openDogs()
             waitFor(text(R.string.no_dogs))

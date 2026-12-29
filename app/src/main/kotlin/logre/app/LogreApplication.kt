@@ -22,6 +22,8 @@ private val Application.unsaved by preferencesDataStore(
 class LogreApplication : Application() {
     lateinit var sessions: Sessions
         private set
+    lateinit var households: Households
+        private set
     lateinit var meals: MealRepository
         private set
     lateinit var dogs: DogRepository
@@ -48,9 +50,11 @@ class LogreApplication : Application() {
             runBlocking { withTimeoutOrNull(5.seconds) { localCopy.clearIfAsked(firestore, logs) } }
         }
         writes = NotedWrites(auth, firestore, logs, localCopy, clock) { ConfirmWorker.schedule(this) }
-        sessions = CheckedSessions(FirestoreSessions(auth, firestore, settings, clock), writes, logs)
+        val started = FirestoreSessions(auth, firestore, settings, clock) { writes.isRemoved(it) }
+        households = started
+        sessions = CheckedSessions(started, writes, logs)
         meals = FirestoreMealRepository(firestore, clock, writes)
-        members = FirestoreMemberRepository(firestore)
+        members = FirestoreMemberRepository(firestore, clock)
         dogs = FirestoreDogRepository(firestore, clock, writes)
         closedNotices = SavedClosedNotices(settings)
     }

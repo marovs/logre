@@ -31,6 +31,17 @@ const restamp = `new().createdBy == old().createdBy && new().createdAt == old().
 const mealStamp = "&& new().updatedBy == uid() && new().updatedAt is timestamp\n";
 const mealAccess = "allow read: if active(h);\n          allow create: if active(h) && mealOk({})";
 const mealUpdate = "allow update: if active(h) && mealOk";
+const inviteCreate = "allow create: if active(new().householdId)";
+const inviteUpdate = "allow update: if request.auth != null\n        && changed().hasOnly(['usedBy', 'usedAt'])";
+const memberOk = "return text(new().name, 40) && new().status == 'active' && new().joinedAt is timestamp;";
+const memberCreate = "allow create: if request.auth != null && m == uid()";
+const renames = "return active(h) && m == uid() && changed().hasOnly(['name']) && text(new().name, 40);";
+const removes = "return active(h) && m != uid()\n";
+const removalFields = `&& old().status == 'active' && new().status == 'removed'
+            && new().removedBy == uid() && new().removedAt is timestamp;`;
+const returns = `return request.auth != null && m == uid() && old().status == 'removed'
+            && changed().hasOnly(['name', 'status', 'joinedAt', 'inviteCode']) && memberOk()
+            && validInvite(h, new().inviteCode);`;
 const signedIn = "request.auth != null";
 
 const without = (name, text) => [name, text, ""];
@@ -63,17 +74,57 @@ const holes = [
   ["outsiders read a member", "(m == uid() || active(h))", "true"],
   ["members can't read each other", "(m == uid() || active(h))", "(m == uid())", "too strict"],
   ["outsiders list members", "allow list: if active(h)", `allow list: if ${signedIn}`],
-  ["adding someone else", "request.auth != null && m == uid()\n", "request.auth != null\n"],
-  without("unknown member fields", "&& new().keys().hasOnly(['name', 'status', 'joinedAt'])"),
-  ["member name", "&& text(new().name, 40) && new().status", "&& new().status"],
-  // Member status isn't here: founding already requires an active member. Add it when invites can create members.
-  without("member joinedAt", "&& new().joinedAt is timestamp"),
-  without("joining without being the founder", "&& getAfter(household(h)).data.createdBy == uid()"),
-  [
-    "a removed founder comes back",
-    "allow create: if request.auth != null && m == uid()",
-    "allow create, update: if request.auth != null && m == uid()",
-  ],
+  within("adding someone else", memberCreate, " && m == uid()"),
+  without("unknown member fields", "&& new().keys().hasOnly(['name', 'status', 'joinedAt', 'inviteCode'])"),
+  within("member name", memberOk, "text(new().name, 40) && "),
+  within("member status", memberOk, "new().status == 'active' && "),
+  within("member joinedAt", memberOk, " && new().joinedAt is timestamp"),
+  without("a founder with an invite code", "!('inviteCode' in new()) && "),
+  without("joining without being the founder", " && getAfter(household(h)).data.createdBy == uid()"),
+  within("a removed founder comes back", memberCreate, "create:", "create, update:"),
+  within("a removed member changes their name", renames, "active(h) && "),
+  within("changing someone else's name", renames, "m == uid() && "),
+  within("changing more than the name", renames, "changed().hasOnly(['name']) && "),
+  within("member name when it is changed", renames, " && text(new().name, 40)"),
+  within("outsiders remove a member", removes, "active(h)", signedIn),
+  within("removing yourself", removes, " && m != uid()"),
+  without("changing more when a member is removed", "&& changed().hasOnly(['status', 'removedBy', 'removedAt'])"),
+  within("removing someone twice", removalFields, "old().status == 'active' && "),
+  within("unknown status when a member is removed", removalFields, "&& new().status == 'removed'"),
+  within("a removal in someone else's name", removalFields, "&& new().removedBy == uid() "),
+  within("a removal without a time", removalFields, " && new().removedAt is timestamp"),
+  within("letting someone else back in", returns, " && m == uid()"),
+  within("an active member spends an invite", returns, " && old().status == 'removed'"),
+  within("changing more when a member comes back", returns, /&& changed\(\)\.hasOnly\(.*?\]\) /),
+  within("invalid fields when a member comes back", returns, " && memberOk()"),
+  within("a removed member comes back without an invite", returns, "validInvite(h, new().inviteCode)", "true"),
+
+  within("outsiders make an invite", inviteCreate, "active(new().householdId)", signedIn),
+  within("listing invites", inviteCreate, "allow create", `allow list: if ${signedIn};\n      allow create`),
+  within("invite deletion", inviteCreate, "allow create", `allow delete: if ${signedIn};\n      allow create`),
+  ["people without an identity fetch an invite", "allow get: if request.auth != null;", "allow get: if true;"],
+  without("invite code", "&& code.matches('[0-9A-HJKMNP-TV-Z]{12}')"),
+  without("unknown invite fields", "&& new().keys().hasOnly(['householdId', 'householdName', 'createdBy', 'makerCode', 'expiresAt'])"),
+  without("an invite in someone else's name", "&& new().createdBy == uid()\n"),
+  without(
+    "an invite that hides which membership made it",
+    "&& new().get('makerCode', null) == get(member(new().householdId, uid())).data.get('inviteCode', null)",
+  ),
+  without("the household's name in an invite", "&& text(new().householdName, 60)"),
+  without("invites that last too long", " && new().expiresAt <= request.time + duration.value(24, 'h')"),
+  within("changing more in an invite", inviteUpdate, "&& changed().hasOnly(['usedBy', 'usedAt'])"),
+  without("claiming an invite in someone else's name", "&& new().usedBy == uid() "),
+  without("a claim without a time", "&& new().usedAt is timestamp"),
+  without("claiming an invite without joining", "&& getAfter(member(old().householdId, uid())).data.inviteCode == code"),
+  ["used invites", "i.get('usedBy', null) == null && ", ""],
+  ["expired invites", " && i.expiresAt > request.time", ""],
+  without("an invite to another household", "before.householdId == h && "),
+  without("an invite from a removed member", "&& maker.status == 'active'"),
+  without(
+    "an invite from before its maker was removed and came back",
+    "&& maker.get('inviteCode', null) == before.get('makerCode', null)",
+  ),
+  without("joining without claiming the invite", "&& getAfter(invite(code)).data.usedBy == uid()"),
   ["member deletion", "allow list: if active(h);", "allow list: if active(h);\n        allow delete: if active(h);"],
 
   within("outsiders read a dog", dogAccess, "active(h)", signedIn),

@@ -43,6 +43,7 @@ import logre.domain.savedMealSlots
 @Composable
 fun FoodScreen(
     onBack: () -> Unit,
+    onJoin: () -> Unit,
     viewModel: FoodViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -51,7 +52,7 @@ fun FoodScreen(
     val open = form
     if (open == null || state is FoodState.AccessLost) {
         BackHandler(onBack = onBack)
-        FoodContent(state, refused, viewModel, onBack)
+        FoodContent(state, refused, viewModel, onJoin, onBack)
     } else {
         key(open.id) { FoodFormScreen(open, state as? FoodState.Ready, viewModel) }
     }
@@ -62,6 +63,7 @@ fun FoodContent(
     state: FoodState,
     refused: Boolean,
     actions: FoodActions,
+    onJoin: () -> Unit,
     onBack: () -> Unit,
 ) = Scaffold(topBar = { TitleBar(stringResource(R.string.food_and_meals), onBack) }) { padding ->
     Column(
@@ -76,7 +78,8 @@ fun FoodContent(
         when (state) {
             FoodState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
             FoodState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
-            FoodState.AccessLost -> Problem(stringResource(R.string.access_lost), actions::tryAgain)
+            FoodState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
+            FoodState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
             is FoodState.Ready -> {
                 val record = state.record
                 SyncLines(state.sent, state.current)
@@ -146,7 +149,7 @@ private fun Feeding(
 }
 
 @Composable
-private fun Section(
+internal fun Section(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) = Card(Modifier.fillMaxWidth()) {

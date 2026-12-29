@@ -55,13 +55,21 @@ class SavedLogs(
 internal fun UnsavedLogs.toJson(): JSONObject =
     JSONObject()
         .put("logs", JSONArray(logs.map { it.toJson() }))
-        .putOpt("removedFrom", removedFrom?.let { JSONObject().put("uid", it.uid).put("householdId", it.householdId) })
+        .put(
+            "removedFrom",
+            JSONArray(removedFrom.map { JSONObject().put("uid", it.uid).put("householdId", it.householdId) }),
+        )
 
 internal fun unsavedLogsFrom(json: JSONObject): UnsavedLogs =
     UnsavedLogs(
         logs = json.getJSONArray("logs").items().mapNotNull { readable { logFrom(it as JSONObject) } },
         removedFrom =
-            json.optJSONObject("removedFrom")?.let { RemovedFrom(it.getString("uid"), it.getString("householdId")) },
+            json
+                .getJSONArray("removedFrom")
+                .items()
+                .map { it as JSONObject }
+                .map { RemovedFrom(it.getString("uid"), it.getString("householdId")) }
+                .toSet(),
     )
 
 private fun UnsavedLog.toJson(): JSONObject =

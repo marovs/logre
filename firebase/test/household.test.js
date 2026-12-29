@@ -98,15 +98,13 @@ test("only active members can add a dog", async () => {
   await assertFails(setDoc(doc(as("rae"), `${HOME}/dogs/other`), dog("rae")));
 });
 
-test("a household and its members can't be changed or deleted yet", async () => {
+test("nobody can change a household yet, or delete it or a member", async () => {
   await seed(env);
   for (const uid of ["ann", "bo", "max"]) {
-    for (const path of [HOME, `${HOME}/members/bo`]) {
-      const target = doc(as(uid), path);
-      await assertFails(updateDoc(target, { name: "New", ...updated(uid) }));
-      await assertFails(updateDoc(target, { name: "New" }));
-      await assertFails(deleteDoc(target));
+    for (const change of each({ name: "New", minAppVersion: 1000000 })) {
+      await assertFails(updateDoc(doc(as(uid), HOME), { ...change, ...updated(uid) }));
     }
+    for (const path of [HOME, `${HOME}/members/bo`]) await assertFails(deleteDoc(doc(as(uid), path)));
   }
 });
 
@@ -128,7 +126,7 @@ test("households with invalid fields are refused", async () => {
 });
 
 test("members with invalid fields are refused", async () => {
-  const bad = { name: ["", long], status: ["removed", "admin"], joinedAt: "now", extra: 1 };
+  const bad = { name: ["", long], status: ["removed", "admin"], joinedAt: "now", inviteCode: "x", extra: 1 };
   for (const change of each(bad)) await assertFails(foundWith({}, change));
 });
 

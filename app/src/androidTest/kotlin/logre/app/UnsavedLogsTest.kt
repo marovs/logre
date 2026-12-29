@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -68,6 +69,8 @@ class UnsavedLogsTest {
         val session: Session,
     ) {
         val puppy = Samples.puppy(clock.today(session), session.timeZone)
+
+        val home = RemovedFrom(session.uid, session.householdId)
 
         suspend fun all() = checkNotNull(phone.saved.now())
 
@@ -135,7 +138,7 @@ class UnsavedLogsTest {
             withTimeout(60.seconds) {
                 val ann = phones.start()
                 val bo = phones.start()
-                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), clock).open()
+                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), clock).found("Ann")
                 Admin.setMember(session.householdId, bo.uid, "active")
                 ann.store(session, Samples.puppy(clock.today(session), session.timeZone))
                 block(Side(ann, session), Side(bo, session.copy(uid = bo.uid)))
@@ -303,11 +306,7 @@ class UnsavedLogsTest {
             assertTrue(error is RefusedException)
             assertEquals(listOf(State.LOST), bo.states())
             assertEquals("Test", bo.logs().single().dogName)
-            assertNull(
-                bo.phone.writes
-                    .observeLoss()
-                    .first(),
-            )
+            assertTrue(bo.all().removedFrom.isEmpty())
             assertFalse(bo.phone.localCopy.isToBeCleared)
 
             val before = bo.logs().single()
@@ -330,28 +329,98 @@ class UnsavedLogsTest {
             bo.become("removed")
             val again = bo.restarted()
             assertTrue(again.phone.writes.confirm())
-            val loss =
-                checkNotNull(
-                    again.phone.writes
-                        .observeLoss()
-                        .first(),
-                )
-            assertEquals(RemovedFrom(bo.session.uid, bo.session.householdId), loss.household)
-            assertEquals(listOf(State.LOST), loss.logs.map { it.state })
+            assertEquals(setOf(bo.home), again.all().removedFrom)
+            val lost = again.all().told(bo.session.uid).single()
+            assertEquals(ToldLog.Reason.REMOVED, lost.reason)
             assertTrue(again.phone.localCopy.isToBeCleared)
             assertEquals(MealStatus.NotLogged, ann.meal().status)
 
             bo.become("active")
             assertFalse(again.phone.writes.isRemoved(bo.session))
-            assertNull(
-                again.phone.writes
-                    .observeLoss()
-                    .first(),
-            )
+            assertTrue(again.all().removedFrom.isEmpty())
             assertFalse(again.phone.localCopy.isToBeCleared)
-            again.phone.writes.tryAgain(loss.logs.single().id)
+            again.phone.writes.tryAgain(lost.log.id)
             again.until { it.logs.isEmpty() }
             assertEquals(1, ann.meal { it.status is MealStatus.Logged }.entries.size)
+        }
+
+    private fun Side.sessions(settings: DataStore<Preferences>) =
+        FirestoreSessions(phone.auth, phone.firestore, settings, clock) { phone.writes.isRemoved(it) }
+
+    private fun Side.members() = FirestoreMemberRepository(phone.firestore, clock)
+
+    private suspend fun Side.removedWithAnUnsentMeal(by: Side): Side {
+        record()
+        offline()
+        coroutineScope {
+            val left = async { runCatching { give() } }
+            cachedMeal { it.status is MealStatus.Logged }
+            left.cancel()
+        }
+        by.members().remove(by.session, session.uid)
+        return restarted().also {
+            assertTrue(it.phone.writes.confirm())
+            assertTrue(it.phone.localCopy.isToBeCleared)
+        }
+    }
+
+    @Test
+    fun aRemovedPhoneThatIsInvitedBackCanSendWhatWasLostAndKeepsItsCopy() =
+        test { ann, bo ->
+            val settings = newSettings()
+            assertEquals(bo.session, bo.sessions(settings).join(ann.members().invite(ann.session).code, "Bo"))
+            val removed = bo.removedWithAnUnsentMeal(by = ann)
+            val checked = CheckedSessions(removed.sessions(settings), removed.phone.writes, removed.phone.saved)
+            assertTrue(runCatching { checked.open() }.exceptionOrNull() is AccessLostException)
+
+            removed.sessions(settings).join(ann.members().invite(ann.session).code, "Bo")
+            assertTrue(removed.all().removedFrom.isEmpty())
+            assertFalse(removed.phone.localCopy.isToBeCleared)
+            assertEquals(bo.session, checked.open())
+            removed.record()
+
+            val back = removed.restarted()
+            back.phone.localCopy.clearIfAsked(back.phone.firestore, back.phone.saved)
+            assertTrue(back.knowsTheDogOffline())
+            val lost = back.all().told(bo.session.uid).single()
+            assertEquals(ToldLog.Reason.LOST, lost.reason)
+            back.phone.writes.tryAgain(lost.log.id)
+            back.until { it.logs.isEmpty() }
+            assertEquals(1, ann.meal { it.status is MealStatus.Logged }.entries.size)
+        }
+
+    @Test
+    fun aRemovedPhoneThatJoinsAnotherHouseholdSendsNothingThereAndClearsTheOldCopy() =
+        test { ann, bo ->
+            val eve = phones.start()
+            val other = FirestoreSessions(eve.auth, eve.firestore, newSettings(), clock).found("Eve")
+            eve.store(other, Samples.puppy(clock.today(other), other.timeZone))
+            val settings = newSettings()
+            bo.sessions(settings).join(ann.members().invite(ann.session).code, "Bo")
+            val removed = bo.removedWithAnUnsentMeal(by = ann)
+
+            val code = FirestoreMemberRepository(eve.firestore, clock).invite(other).code
+            val new = Side(removed.phone, removed.sessions(settings).join(code, "Bo"))
+            assertEquals(other.householdId, new.session.householdId)
+            val lost = new.all().told(new.session.uid).single()
+            assertEquals(ToldLog.Reason.REMOVED, lost.reason)
+            assertEquals(MealStatus.NotLogged, new.meal().status)
+
+            new.phone.writes.tryAgain(lost.log.id)
+            new.until { it.logs.single().run { state == State.LOST && writes != lost.log.writes } }
+            for (side in listOf(ann, new)) assertEquals(MealStatus.NotLogged, side.meal().status)
+
+            new.give()
+            new.until { it.logs.size == 1 }
+            val next = Side(phones.restart(new.phone), new.session)
+            next.phone.localCopy.clearIfAsked(next.phone.firestore, next.phone.saved)
+            assertFalse(next.phone.localCopy.isToBeCleared)
+            assertFalse(Side(next.phone, bo.session).knowsTheDogOffline())
+            assertEquals(1, next.meal { it.status is MealStatus.Logged }.entries.size)
+
+            FirestoreMemberRepository(eve.firestore, clock).remove(other, bo.session.uid)
+            assertTrue(next.phone.writes.isRemoved(next.session))
+            assertEquals(setOf(bo.home, next.home), next.all().removedFrom)
         }
 
     @Test
@@ -363,7 +432,7 @@ class UnsavedLogsTest {
                 .first { it.current && it.value.isNotEmpty() }
             bo.become("removed")
             assertTrue(runCatching { bo.give() }.exceptionOrNull() is RefusedException)
-            bo.until { it.removedFrom != null }
+            bo.until { it.removedFrom.isNotEmpty() }
             val again = bo.restarted()
             again.phone.localCopy.clearIfAsked(again.phone.firestore, again.phone.saved)
             assertFalse(again.phone.localCopy.isToBeCleared)
@@ -386,13 +455,13 @@ class UnsavedLogsTest {
             left.cancel()
             ann.phone.localCopy.clearOnNextStart()
             val unsent = ann.restarted()
-            unsent.phone.saved.change { it.copy(removedFrom = RemovedFrom(ann.session.uid, ann.session.householdId)) }
+            unsent.phone.saved.change { it.copy(removedFrom = setOf(ann.home)) }
             unsent.phone.localCopy.clearIfAsked(unsent.phone.firestore, unsent.phone.saved)
             assertTrue(unsent.phone.localCopy.isToBeCleared)
             assertTrue(unsent.phone.writes.confirm())
             assertTrue(unsent.logs().isEmpty())
 
-            unsent.phone.saved.change { it.copy(removedFrom = null) }
+            unsent.phone.saved.change { it.copy(removedFrom = emptySet()) }
             val member = unsent.restarted()
             member.phone.localCopy.clearIfAsked(member.phone.firestore, member.phone.saved)
             assertTrue(member.knowsTheDogOffline())
@@ -408,7 +477,7 @@ class UnsavedLogsTest {
                 val error = withTimeoutOrNull(20.seconds) { runCatching { read() }.exceptionOrNull() }
                 assertTrue("$error", error is AccessLostException)
             }
-            bo.until { it.removedFrom == RemovedFrom(bo.session.uid, bo.session.householdId) }
+            bo.until { bo.home in it.removedFrom }
             assertTrue(bo.phone.localCopy.isToBeCleared)
         }
 
@@ -419,7 +488,7 @@ class UnsavedLogsTest {
             val folder = newFile("folder")
             val full = Phone(bo.phone.auth, bo.phone.firestore, bo.phone.saved, LocalCopy(folder.resolve("marker")))
             assertFalse(full.writes.isRemoved(bo.session))
-            assertNull(full.writes.observeLoss().first())
+            assertTrue(bo.all().removedFrom.isEmpty())
             assertTrue(folder.mkdir())
             assertTrue(full.writes.isRemoved(bo.session))
             assertTrue(full.localCopy.isToBeCleared)
@@ -456,11 +525,7 @@ class UnsavedLogsTest {
             assertTrue(again.phone.writes.confirm())
             assertFalse(again.phone.writes.isRemoved(bo.session))
             assertEquals(listOf(State.SENT), again.states())
-            assertNull(
-                again.phone.writes
-                    .observeLoss()
-                    .first(),
-            )
+            assertTrue(again.all().removedFrom.isEmpty())
             assertFalse(again.phone.localCopy.isToBeCleared)
 
             val observed = again.phone.writes.observe()
@@ -671,7 +736,8 @@ class UnsavedLogsTest {
                 State.OVERTAKEN,
                 "Ada",
             )
-        val logs = UnsavedLogs(State.entries.map { log.copy(state = it, dogName = null) } + log, RemovedFrom("a", "b"))
+        val logs =
+            UnsavedLogs(State.entries.map { log.copy(state = it, dogName = null) } + log, setOf(RemovedFrom("a", "b")))
         assertEquals(logs, unsavedLogsFrom(JSONObject(logs.toJson().toString())))
     }
 }

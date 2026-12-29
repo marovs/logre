@@ -32,7 +32,7 @@ class TwoPhonesTest {
     private val dinner = MealKey(LocalDate.now(clock), "dinner")
 
     private suspend fun foundHousehold(phone: Phone) =
-        FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).open()
+        FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).found("Test")
 
     private suspend fun Phone.log(
         session: Session,

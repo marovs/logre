@@ -51,6 +51,8 @@ sealed interface DogState {
 
     data object AccessLost : DogState
 
+    data object NoStorage : DogState
+
     data class Ready(
         val session: Session,
         val dogs: List<Dog>,
@@ -197,6 +199,7 @@ class DogViewModel(
             when (it) {
                 is NoConnectionException -> emit(DogState.CannotStart)
                 is AccessLostException -> emit(DogState.AccessLost)
+                is StorageException -> emit(DogState.NoStorage)
                 else -> throw it
             }
         }

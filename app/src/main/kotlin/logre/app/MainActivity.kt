@@ -22,7 +22,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            LogreTheme { WithUnsaved((application as LogreApplication).writes) { Logre() } }
+            LogreTheme {
+                WithUnsaved((application as LogreApplication).writes) {
+                    val start: StartViewModel = viewModel(factory = StartViewModel.Factory)
+                    StartScreen(start) { household -> Logre(household, onJoin = { start.open(StartStep.JOIN) }) }
+                }
+            }
         }
     }
 
@@ -44,14 +49,21 @@ private fun WithUnsaved(
     UnsavedBar(unsaved, logs::tryAgain, logs::forget)
 }
 
-private enum class Screen { TODAY, DOGS, FOOD_FROM_TODAY, FOOD_FROM_DOGS }
+private enum class Screen { TODAY, HOUSEHOLD, DOGS, FOOD_FROM_TODAY, FOOD_FROM_DOGS }
 
-/** The dog that is shown follows along from screen to screen. */
+/**
+ * The dog that is shown follows along from screen to screen. Joining gives new view models, so that nothing from another
+ * household is left in them.
+ */
 @Composable
 private fun Logre(
-    today: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
-    dogs: DogViewModel = viewModel(factory = DogViewModel.Factory),
-    food: FoodViewModel = viewModel(factory = FoodViewModel.Factory),
+    present: SavedHousehold.Present,
+    onJoin: () -> Unit,
+    id: String = "${present.session.householdId} ${present.joinedAt}",
+    today: TodayViewModel = viewModel(key = "today $id", factory = TodayViewModel.Factory),
+    dogs: DogViewModel = viewModel(key = "dogs $id", factory = DogViewModel.Factory),
+    food: FoodViewModel = viewModel(key = "food $id", factory = FoodViewModel.Factory),
+    household: HouseholdViewModel = viewModel(key = "household $id", factory = HouseholdViewModel.Factory),
 ) {
     var screen by rememberSaved { Screen.TODAY }
     when (screen) {
@@ -65,8 +77,11 @@ private fun Logre(
                     food.select(dogId)
                     screen = Screen.FOOD_FROM_TODAY
                 },
+                onHousehold = { screen = Screen.HOUSEHOLD },
+                onJoin = onJoin,
                 viewModel = today,
             )
+        Screen.HOUSEHOLD -> HouseholdScreen({ screen = Screen.TODAY }, onJoin, household)
         Screen.DOGS ->
             DogScreen(
                 onBack = {
@@ -77,9 +92,10 @@ private fun Logre(
                     food.select(dogId)
                     screen = Screen.FOOD_FROM_DOGS
                 },
+                onJoin = onJoin,
                 viewModel = dogs,
             )
-        Screen.FOOD_FROM_TODAY -> FoodScreen(onBack = { screen = Screen.TODAY }, viewModel = food)
-        Screen.FOOD_FROM_DOGS -> FoodScreen(onBack = { screen = Screen.DOGS }, viewModel = food)
+        Screen.FOOD_FROM_TODAY -> FoodScreen(onBack = { screen = Screen.TODAY }, onJoin, food)
+        Screen.FOOD_FROM_DOGS -> FoodScreen(onBack = { screen = Screen.DOGS }, onJoin, food)
     }
 }

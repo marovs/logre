@@ -241,8 +241,8 @@ data class ToldLog(
 /** Oldest first. */
 data class UnsavedLogs(
     val logs: List<UnsavedLog> = emptyList(),
-    /** Set when the server has said that this phone was removed from its household. */
-    val removedFrom: RemovedFrom? = null,
+    /** The households that the server has said this phone was removed from, until it is let back in. */
+    val removedFrom: Set<RemovedFrom> = emptySet(),
 ) {
     /** What somebody has to be told about, when this phone is signed in as [uid]. */
     fun told(uid: String?): List<ToldLog> = logs.mapNotNull { log -> reason(log, uid)?.let { ToldLog(log, it) } }
@@ -253,7 +253,7 @@ data class UnsavedLogs(
     ): ToldLog.Reason? =
         when {
             log.state == UnsavedLog.State.SENT && log.uid == uid -> null
-            removedFrom == RemovedFrom(log.uid, log.householdId) -> ToldLog.Reason.REMOVED
+            RemovedFrom(log.uid, log.householdId) in removedFrom -> ToldLog.Reason.REMOVED
             log.state == UnsavedLog.State.OVERTAKEN -> ToldLog.Reason.OVERTAKEN
             log.uid != uid -> ToldLog.Reason.SIGNED_OUT
             log.state == UnsavedLog.State.AGAIN -> ToldLog.Reason.SENT_AGAIN
@@ -334,7 +334,7 @@ data class UnsavedLogs(
     ): UnsavedLogs =
         copy(
             logs = logs.map { if (it.id in ids && it.isWaiting) it.copy(state = UnsavedLog.State.LOST) else it },
-            removedFrom = from,
+            removedFrom = removedFrom + from,
         )
 }
 

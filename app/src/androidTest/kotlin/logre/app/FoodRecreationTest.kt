@@ -75,12 +75,12 @@ class FoodRecreationTest {
     fun setUp() {
         waiting {
             phone = phones.start()
-            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).open()
+            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).found("Test")
             for (name in listOf("Ada", "Bob")) phone.store(session, puppy(name))
         }
         saved = SavedStateHandle()
         viewModel = newViewModel()
-        screen.setContent { FoodScreen(onBack = {}, viewModel) }
+        screen.setContent { FoodScreen(onBack = {}, onJoin = {}, viewModel) }
         viewModel.select("Bob")
         waitFor("Bob")
         waitFor(text(R.string.change_amount))

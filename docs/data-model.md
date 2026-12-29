@@ -44,14 +44,24 @@ The detailed design behind the data model section of [plan.md](plan.md). Where t
 | `name` | text | Only you can change yours |
 | `status` | `active` or `removed` | |
 | `joinedAt` | timestamp | |
-| `inviteCode`? | text | Missing for the founder |
+| `inviteCode`? | text | The code they last came in with. Missing for a founder who never left |
 | `removedBy`?, `removedAt`? | | |
 
 **You can't remove yourself.** That guarantees that somebody is always left in the household. If two people remove each other at the same time, the first to reach the server wins.
 
 ### `invites/{code}`
 
-`householdId`, `householdName`, `createdBy`, `expiresAt` (at most 24 hours ahead), `usedBy`?, `usedAt`?. The code is 12 characters without I, L, O and U, which are easy to misread.
+`householdId`, `householdName`, `createdBy`, `makerCode`?, `expiresAt` (at most 24 hours ahead), `usedBy`?, `usedAt`?. The code is 12 characters without I, L, O and U, which are easy to misread. The app makes invites that last 12 hours, so that a phone whose clock is some hours ahead isn't refused. An invite can't be taken back, only expire or be used. Removing the person who made it also stops it, for good: `makerCode` is the maker's own `inviteCode` when the invite was made, missing if the maker has none, and the invite only works while the two are the same. Everyone who comes back has a new one.
+
+Anyone with the code gets in, so it is kept in memory only, copied only when asked for, hidden from the recent apps, and read only in transactions, which leave no trace in the log or in Firestore's copy on the phone.
+
+### Getting a household
+
+- **Founding or joining is a choice**, and only one of them runs at a time. A founding that nobody waits for any more is not taken into use, so the person can join instead. The app never finishes it without a tap. At the next start it shows the form with the name filled in, and the person can go back and join instead. The household it may have created is empty and stays unused.
+- **Joining again is safe.** If the answer was lost but the phone got in, the same code or a new one finds that out, and a new one is not spent.
+- **A phone that has a household can't join another one**, because that would hide what is there. The invite is not used. It can when it has lost access: it was removed, or Android has lost its identity. Whoever is in the wrong household, or wants a new one, must clear the app's data. The app says so, and that anything not sent is lost.
+- **An identity lost before the first household was finished** starts over with a new one, because nothing can have been stored yet.
+- **A full phone** fails before the invite is used, and is told that it is full, not that access is lost.
 
 ### `dogs/{id}`
 
@@ -143,7 +153,7 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 
 ### Only on the phone
 
-Household ID, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, and which notices about changed food have been closed.
+Household ID and time zone, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, and which notices about changed food have been closed.
 
 ## How a phone works out the plan
 
@@ -236,7 +246,9 @@ Ties go to the newest `createdAt`, then the ID.
 | Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
 | Correct an event or food | The changed fields | Yes |
 | Undo | `deletedAt` | Yes |
+| Change your name | `name`, in a transaction | No |
 | Invite | Invite | No |
+| Remove someone | `status`, `removedBy`, `removedAt`, in a transaction | No. A removal in a queue would look done without being so |
 | Join | Member and invite, in a transaction | No |
 | Replace a phone | Old member removed and invite created, together. Then join | No |
 
@@ -261,7 +273,10 @@ The other weights and settings are read just before the transaction, because a t
 
 Lost logs that it builds on go first, such as the meal behind a note about leftovers. Weights and settings are stamped with the new time, so that Today tells the others about changed food. When the dog was weighed or fed stays as it was.
 
-**When this phone was removed.** Only the server's own record of the member, with the status `removed`, counts as proof. A refusal, a full disk, no connection or a lost sign-in never does. The logs are then marked as lost, and Firestore's copy is cleared the next time the app starts, because Firestore can't clear it while in use. Nothing is cleared while a log is still waiting. If clearing fails, the next start tries again. The list of lost logs stays until the person removes them from it, and they can be sent if the phone is let back in.
+**When this phone was removed.** Only the server's own record of the member, with the status `removed`, counts as proof. A refusal, a full disk, no connection or a lost sign-in never does. The logs are then marked as lost, and Firestore's copy is cleared the next time the app starts, because Firestore can't clear it while in use. Nothing is cleared while a log is still waiting. If clearing fails, the next start tries again. The list of lost logs stays until the person removes them from it.
+
+- **Let back in with a new invite,** the phone asks the server before it takes the household into use. It then keeps its copy, and the lost logs can be sent.
+- **In another household instead,** the lost logs still belong to the old one, and can only be sent there. The next start clears the old household's data once nothing is waiting. The new one is then read from the server again.
 
 **When the phone has lost its sign-in** it can neither send nor check anything, and an anonymous person can't sign in again. The list then shows every log that wasn't confirmed, says why, and clears nothing. If the phone can't read the list itself, the bar says so, and the job tries again later.
 
@@ -306,7 +321,7 @@ An offline phone can't know that someone else fed the dog. Today says so wheneve
 
 | | Read | Create | Change |
 |---|---|---|---|
-| Household | Members | Anyone, with themselves as first member | Members. Versions only go up |
+| Household | Members | Anyone, with themselves as first member | Nobody yet. Later members, and versions only go up |
 | Member | Members, and yourself | Yourself, as founder or with a valid invite | Your name. Removing others. Returning with a new invite |
 | Invite | Anyone with the exact code. No listing | Members | Claiming it while joining |
 | Dog, weight, food, event, body check, health | Members | Members, as themselves | Members |
@@ -324,7 +339,7 @@ An offline phone can't know that someone else fed the dog. Today says so wheneve
 <details>
 <summary>Full rules</summary>
 
-This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in three places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt` is a time, and a meal entry, its answer and a bag reading hold only known fields.
+This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in these places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt`, `removedAt` and `usedAt` are times, a meal entry, its answer and a bag reading hold only known fields, a founder has no invite code, and an invite holds the code its maker came in with. Changing a household has not been moved, because the app doesn't do it yet. The feature that needs it must allow only the fields it writes, and limit `minAppVersion`: as written below, any member can raise it so far that every phone is locked out for good. It leaves out one check that could never decide anything: that a returning member's code differs from the last one, since a used code is refused anyway.
 
 ```
 rules_version = '2';

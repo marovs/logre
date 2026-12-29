@@ -28,8 +28,6 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -368,13 +366,6 @@ class NotedWrites(
             if (e.code in PASSING || isRemoved(log.uid, log.householdId)) null else Outcome.Not(UnsavedLog.State.LOST)
         }
 
-    override fun observeLoss(): Flow<LostAccess?> =
-        saved.observe().filterNotNull().map { logs ->
-            logs.removedFrom?.let { from ->
-                LostAccess(from, logs.told(from.uid).filter { it.reason == ToldLog.Reason.REMOVED }.map { it.log })
-            }
-        }
-
     override suspend fun isRemoved(session: Session): Boolean = isRemoved(session.uid, session.householdId)
 
     /** A removed member may still read their own record. Everything but that record leaves things as they were. */
@@ -387,18 +378,22 @@ class NotedWrites(
         when (status) {
             "removed" -> {
                 val known = saved.now() ?: return false
-                if (known.removedFrom != from && !localCopy.clearOnNextStart()) return false
+                if (from !in known.removedFrom && !localCopy.clearOnNextStart()) return false
                 val refused = known.logs.filter { it.uid == uid && it.householdId == householdId }
                 update { it.removed(from, refused.map { log -> log.id }.toSet()) }
             }
-            "active" ->
-                if (saved.now()?.removedFrom == from) {
-                    localCopy.keep()
-                    update { it.copy(removedFrom = null) }
+            "active" -> {
+                val others = saved.now()?.removedFrom.orEmpty() - from
+                if (isKnownRemoved(from)) {
+                    if (others.isEmpty()) localCopy.keep()
+                    update { it.copy(removedFrom = it.removedFrom - from) }
                 }
+            }
         }
-        return saved.now()?.removedFrom == from
+        return isKnownRemoved(from)
     }
+
+    private suspend fun isKnownRemoved(from: RemovedFrom) = from in saved.now()?.removedFrom.orEmpty()
 
     private suspend fun statusOnServer(from: RemovedFrom): String? =
         try {

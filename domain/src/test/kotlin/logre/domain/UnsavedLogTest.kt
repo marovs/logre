@@ -228,7 +228,7 @@ class UnsavedLogTest {
     fun `a log by somebody the phone isn't signed in as is told about, whatever became of it`() {
         fun reasons(
             uid: String?,
-            from: RemovedFrom? = null,
+            from: Set<RemovedFrom> = emptySet(),
         ) = UnsavedLogs(UnsavedLog.State.entries.map { log(it.name, weight("w", at(0)), state = it) }, from)
             .told(uid)
             .associate { it.log.state to it.reason }
@@ -249,7 +249,7 @@ class UnsavedLogTest {
                 assertEquals(ToldLog.Reason.SIGNED_OUT, told[state])
             }
         }
-        assertEquals(setOf(ToldLog.Reason.REMOVED), reasons("ann", RemovedFrom("ann", "home")).values.toSet())
+        assertEquals(setOf(ToldLog.Reason.REMOVED), reasons("ann", setOf(RemovedFrom("ann", "home"))).values.toSet())
     }
 
     @Test
@@ -346,6 +346,16 @@ class UnsavedLogTest {
     }
 
     @Test
+    fun `a log from a household that the phone lost stays there after a second removal`() {
+        val logs = UnsavedLogs(listOf(log("x", weight("w", at(0)), state = lost)))
+        val twice =
+            logs
+                .removed(RemovedFrom("ann", "home"), emptySet())
+                .removed(RemovedFrom("ann", "other"), emptySet())
+        assertEquals(ToldLog.Reason.REMOVED, twice.told("ann").single().reason)
+    }
+
+    @Test
     fun `a removed phone has nothing left to wait for`() {
         val from = RemovedFrom("ann", "home")
         val logs = UnsavedLogs(listOf(log("w", weight("w", at(0)))))
@@ -355,7 +365,7 @@ class UnsavedLogTest {
         val removed = logs.removed(from, setOf("w"))
         assertFalse(removed.hasWaiting)
         assertEquals(listOf("w"), removed.told("ann").map { it.log.id })
-        assertEquals(from, removed.removedFrom)
+        assertEquals(setOf(from), removed.removedFrom)
         assertTrue(logs.removed(from, emptySet()).hasWaiting)
     }
 

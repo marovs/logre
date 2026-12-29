@@ -32,7 +32,7 @@ class LocalCopy(
     ) {
         if (!isToBeCleared) return
         val logs = saved.now() ?: return
-        if (logs.removedFrom == null || logs.hasWaiting) return
+        if (logs.removedFrom.isEmpty() || logs.hasWaiting) return
         try {
             firestore.clearPersistence().await()
             keep()

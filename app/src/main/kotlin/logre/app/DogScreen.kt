@@ -41,7 +41,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import logre.domain.AdultWeight
 import logre.domain.AdultWeightQuestion
 import logre.domain.Dog
@@ -64,7 +63,8 @@ import java.time.ZoneId
 fun DogScreen(
     onBack: () -> Unit,
     onFood: (String) -> Unit,
-    viewModel: DogViewModel = viewModel(factory = DogViewModel.Factory),
+    onJoin: () -> Unit,
+    viewModel: DogViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refused by viewModel.refused.collectAsStateWithLifecycle()
@@ -74,7 +74,7 @@ fun DogScreen(
     val open = form
     if (open == null || state is DogState.AccessLost) {
         BackHandler(onBack = onBack)
-        DogContent(state, refused, notice, kept, viewModel, onFood, onBack)
+        DogContent(state, refused, notice, kept, viewModel, onFood, onJoin, onBack)
     } else {
         val ready = state as? DogState.Ready
         val now = ready?.shown?.takeIf { it.dog.id == open.before?.dog?.id }
@@ -105,6 +105,7 @@ fun DogContent(
     kept: KeptWeight?,
     actions: DogActions,
     onFood: (String) -> Unit,
+    onJoin: () -> Unit,
     onBack: () -> Unit,
 ) {
     val shown = (state as? DogState.Ready)?.shown
@@ -121,7 +122,8 @@ fun DogContent(
             when (state) {
                 DogState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 DogState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
-                DogState.AccessLost -> Problem(stringResource(R.string.access_lost), actions::tryAgain)
+                DogState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
+                DogState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
                 is DogState.Ready -> {
                     Trust(state)
                     when {
