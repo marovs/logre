@@ -82,7 +82,7 @@ Everything below lives inside a dog.
 
 - A change that gives another weight in use adds an entry with who made it and when. `grams` is missing when no weight was in use.
 - A change that doesn't leaves the list as it is, so that the notice about an earlier change stays, with the right name. A new weight then gets an empty list.
-- Entries older than two days are left out when a new one is added.
+- Entries older than two days are left out when a new one is added. Of more than five, the first and the latest four are kept.
 - When one change writes two weights, both get the same entry, and the household gets one notice.
 - A list that is missing or can't be read means that nobody knows. That is not the same as an empty one. The weight itself is still used.
 
@@ -224,8 +224,10 @@ Ties go to the newest `createdAt`, then the ID.
 **5. What changed.** For two days, Today shows what gave the dog other grams, and who did it. `recentChanges` works this out.
 - **A setting:** by taking that one change back and calculating again. With several changes at once the dog may never have got those grams, so the label is *without this change*. Undo sets or removes `deletedAt`.
 - **A weight:** by calculating with the weight in `usedBefore`, and today's settings, beside the one in use now. There is no notice when the grams are the same, such as for a no to a weight that was waiting, a corrected weight that nothing depends on, or a yes that only keeps the food as it is.
+- **A change that was taken back:** when a later change of the same weight puts the weight in use back to what it was, the changes between are not told about again. Examples are a mistyped weight that was deleted, and a no that got a yes. The change that put it back is still told about. If the food is another than two days ago, there is always at least one notice, so a change that was taken back is told about when nothing else would be.
+- **More than five changes of one weight in two days** that each gave another weight in use: the list keeps the first and the latest four. The app can then tell about a change that was taken back. That is accepted, because telling once too often is better than silence.
 - **A weight without `usedBefore`:** the notice says that a weight was changed, without old grams, Undo, or a claim that the food changed.
-- **Undo of a weight** is offered for one that was logged, deleted or refused, when that is the last thing that happened to it. The app first works out that it puts back the weight that was in use before, as the record is now. A newer weight can make that impossible. A corrected weight has no Undo, because its own old figure isn't stored. A restored one looks the same as a corrected one, so it has none either.
+- **Undo of a weight** is offered for one that was logged, deleted or refused, when that is the last thing that happened to it. The app first works out that it puts back the weight that was in use before, as the record is now. A newer weight can make that impossible. It never gives another weight a yes. It gives the refused weight its yes back only when that weight itself comes into use, and no other weight has been changed since. A corrected weight has no Undo, because its own old figure isn't stored. A restored one looks the same as a corrected one, so it has none either.
 - **Before all of it:** with several changes, `foodsBefore` adds one line with what the dog got before the first of them. That line is left out when a food has been corrected since, when a changed weight has no `usedBefore`, or when a weight and the adult weight or life stage have both changed.
 
 Which notices a person has closed is kept on the phone. Two phones that change weights offline at the same time each note what they saw, so a notice can then be missing or have the wrong old grams. The food is right all the same.
@@ -278,6 +280,7 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 - A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
 - A field that somebody has given a newer value since has not been lost. A field that this phone has written again no longer counts for the first write.
 - Each write also remembers what the document was before this phone's own changes that weren't confirmed yet. If the server has any of those values, the write is lost. So is everything in an entry that isn't in the meal, because nobody can remove one.
+- When a waiting log is replaced by one that was built on it, its entry in `usedBefore` moves along. Otherwise each log keeps its own list, so trying again never sends a newer one.
 - `usedBefore` isn't compared, because it says nothing about whether the weight arrived.
 - When it can't be told whether a write was refused or changed back, the app says that it wasn't saved. Asking once too often is better than losing a log in silence.
 
