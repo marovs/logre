@@ -11,6 +11,7 @@ private const val FEWEST_POOR_DAYS = 3
 private const val CLEARLY_LESS_PERCENT = 10
 private const val TOO_MUCH_LESS_PERCENT = 30
 private const val COMPARABLE_PLAN_PERCENT = 10
+private const val WEIGHT_LASTS_DAYS = 30L
 
 /** The dog has left clearly some of its food for several days. Nothing changes until a person says so. */
 data class PoorAppetite(
@@ -19,9 +20,23 @@ data class PoorAppetite(
     /** Of what was planned on the counted days. What nobody noted counts as eaten. */
     val leftPercent: Int,
     val amount: Amount,
-    /** Null when the dog should be weighed again, or see a vet, before anybody feeds it less. */
+    /** Null when there are [reasons] not to feed the dog less. */
     val proposed: Amount?,
+    val reasons: Set<NoLessFood> = emptySet(),
 ) : Serializable
+
+/** Why no smaller amount is offered. */
+enum class NoLessFood {
+    TOO_MUCH_LEFT,
+    LOST_WEIGHT,
+    BEHIND_IN_GROWTH,
+    NO_GROWTH_CURVE,
+    BELOW_TARGET,
+    WEIGHT_WAITS,
+    NEW_WEIGHT_NEEDED,
+    NOTHING_TO_COMPARE_WITH,
+    AT_THE_LIMIT,
+}
 
 private fun Double.toPercent() = (this * 100).roundToInt()
 
@@ -40,14 +55,28 @@ fun DogRecord.poorAppetite(
             .map { today.minusDays(it) }
             .filter { it > changed }
             .mapNotNull { date -> leftOn(logged.filter { it.key.date == date }, plan) }
-    val poorDays = left.count { it.toPercent() >= CLEARLY_LESS_PERCENT }
-    if (poorDays < FEWEST_POOR_DAYS || left.average().toPercent() < CLEARLY_LESS_PERCENT) return null
+    val poor = left.filter { it.toPercent() >= CLEARLY_LESS_PERCENT }
+    if (poor.size < FEWEST_POOR_DAYS || left.average().toPercent() < CLEARLY_LESS_PERCENT) return null
+    val less = amount.times(1 - left.average())
+    val reasons =
+        buildSet {
+            val isTooMuch = poor.average().toPercent() > TOO_MUCH_LESS_PERCENT
+            if (isTooMuch) add(NoLessFood.TOO_MUCH_LEFT)
+            addAll(weightReasons(plan, today))
+            when {
+                plan.estimate !is Estimate.Calculated -> add(NoLessFood.NOTHING_TO_COMPARE_WITH)
+                isTooMuch -> Unit
+                less == null || less.isUnusual(plan.estimate) || with(less).plan(today) !is DayPlan.Calculated ->
+                    add(NoLessFood.AT_THE_LIMIT)
+            }
+        }
     return PoorAppetite(
-        poorDays = poorDays,
+        poorDays = poor.size,
         countedDays = left.size,
         leftPercent = left.average().toPercent(),
         amount = amount,
-        proposed = amount.times(1 - left.average())?.takeIf { mayPropose(it, plan, today, left.average()) },
+        proposed = less.takeIf { reasons.isEmpty() },
+        reasons = reasons,
     )
 }
 
@@ -97,33 +126,40 @@ private fun Amount.times(factor: Double): Amount? =
             (dailyKcal * factor).roundToInt().takeIf { it in 1..<dailyKcal }?.let { Amount.Pinned(it) }
     }
 
-private fun DogRecord.mayPropose(
-    proposed: Amount,
+private fun DogRecord.weightReasons(
     plan: DayPlan.Calculated,
     today: LocalDate,
-    left: Double,
-): Boolean =
-    left.toPercent() <= TOO_MUCH_LESS_PERCENT &&
-        !proposed.isUnusual(plan.estimate) &&
-        plan.weights?.question == null &&
-        weightAllowsLess(today) &&
-        (!isLowered(plan.estimate) || isWeighedSinceTheAmountWasSet()) &&
-        with(proposed).plan(today) is DayPlan.Calculated
-
-/** Not for a puppy that has lost weight or is behind today, nor for an adult dog below its target. */
-private fun DogRecord.weightAllowsLess(today: LocalDate): Boolean {
-    val newest = newestWeight ?: return false
-    val inUse = review?.inUse ?: return false
-    return when (val stage = lifeStage) {
-        null -> false
-        is LifeStage.Adult -> newest.grams >= stage.targetGrams
-        LifeStage.Puppy -> {
-            val accepted = review.weights.filter { it.outcome == WeightOutcome.ACCEPTED }
-            val expected = expectedOn(today) ?: return false
-            accepted.none { it.weight.grams > newest.grams } && inUse.grams >= expected.first
+): Set<NoLessFood> {
+    val newest = newestWeight ?: return setOf(NoLessFood.NEW_WEIGHT_NEEDED)
+    val weighedOn = newest.measuredAt.atZone(householdZone).toLocalDate()
+    val mustBeWeighed =
+        weighedOn < today.minusDays(WEIGHT_LASTS_DAYS) ||
+            (isLowered(plan.estimate) && !isWeighedSinceTheAmountWasSet())
+    return buildSet {
+        when (val stage = lifeStage) {
+            null -> add(NoLessFood.NOTHING_TO_COMPARE_WITH)
+            is LifeStage.Adult -> if (newest.grams < stage.targetGrams) add(NoLessFood.BELOW_TARGET)
+            LifeStage.Puppy -> addAll(puppyReasons(newest, today))
         }
+        if (review?.question != null) add(NoLessFood.WEIGHT_WAITS)
+        if (mustBeWeighed) add(NoLessFood.NEW_WEIGHT_NEEDED)
     }
 }
+
+private fun DogRecord.puppyReasons(
+    newest: Weight,
+    today: LocalDate,
+): Set<NoLessFood> =
+    buildSet {
+        val accepted = review?.weights.orEmpty().filter { it.outcome == WeightOutcome.ACCEPTED }
+        if (accepted.any { it.weight.grams > newest.grams }) add(NoLessFood.LOST_WEIGHT)
+        val expected = expectedOn(today)
+        val inUse = review?.inUse
+        when {
+            expected == null -> add(NoLessFood.NO_GROWTH_CURVE)
+            inUse != null && inUse.grams < expected.first -> add(NoLessFood.BEHIND_IN_GROWTH)
+        }
+    }
 
 /** Lower than calculated, or than an amount somebody has used before. */
 private fun DogRecord.isLowered(estimate: Estimate): Boolean {

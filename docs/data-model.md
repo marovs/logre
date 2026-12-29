@@ -117,7 +117,7 @@ Each entry holds:
 
 The app asks *same meal* or *fed twice* when two or more current entries are given. A skipped entry beside one that was given asks nothing, because the dog was fed. Logging again changes `loggedAt`, so the question comes back. A correction doesn't.
 
-*Same meal* counts the earliest entry. The card shows the time and amounts of the other one too, because a later correction can contradict the answer. A note about leftovers counts whichever entry it is on. If two notes differ, neither counts. Unanswered questions from earlier days stay openly on Today, with their date, as long as Today reads that day. More food at the same meal by the same person is logged as an extra.
+*Same meal* counts the earliest entry. The card shows the time and amounts of the other one too, because a later correction can contradict the answer. A note about leftovers counts whichever entry it is on. If two notes differ, the higher one counts. Unanswered questions from earlier days stay openly on Today, with their date, as long as Today reads that day. So do answered ones, behind *Show earlier meals*, so that the answer can be changed. More food at the same meal by the same person is logged as an extra.
 
 ### `events/{id}`
 
@@ -192,15 +192,17 @@ Ties go to the newest `createdAt`, then the ID.
 - A whole day counts as eaten when a meal is logged by several without an answer, was answered as *fed twice*, or can't be read. Leaving it out would make the poor days weigh too much. A day is left out only when nothing usable is logged.
 - A day is poor when at least 10% was left. The app proposes the matching amount after three poor days, if at least 10% was left of all counted days together. 50 of 500 kcal left gives 10% less than now.
 - Only days after the amount, food mix, life stage, treat share or a food in use was last changed count. Otherwise the same leftovers would lower the food twice. Declining saves the same amount again, which starts the count over.
-- No smaller amount is offered in the cases below. The app then says to weigh the dog and talk to a vet.
-  - More than 30% was left, or the result would be more than 30% from the estimate.
+- No smaller amount is offered in the cases below. The app then gives each reason that applies (`NoLessFood`) and says to talk to a vet.
+  - More than 30% was left on average on the poor days alone. Days when the dog ate well must not hide that it suddenly leaves half. The size of a suggestion still uses all counted days.
+  - The result would be more than 30% from the estimate, there is no estimate, or a meal would be 0 g.
   - A weight waits for an answer.
   - A puppy's newest weight that nobody has refused is lower than an earlier accepted one, also when the difference is too small to ask about.
   - The weight in use is below what a puppy is expected to weigh *today*, not on the day it was weighed. Before week 8 there is no curve, so nothing is offered.
   - An adult dog's newest weight is below its target.
+  - The newest weight is more than 30 days old.
   - The amount in force is lower than calculated or than an earlier amount, and the dog hasn't been weighed since it was set.
 
-**5. What changed.** For two days, Today shows each setting or weight that gives other grams than without it, and who did it. `recentChanges` works this out by taking that one change back and calculating again, so nothing extra is stored. With several changes at once the dog may never have got those grams, so the label is *without this change*. `foodsBefore` then adds one line with what it got before the first of them. That line is left out when a food or an old weight has been corrected since, because the old figure isn't stored. A yes that only keeps the weight in use gives no notice. Undo sets or removes `deletedAt`. Which notices a person has closed is kept on the phone.
+**5. What changed.** For two days, Today shows each setting or weight that gives other grams than without it, and who did it. `recentChanges` works this out by taking that one change back and calculating again, so nothing extra is stored. With several changes at once the dog may never have got those grams, so the label is *without this change*. `foodsBefore` then adds one line with what it got before the first of them. That line is left out when a food or an old weight has been corrected since, because the old figure isn't stored. A yes stored together with a change of another weight only keeps the food as it is, and gives no notice. Undo sets or removes `deletedAt`. Which notices a person has closed is kept on the phone.
 
 **6. Around midnight.** Until 04:00 on the household's clock, Today also shows yesterday's meals that nobody has logged. *Given* on a meal that is also missing from yesterday asks which day is meant. The answer keeps the time of the tap, and the question is dropped when the date changes. A time typed before 04:00 belongs to the night after, for meals from noon on.
 

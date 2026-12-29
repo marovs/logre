@@ -502,6 +502,9 @@ class TodayViewModelTest {
             viewModel.answer("Ada", asked, Resolution.Answer.SAME)
             runCurrent()
             assertEquals(emptyList(), viewModel.day().unanswered)
+            clock.now = clock.now.plusSeconds(86_400)
+            advanceTimeBy(1.minutes)
+            assertEquals(listOf(dinner.meal.key), viewModel.day().answered.map { it.meal.key })
         }
 
     @Test

@@ -23,6 +23,7 @@ import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
 import logre.domain.MealStatus
+import logre.domain.NoLessFood
 import logre.domain.PlanChange
 import logre.domain.PoorAppetite
 import logre.domain.Resolution
@@ -341,9 +342,24 @@ class TodayContentTest {
         assertShown(text(R.string.logged_by_several), 2)
         compose.onAllNodesWithText(text(R.string.yesterday)).assertCountEquals(1)
         assertShown(day(today.minusDays(3)))
-        assertShown(text(R.string.show_yesterday), 0)
+        assertShown(text(R.string.show_earlier), 0)
         tap(R.string.same_meal, 1)
         assertEquals(listOf("answer SAME"), calls)
+    }
+
+    @Test
+    fun anAnswerFromAnEarlierDayCanStillBeChanged() {
+        val both = logged("ann", "bo").copy(key = MealKey(today.minusDays(3), "c"))
+        val question = both.status as MealStatus.LoggedBySeveral
+        val at = Instant.parse("2026-12-26T17:00:00Z")
+        val meal = both.copy(resolution = question.answered(Resolution.Answer.SAME, "bo", at))
+        val shown = puppy.mealsOn(meal.key.date, listOf(meal)).single { it.meal.key == meal.key }
+        state = ready().shown!!.with { it.copy(answered = listOf(shown)) }
+        assertShown(text(R.string.change_answer), 0)
+        tap(R.string.show_earlier)
+        assertShown(day(meal.key.date))
+        tap(R.string.change_answer)
+        assertEquals(listOf("answer null"), calls)
     }
 
     @Test
@@ -384,7 +400,7 @@ class TodayContentTest {
         assertShown(text(R.string.not_given_yet), 6)
         state = ready().shown!!.with { it.copy(yesterday = missing, isNight = false) }
         assertShown(text(R.string.not_given_yet), 3)
-        tap(R.string.show_yesterday)
+        tap(R.string.show_earlier)
         assertShown(text(R.string.not_given_yet), 6)
         compose.onAllNodesWithText(text(R.string.log_meal))[2].performScrollTo().performClick()
         assertEquals(listOf("open 2026-12-27 c null"), calls)
@@ -420,7 +436,11 @@ class TodayContentTest {
         tap(R.string.use_proposal)
         tap(R.string.keep_amount)
         assertEquals(listOf("amount true", "amount false"), calls)
-        state = ready().shown!!.with { it.copy(appetite = poor.copy(proposed = null)) }
+        val none = poor.copy(proposed = null, reasons = setOf(NoLessFood.BELOW_TARGET, NoLessFood.NEW_WEIGHT_NEEDED))
+        state = ready().shown!!.with { it.copy(appetite = none) }
+        assertShown(text(R.string.no_less_below_target))
+        assertShown(text(R.string.no_less_new_weight))
+        assertShown(text(R.string.no_less_too_much_left), 0)
         assertShown(text(R.string.eats_less_no_proposal))
         assertShown(text(R.string.use_proposal), 0)
         state = ready().shown!!.with { it.copy(appetite = poor) }.copy(current = false)

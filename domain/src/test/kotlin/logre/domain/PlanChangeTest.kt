@@ -144,14 +144,35 @@ class PlanChangeTest {
         val first = weight(3_400, dayOld(70), use = true)
         val kept = weight(3_900, dayOld(84))
         val record = puppy.copy(weights = listOf(first, kept))
-        val yes = kept.decided(true).copy(changedAt = hourAgo)
-        assertEquals(emptyList(), record.copy(weights = listOf(first, yes)).changes())
-
         val change = assertNotNull(record.changeWeight(first.copy(grams = 2_000, changedAt = hourAgo)))
-        val confirmed = assertNotNull(change.confirm).decided(true).copy(changedAt = hourAgo)
+        val confirmed = assertNotNull(change.confirm).decided(true).copy(changedAt = hourAgo, decidedAt = hourAgo)
         val corrected = record.copy(weights = listOf(change.after, confirmed))
         assertEquals(record.foodsOf(), corrected.foodsOf())
         assertEquals(emptyList(), corrected.changes())
+    }
+
+    @Test
+    fun `restoring a weight with an old yes is a change, also together with another weight`() {
+        val first = weight(3_700, dayOld(70), use = true)
+        val approved = weight(3_900, dayOld(84), use = true).copy(decidedAt = dayOld(84), changedAt = hourAgo)
+        val restored = puppy.copy(weights = listOf(first, approved))
+        assertEquals(1, restored.changes().size)
+        val other = weight(3_000, dayOld(60)).copy(changedAt = hourAgo)
+        assertEquals(
+            1,
+            restored
+                .plus(other)
+                .changes()
+                .filter { it.id.startsWith(approved.id) }
+                .size,
+        )
+    }
+
+    @Test
+    fun `a yes to a refused weight is a change`() {
+        val first = weight(3_700, dayOld(70), use = true)
+        val yes = weight(3_900, dayOld(84), use = true).copy(decidedAt = hourAgo, changedAt = hourAgo)
+        assertEquals(1, puppy.copy(weights = listOf(first, yes)).changes().size)
     }
 
     @Test

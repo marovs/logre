@@ -41,6 +41,7 @@ import logre.domain.Setting
 import logre.domain.ShownMeal
 import logre.domain.adultWeightQuestions
 import logre.domain.answered
+import logre.domain.answeredBefore
 import logre.domain.check
 import logre.domain.foodsBefore
 import logre.domain.givenAsPlanned
@@ -70,6 +71,8 @@ data class ShownDay(
     val yesterday: List<ShownMeal> = emptyList(),
     /** Meals from earlier days where nobody has said whether the dog was fed twice. */
     val unanswered: List<ShownMeal> = emptyList(),
+    /** Double logs from before yesterday that somebody has answered. */
+    val answered: List<ShownMeal> = emptyList(),
     /** Yesterday's meals can still be given. */
     val isNight: Boolean = false,
     val changes: List<PlanChange> = emptyList(),
@@ -529,6 +532,7 @@ class TodayViewModel(
             yesterday = record.yesterdaysMeals(now, logged),
             isNight = isNight,
             unanswered = record.unansweredBefore(date, logged),
+            answered = record.answeredBefore(date.minusDays(1), logged),
             changes = changes,
             foodsBefore = record.foodsBefore(changes, date),
             appetite = record.poorAppetite(logged, date),

@@ -25,6 +25,7 @@ import logre.domain.Dog
 import logre.domain.FoodMix
 import logre.domain.LifeStage
 import logre.domain.MealSlots
+import logre.domain.NoLessFood
 import logre.domain.NotCalculatedReason
 import logre.domain.PlanChange
 import logre.domain.PoorAppetite
@@ -194,6 +195,7 @@ internal fun EatsLess(
     Text(stringResource(R.string.eats_less_ill))
     if (proposed == null) {
         Text(stringResource(R.string.eats_less_no_proposal))
+        for (reason in appetite.reasons) Text(stringResource(reason.text()))
     } else {
         Text(stringResource(R.string.eats_less_proposal, amount(proposed)))
         Preview(Now(record, shown.date)) { it.with(proposed) }
@@ -209,6 +211,19 @@ internal fun EatsLess(
         }
     }
 }
+
+private fun NoLessFood.text() =
+    when (this) {
+        NoLessFood.TOO_MUCH_LEFT -> R.string.no_less_too_much_left
+        NoLessFood.LOST_WEIGHT -> R.string.no_less_lost_weight
+        NoLessFood.BEHIND_IN_GROWTH -> R.string.no_less_behind
+        NoLessFood.NO_GROWTH_CURVE -> R.string.no_less_no_curve
+        NoLessFood.BELOW_TARGET -> R.string.no_less_below_target
+        NoLessFood.WEIGHT_WAITS -> R.string.no_less_weight_waits
+        NoLessFood.NEW_WEIGHT_NEEDED -> R.string.no_less_new_weight
+        NoLessFood.NOTHING_TO_COMPARE_WITH -> R.string.no_less_nothing_to_compare
+        NoLessFood.AT_THE_LIMIT -> R.string.no_less_limit
+    }
 
 /** What somebody has to answer, also when the plan still holds. The [reasons] have already been shown. */
 @Composable

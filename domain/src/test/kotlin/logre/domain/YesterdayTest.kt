@@ -88,4 +88,33 @@ class YesterdayTest {
         val asked = fedPuppy().unansweredBefore(today, logged).map { it.meal.key }
         assertEquals(listOf(logged[1], logged[3], logged[0]).map { it.key }, asked)
     }
+
+    @Test
+    fun `an answered double log from an earlier day can still be found`() {
+        val entry = MealEntry("ann", "ann", MealEntry.State.GIVEN, dayOld(90))
+        val today = born.plusDays(93)
+
+        fun answered(
+            daysAgo: Long,
+            answer: Resolution.Answer,
+        ): Meal {
+            val both =
+                Meal(MealKey(today.minusDays(daysAgo), "dinner"), listOf(entry, entry.copy(by = "bo", key = "bo")))
+            val question = both.status as MealStatus.LoggedBySeveral
+            return both.copy(resolution = question.answered(answer, "ann", dayOld(92)))
+        }
+        val same = answered(2, Resolution.Answer.SAME)
+        val twice = answered(3, Resolution.Answer.TWICE)
+        val single = Meal(MealKey(today.minusDays(4), "dinner"), listOf(entry))
+        val logged =
+            listOf(
+                answered(1, Resolution.Answer.SAME),
+                twice,
+                same,
+                single,
+                same.copy(resolution = null, key = same.key.copy(slotId = "lunch")),
+            )
+        val found = fedPuppy().answeredBefore(today.minusDays(1), logged)
+        assertEquals(listOf(same.key, twice.key), found.map { it.meal.key })
+    }
 }

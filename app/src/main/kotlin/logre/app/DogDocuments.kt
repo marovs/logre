@@ -58,6 +58,7 @@ internal fun weightFrom(
             deleted = stored["deletedAt"] != null,
             changedAt = stored.time("updatedAt"),
             changedBy = stored["updatedBy"] as String?,
+            decidedAt = ((stored["decision"] as Map<*, *>?)?.get("at") as Timestamp?)?.toInstant(),
         )
     }
 

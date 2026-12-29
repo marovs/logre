@@ -14,6 +14,8 @@ data class Weight(
     val deleted: Boolean = false,
     val changedAt: Instant = createdAt,
     val changedBy: String? = null,
+    /** When [decision] was made. */
+    val decidedAt: Instant? = null,
 ) : Serializable {
     init {
         require(grams in 50..120_000) { "Invalid weight: $grams g" }

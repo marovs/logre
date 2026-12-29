@@ -27,16 +27,32 @@ fun DogRecord.yesterdaysMeals(
 
 /** Earlier meals where nobody has said whether the dog was fed twice. Such a log may arrive long after the meal. */
 fun DogRecord.unansweredBefore(
-    today: LocalDate,
+    date: LocalDate,
+    logged: List<Meal>,
+): List<ShownMeal> = mealsBefore(date, logged) { it is MealStatus.LoggedBySeveral }
+
+/** Earlier meals given by several where somebody has answered, so that the answer can still be changed. */
+fun DogRecord.answeredBefore(
+    date: LocalDate,
     logged: List<Meal>,
 ): List<ShownMeal> =
+    mealsBefore(date, logged) { status ->
+        status is MealStatus.GivenTwice ||
+            (status is MealStatus.Logged && status.others.any { it.state == MealEntry.State.GIVEN })
+    }
+
+private fun DogRecord.mealsBefore(
+    date: LocalDate,
+    logged: List<Meal>,
+    isShown: (MealStatus) -> Boolean,
+): List<ShownMeal> =
     logged
-        .filter { it.key.date < today && it.status is MealStatus.LoggedBySeveral }
+        .filter { it.key.date < date && isShown(it.status) }
         .map { it.key.date }
         .distinct()
         .sortedDescending()
         .flatMap { mealsOn(it, logged) }
-        .filter { it.meal.status is MealStatus.LoggedBySeveral }
+        .filter { isShown(it.meal.status) }
 
 /** Yesterday's meal that a log of [shown] could be about instead, when it is night and nobody has logged that one. */
 fun DogRecord.mayBeYesterday(

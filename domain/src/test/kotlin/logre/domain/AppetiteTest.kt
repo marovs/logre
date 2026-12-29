@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class AppetiteTest {
     private val puppy = wide()
@@ -149,7 +150,7 @@ class AppetiteTest {
     }
 
     @Test
-    fun `a note counts whoever wrote it, and two that differ count as eaten`() {
+    fun `a note counts whoever wrote it, and the highest counts when two differ`() {
         fun same(
             first: Int?,
             second: Int?,
@@ -164,7 +165,25 @@ class AppetiteTest {
         }
         assertEquals(15, puppy.poorAppetite(same(null, 85), today)?.leftPercent)
         assertEquals(15, puppy.poorAppetite(same(85, 85), today)?.leftPercent)
-        assertNull(puppy.poorAppetite(same(85, 50), today))
+        assertEquals(15, puppy.poorAppetite(same(85, 50), today)?.leftPercent)
+        assertEquals(50, puppy.poorAppetite(same(25, 50), today)?.leftPercent)
+        assertNull(puppy.poorAppetite(same(100, 50), today))
+    }
+
+    @Test
+    fun `half left on every poor day is for a vet, however well the dog ate before`() {
+        val full = days(4, 5, percent = 100)
+        val double = days(4, 5, percent = 100).map { it.copy(entries = it.entries + it.entries.single().byBo()) }
+        for (before in listOf(emptyList(), full, double)) {
+            for (eaten in listOf(60, 50)) {
+                val poor = assertNotNull(puppy.poorAppetite(days(1, 2, 3, percent = eaten) + before, today))
+                assertNull(poor.proposed)
+                assertEquals(setOf(NoLessFood.TOO_MUCH_LEFT), poor.reasons)
+            }
+        }
+        val less = assertNotNull(puppy.poorAppetite(days(1, 2, 3, percent = 70) + full, today))
+        assertEquals(Amount.Calculated(-18), less.proposed)
+        assertEquals(emptySet(), less.reasons)
     }
 
     @Test
@@ -227,9 +246,40 @@ class AppetiteTest {
         use: Boolean? = null,
     ) = copy(weights = weights + weight(grams, dayOld(dayOld), use = use))
 
-    private fun DogRecord.proposal(date: LocalDate = today): Amount? {
+    private fun DogRecord.poor(date: LocalDate = today): PoorAppetite {
         val daysLater = born.plusDays(95).until(date, ChronoUnit.DAYS)
-        return assertNotNull(poorAppetite(days(1 - daysLater, 2 - daysLater, 3 - daysLater, dog = this), date)).proposed
+        return assertNotNull(poorAppetite(days(1 - daysLater, 2 - daysLater, 3 - daysLater, dog = this), date))
+    }
+
+    private fun DogRecord.proposal(date: LocalDate = today) = poor(date).proposed
+
+    @Test
+    fun `the reason for not offering less is the real one`() {
+        fun reasons(
+            dog: DogRecord,
+            date: LocalDate = today,
+        ) = dog.poor(date).also { assertNull(it.proposed) }.reasons
+        assertEquals(setOf(NoLessFood.LOST_WEIGHT), reasons(puppy.weighed(3_900, 88).weighed(3_830, 91)))
+        assertEquals(setOf(NoLessFood.BEHIND_IN_GROWTH), reasons(puppy, born.plusDays(110)))
+        assertEquals(setOf(NoLessFood.LOST_WEIGHT, NoLessFood.WEIGHT_WAITS), reasons(puppy.weighed(3_300, 91)))
+        val adult = wide(LifeStage.Adult(8_000, Activity.MODERATE)).copy(weights = emptyList())
+        assertEquals(setOf(NoLessFood.BELOW_TARGET), reasons(adult.weighed(7_950, 91, use = true)))
+        val lowered = puppy.copy(settings = puppy.settings + setting(Amount.Calculated(-10), dayOld(90)))
+        assertEquals(setOf(NoLessFood.NEW_WEIGHT_NEEDED), reasons(lowered))
+        assertEquals(setOf(NoLessFood.AT_THE_LIMIT), reasons(wide(Amount.Calculated(-25))))
+        val pinned = wide(Amount.Pinned(500)).copy(weights = emptyList())
+        assertEquals(setOf(NoLessFood.NEW_WEIGHT_NEEDED, NoLessFood.NOTHING_TO_COMPARE_WITH), reasons(pinned))
+        val young = wide(Amount.Pinned(500)).run { copy(dog = dog.copy(birthDate = born.plusDays(50))) }
+        assertTrue(NoLessFood.NO_GROWTH_CURVE in reasons(young))
+    }
+
+    @Test
+    fun `a weight is too old to go by after thirty days, for an adult dog too`() {
+        val adult = wide(LifeStage.Adult(8_000, Activity.MODERATE)).copy(weights = emptyList())
+        assertNotNull(adult.weighed(8_200, 65, use = true).proposal())
+        assertNull(adult.weighed(8_200, 64, use = true).proposal())
+        assertEquals(setOf(NoLessFood.NEW_WEIGHT_NEEDED), adult.weighed(8_200, 64, use = true).poor().reasons)
+        assertNotNull(adult.weighed(8_200, 20, use = true).weighed(8_100, 90, use = true).proposal())
     }
 
     @Test

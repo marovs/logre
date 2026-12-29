@@ -150,12 +150,7 @@ private fun Day(
     val reasons = (plan as? DayPlan.NotCalculated)?.reasons.orEmpty()
     if (reasons.isNotEmpty()) NotCalculated(reasons, state.current)
     Questions(shown, reasons, onDogs)
-    for ((date, meals) in shown.unanswered.groupBy { it.meal.key.date }) {
-        val isYesterday = date == shown.date.minusDays(1)
-        val title = if (isYesterday) stringResource(R.string.yesterday) else day(date)
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Meals(state, dog.id, meals, actions, canLogNow = false)
-    }
+    MealsByDay(state, shown, shown.unanswered, actions)
     if (shown.unanswered.isNotEmpty()) {
         Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
     }
@@ -175,14 +170,31 @@ private fun Day(
         shown.yesterday.filterNot {
             (shown.isNight && it.meal.status == MealStatus.NotLogged) || it.meal.status is MealStatus.LoggedBySeveral
         }
-    if (yesterday.isNotEmpty()) {
+    val earlier = yesterday + shown.answered
+    if (earlier.isNotEmpty()) {
         key(shown.date) {
             var isOpen by rememberSaveable { mutableStateOf(false) }
             TextButton(onClick = { isOpen = !isOpen }) {
-                Text(stringResource(if (isOpen) R.string.hide_yesterday else R.string.show_yesterday))
+                Text(stringResource(if (isOpen) R.string.hide_earlier else R.string.show_earlier))
             }
-            if (isOpen) Meals(state, dog.id, yesterday, actions, canLogNow = shown.isNight)
+            if (isOpen) MealsByDay(state, shown, earlier, actions)
         }
+    }
+}
+
+/** Meals from earlier days, under their dates. */
+@Composable
+private fun MealsByDay(
+    state: TodayState.Ready,
+    shown: ShownDay,
+    meals: List<ShownMeal>,
+    actions: TodayActions,
+) {
+    val yesterday = shown.date.minusDays(1)
+    for ((date, onDate) in meals.groupBy { it.meal.key.date }) {
+        val title = if (date == yesterday) stringResource(R.string.yesterday) else day(date)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Meals(state, shown.record.dog.id, onDate, actions, canLogNow = shown.isNight && date == yesterday)
     }
 }
 

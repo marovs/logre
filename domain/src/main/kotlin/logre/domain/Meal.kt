@@ -104,9 +104,8 @@ sealed interface MealStatus {
         val entry: MealEntry,
         val others: List<MealEntry> = emptyList(),
     ) : MealStatus {
-        /** Null when nobody noted it, and when several did and don't agree. */
-        val eatenPercent: Int?
-            get() = (others + entry).mapNotNull { it.eatenPercent }.distinct().singleOrNull()
+        /** The highest when several have noted it. Null when nobody has. */
+        val eatenPercent: Int? get() = (others + entry).mapNotNull { it.eatenPercent }.maxOrNull()
     }
 
     /** Given by several, and nobody has said yet whether it was the same meal. */
