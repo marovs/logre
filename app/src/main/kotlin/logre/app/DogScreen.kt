@@ -155,8 +155,7 @@ internal fun DogChips(
 @Composable
 private fun Trust(state: DogState.Ready) {
     if (state.incomplete) Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
-    if (!state.sent) Text(stringResource(R.string.not_synced), style = MaterialTheme.typography.bodySmall)
-    if (!state.current) Text(stringResource(R.string.dog_not_current), style = MaterialTheme.typography.bodySmall)
+    SyncLines(state.sent, state.current)
 }
 
 @Composable

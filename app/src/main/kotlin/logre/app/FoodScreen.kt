@@ -79,8 +79,7 @@ fun FoodContent(
             FoodState.AccessLost -> Problem(stringResource(R.string.access_lost), actions::tryAgain)
             is FoodState.Ready -> {
                 val record = state.record
-                if (!state.sent) Small(stringResource(R.string.not_synced))
-                if (!state.current) Small(stringResource(R.string.dog_not_current))
+                SyncLines(state.sent, state.current)
                 when {
                     record == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                     record.hasUnreadable ->
