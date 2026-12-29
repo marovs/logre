@@ -13,13 +13,19 @@ services=$LOGRE_RELEASE_DIR/google-services.json
 key=$LOGRE_RELEASE_DIR/logre-key.p12
 built=$LOGRE_RELEASE_DIR/built
 sdk=${ANDROID_HOME:-$(sed -n 's/^sdk.dir=//p' local.properties 2> /dev/null || true)}
-tools=$sdk/build-tools/37.0.0
+export ANDROID_HOME=${sdk:-$HOME/Android/Sdk}
+tools=$ANDROID_HOME/build-tools/37.0.0
+is_jdk_25() { [[ $(javac -version 2>&1) == "javac 25"* ]]; }
+if ! is_jdk_25 && command -v brew > /dev/null; then
+  export JAVA_HOME=$(brew --prefix openjdk@25)
+  PATH=$JAVA_HOME/bin:$PATH
+fi
 
 missing=()
 [[ -f $services ]] || missing+=("google-services.json is missing. Download it from Firebase, and put it here: $services")
 [[ -f $key ]] || missing+=("The signing key is missing. It should be here: $key. If there is a backup, use that. Never make a new one after the first install")
 [[ -x $tools/apksigner ]] || missing+=("Android's build tools 37.0.0 are missing. They should be here: $tools")
-[[ $(javac -version 2>&1) == "javac 25"* ]] || missing+=("JDK 25 is missing. Set JAVA_HOME to it, and put its bin folder first in PATH")
+is_jdk_25 || missing+=("JDK 25 is missing. Set JAVA_HOME to it, and put its bin folder first in PATH")
 ((${#missing[@]} == 0)) || stop "${missing[@]}"
 
 [[ -z $(git status --porcelain) ]] || stop "This folder has changes that aren't in main. Build from a clean copy of main"
@@ -61,5 +67,5 @@ mv "$new" "$built/logre-$version.apk"
 
 echo
 echo "Version $version is ready. Connect one phone, and run:"
-echo "  $sdk/platform-tools/adb install -r $built/logre-$version.apk"
+echo "  $ANDROID_HOME/platform-tools/adb install -r $built/logre-$version.apk"
 echo "It should say Success. If it doesn't, don't uninstall Logre: that loses the phone's place in the household."
