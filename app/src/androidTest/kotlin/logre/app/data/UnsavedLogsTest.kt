@@ -92,7 +92,7 @@ class UnsavedLogsTest {
         suspend fun give(
             grams: Int = 60,
             clock: Clock = this@UnsavedLogsTest.clock,
-        ) = phone.meals(clock).log(session, "Test", dinner, Samples.given(session.uid, grams, clock))
+        ) = phone.meals(clock).log(session, "Test", dinner, Samples.given(session.uid, grams, clock.instant()))
 
         suspend fun meal(done: (Meal) -> Boolean = { true }): Meal =
             phone
@@ -161,7 +161,7 @@ class UnsavedLogsTest {
             val food = record.foods.first()
             val setting = record.settings.first { it.value is FoodMix }
             ann.offline()
-            val entry = Samples.given(session.uid, 60, clock)
+            val entry = Samples.given(session.uid, 60, clock.instant())
             val more = MealKey(dinner.date, "b")
             val twice =
                 Resolution(Resolution.Answer.TWICE, setOf(entry.covered), session.uid, clock.instant())

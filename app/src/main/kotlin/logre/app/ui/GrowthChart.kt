@@ -1,4 +1,4 @@
-package logre.app.dog
+package logre.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth

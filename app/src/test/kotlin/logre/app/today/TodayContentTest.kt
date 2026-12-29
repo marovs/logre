@@ -65,6 +65,7 @@ class TodayContentTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val fedAt = today.atTime(17, 5).toInstant(ZoneOffset.UTC)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val calls = mutableListOf<String>()
 
@@ -198,7 +199,7 @@ class TodayContentTest {
     }
 
     private fun logged(vararg people: String) =
-        Meal(MealKey(today, "c"), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index) })
+        Meal(MealKey(today, "c"), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index, fedAt) })
 
     @Test
     fun aLogCarriesTheNameOfSomeoneWhoHasBeenRemoved() {
@@ -735,7 +736,7 @@ class TodayContentTest {
 
     private fun allLogged(last: MealEntry.State = MealEntry.State.GIVEN) =
         listOf("a", "b", "c").map { slot ->
-            val entry = Samples.given("bo", 60).copy(state = if (slot == "c") last else MealEntry.State.GIVEN)
+            val entry = Samples.given("bo", 60, fedAt).copy(state = if (slot == "c") last else MealEntry.State.GIVEN)
             Meal(MealKey(today, slot), listOf(entry))
         }
 

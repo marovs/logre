@@ -1,12 +1,15 @@
 package logre.app
 
 import androidx.compose.runtime.Composable
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.flowOf
 import logre.app.data.LogKeeper
 import logre.app.data.Member
 import logre.app.data.NewInvite
 import logre.app.data.Session
 import logre.app.data.Unsaved
+import logre.app.data.fields
+import logre.app.data.plain
 import logre.app.dog.DogActions
 import logre.app.dog.DogContent
 import logre.app.dog.DogForm
@@ -34,15 +37,20 @@ import logre.app.start.JoinScreen
 import logre.app.start.JoinedScreen
 import logre.app.today.AdultForm
 import logre.app.today.AdultFormScreen
+import logre.app.today.DayQuestion
 import logre.app.today.MealFields
 import logre.app.today.MealForm
+import logre.app.today.TodayActions
+import logre.app.today.TodayContent
 import logre.app.today.TodayState
+import logre.app.today.at
 import logre.app.ui.BarePage
 import logre.app.ui.Now
 import logre.app.ui.PartSheet
 import logre.app.ui.PhoneSetup
 import logre.app.ui.Pictures
 import logre.app.ui.StartLoading
+import logre.app.unsaved.UnsavedDialog
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
 import logre.domain.dog.AdultWeightQuestion
@@ -60,11 +68,13 @@ import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.mealToLog
+import logre.domain.unsaved.NotedWrite
+import logre.domain.unsaved.ToldLog
+import logre.domain.unsaved.UnsavedLog
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import java.lang.reflect.Proxy
-import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -226,7 +236,7 @@ internal class ScreenPicturesTest(
         val bag = BagReading(gramsPerDay = 90, dogGrams = 3_470, readOn = today)
         val old = ada.foods.last().copy(id = "old", name = "Old test", deleted = true, updatedAt = joined)
         val less = ada.with(Amount.Calculated(-10)).let { it.copy(foods = it.foods + old) }
-        val given = Samples.given("bo", 60, Clock.fixed(joined, ZoneOffset.UTC))
+        val given = Samples.given("bo", 60, joined)
         assertLookAndWorkAsDecided(
             listOf(
                 food("page", food()),
@@ -253,6 +263,69 @@ internal class ScreenPicturesTest(
                 sheet(
                     "adult",
                 ) { AdultFormScreen(AdultForm(household.session, ada), Samples.ready(ada, today), {}, {}, {}) },
+            ),
+        )
+    }
+
+    private fun today(
+        id: String,
+        state: TodayState,
+        logs: LogKeeper = nothingLost,
+        question: DayQuestion? = null,
+    ) = sheet("today-$id") {
+        Frame(logs, @Composable { PartBar(Part.TODAY, "Ada") {} }) {
+            TodayContent(state, false, nothing<TodayActions>(), {}, {}, {}, question)
+        }
+    }
+
+    /** At 11:40, after breakfast. */
+    private fun day(
+        record: DogRecord = ada,
+        vararg logs: MealEntry = arrayOf(givenAt(7)),
+    ) = Samples.ready(record, today, listOf(Meal(MealKey(today, "a"), logs.toList()))) {
+        at(today.atTime(11, 40).toInstant(ZoneOffset.UTC))
+    }
+
+    private fun givenAt(
+        hour: Int,
+        by: String = "bo",
+    ) = Samples.given(by, 37, today.atTime(hour, 5).toInstant(ZoneOffset.UTC))
+
+    private val newWeight =
+        NotedWrite(
+            "households/home/dogs/Ada/weights/second",
+            NotedWrite.Kind.NEW,
+            heavier
+                .fields("ann", Timestamp(joined))
+                .plus(listOf("createdAt", "updatedAt").associateWith { Timestamp(joined) })
+                .plus(listOf("createdBy", "updatedBy").associateWith { "ann" })
+                .mapKeys { listOf(it.key) }
+                .mapValues { it.value.plain() },
+        )
+    private val lost =
+        ToldLog(
+            UnsavedLog("id", "ann", "home", joined, ZoneOffset.UTC, listOf(newWeight), UnsavedLog.State.LOST, "Ada"),
+            ToldLog.Reason.LOST,
+        )
+
+    private val oneLost =
+        object : LogKeeper by nothingLost {
+            override fun observe() = flowOf(Unsaved(listOf(lost)))
+        }
+
+    @Test
+    fun todayLooksAndWorksAsDecided() {
+        val meals = checkNotNull(day().shown).meals
+        assertLookAndWorkAsDecided(
+            listOf(
+                today("page", day()),
+                today("several", day(ada, givenAt(7), givenAt(8, by = "ann"))),
+                today("asks", day(ada.copy(weights = ada.weights + heavier.copy(grams = 3_000)))),
+                today("offline", day().copy(sent = false, contact = old)),
+                today("none", day().copy(dogs = emptyList(), shown = null)),
+                today("which-day", day(), question = DayQuestion("Ada", meals.last(), meals.last(), joined)),
+                today("unsaved", day(), oneLost),
+                sheet("unsaved-dialog") { UnsavedDialog(listOf(lost), {}, {}) {} },
             ),
         )
     }
