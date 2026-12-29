@@ -166,4 +166,210 @@ Seconds are not measured. That needs a person and a real phone.
 
 ## How it should look
 
-Comes from #57 (how it should look).
+**Decided by Martin on 2026-12-29:** "Yes to all recommended". The goal is a "cosy tool": warm and friendly, but easy to use. Colours mean one thing, and belong together. No pink.
+
+This is what #58 (shared components) builds, and #59 (every screen) moves the app to. Screens use the components and names below, and never set a colour, text size or spacing themselves.
+
+### Colours
+
+Our own on both phones, never from the wallpaper. The app follows the phone between light and dark.
+
+| Material role | Light | Dark | For |
+|---|---|---|---|
+| `surface` | `#F8F2E5` | `#221A13` | The page, and the card of a meal that is given or skipped. Also `background` |
+| `surfaceContainerLow` | `#FEFAF3` | `#32261D` | Cards, bottom sheets |
+| `surfaceContainerLowest` | `#FFFDFA` | `#1C140F` | Not used yet |
+| `surfaceContainer` | `#F0E8D7` | `#2C2119` | The bar at the bottom, the field around *Save*, small menus |
+| `surfaceContainerHigh` | `#FCF8F0` | `#372B22` | Dialogs |
+| `surfaceContainerHighest` | `#E6DDCC` | `#46372C` | *Skipped*. Also `surfaceVariant` |
+| `surfaceDim` | `#DFD7C5` | `#221A13` | Not used yet |
+| `surfaceBright` | `#FEFAF3` | `#4E3F34` | Not used yet |
+| `onSurface` | `#2C1E17` | `#EDE3D3` | Text. Also `onBackground` |
+| `onSurfaceVariant` | `#5B493D` | `#CABBA8` | Help text, and the grams of a meal that is given |
+| `outline` | `#847060` | `#988672` | The edge of fields, outlined buttons and chips |
+| `outlineVariant` | `#D3CAB6` | `#57473A` | The edge of cards, and lines between rows |
+| `primary` | `#3E437F` | `#B3BBE6` | What can be tapped, and the next meal. Also `surfaceTint` |
+| `onPrimary` | `#FDFAF2` | `#191C39` | Text on it |
+| `secondaryContainer` | `#CBD1F1` | `#404566` | Tonal buttons, the chosen chip, the chosen part in the bar. Also `primaryContainer` |
+| `onSecondaryContainer` | `#20234F` | `#DFE3F9` | Text on it. Also `onPrimaryContainer` |
+| `secondary` | `#434973` | `#BBC2E5` | The name of the chosen part in the bar |
+| `onSecondary` | `#FDFAF2` | `#1C1F39` | Text on it |
+| `tertiary` | `#724B2B` | `#DEB58E` | Logre's dog, and nothing else |
+| `onTertiary` | `#FDFAF2` | `#362517` | Text on it |
+| `tertiaryContainer` | `#F0D5BC` | `#513A27` | Not used yet |
+| `onTertiaryContainer` | `#3C2111` | `#F1E2CF` | Text on it |
+| `error` | `#992418` | `#F19173` | Red text, signs and edges on a page or card |
+| `onError` | `#FCF8EF` | `#2E100C` | Text on it |
+| `errorContainer` | `#992418` | `#BD3F2D` | A red field, and the button that removes |
+| `onErrorContainer` | `#FCF8EF` | `#FDFAF2` | Text on it |
+| `inverseSurface` | `#3D2C23` | `#E8DCCA` | Not used yet |
+| `inverseOnSurface` | `#F7F1E6` | `#32261D` | Text on it |
+| `inversePrimary` | `#B2BAEB` | `#404683` | Not used yet |
+
+Material has more roles, and gives them its own purple when nobody sets them. Set all of them:
+
+- `primaryFixed` and `secondaryFixed` `#CBD1F1`, their `Dim` `#B2BAEB`, `on…Fixed` `#20234F`, `on…FixedVariant` `#3E437F`
+- `tertiaryFixed` `#F0D5BC`, `tertiaryFixedDim` `#DEB58E`, `onTertiaryFixed` and `onTertiaryFixedVariant` `#3C2111`
+- `scrim` `#000000`
+
+Material has no colours for these, so they stand beside it, in the way Google describes for [custom themes](https://developer.android.com/develop/ui/compose/designsystems/custom):
+
+| Logre's own | Light | Dark | For |
+|---|---|---|---|
+| `given` | `#445F25` | `#B1C887` | The check mark on a given meal |
+| `onGiven` | `#FDFAF2` | `#1A260E` | The check in it |
+| `givenContainer` | `#D5E8BB` | `#344226` | The label *Given 07:05 by Bo* |
+| `onGivenContainer` | `#283913` | `#DFEAC9` | Text and sign on it |
+| `warning` | `#875814` | `#EBC070` | Yellow text and signs on a page or card |
+| `onWarning` | `#FDFAF2` | `#341F05` | Text on it |
+| `warningContainer` | `#F5D58F` | `#62441A` | A message worth checking |
+| `onWarningContainer` | `#41270D` | `#FAEAC6` | Text and sign on it |
+| `notLogged` | `#3D2C23` | `#E2D6C2` | The label *Not logged* |
+| `onNotLogged` | `#F9F5EC` | `#251A12` | Text and sign on it |
+
+There are no shadows. Cards have an edge instead. While the app starts, before Compose draws, the background is `surface`, also in dark mode.
+
+### What the colours mean
+
+| Looks like | Means | Always with |
+|---|---|---|
+| Blue | It can be tapped, or it is the next meal | Its own words |
+| Green | Given | `check_circle`, and who gave it |
+| Dark label (light in dark mode) | *Not logged*. Not a warning, since it is all the app knows | `radio_button_unchecked` |
+| Quiet label | *Skipped* | `do_not_disturb_on` |
+| Red | It can affect the food, wasn't saved, isn't up to date, or is wrong in a form. Also the button that removes | `error` or `cloud_off`. The button has its word |
+| Yellow | Worth checking, but nothing has stopped | `warning` |
+| No colour | News | `info` |
+
+- **Never colour alone.** For somebody who can't tell red from green, they are almost the same, so the sign and the words carry the meaning.
+- Red comes in two forms: a whole field (`errorContainer`) for lines across the screen, and an edge, sign and title (`error`) on an ordinary card for what can be answered. Never a pale red field.
+- Advice to ask the vet is red, as it is today.
+- Text has a contrast of at least 4.5 to 1, and signs and edges of controls at least 3 to 1. A card's edge may be weaker, since nothing depends on it. All 84 pairs that were measured pass, and the weakest text has 5.1.
+
+### Text
+
+[Rubik](https://github.com/googlefonts/rubik), from a file in the app and never downloaded. Set it in every style of `Typography`, also the *emphasized* ones, which are the same as the ordinary.
+
+| Style | Size / line, sp | Weight | For |
+|---|---|---|---|
+| `grams` (own) | 26 / 32 | 600 | The amount of food. The largest on a meal card |
+| `foodName` (own) | 18 / 32 | 400 | The food after the grams, on the same line |
+| `fieldText` (own) | 18 / 24 | 400 | What is typed in a field |
+| `headlineMedium` | 28 / 36 | 600 | The invite code. Also the larger styles, which aren't used |
+| `headlineSmall` | 24 / 30 | 600 | Title of a dialog, and of a whole page that is empty or failed |
+| `titleLarge` | 22 / 28 | 600 | Title of a page, and *Last fed* |
+| `titleMedium` | 18 / 24 | 600 | Title of a card or row, and large buttons. *Next* is 800 |
+| `titleSmall` | 16 / 22 | 600 | Section headings, names of groups in a form, title of a message |
+| `bodyLarge`, `bodyMedium` | 16 / 24 | 400 | All ordinary text. Labels are 700, and *Not up to date* too |
+| `bodySmall` | 14 / 20 | 400 | The name of a field, on its edge. Apart from the bar and the chart, nothing is smaller |
+| `labelLarge` | 16 / 20 | 500 | Buttons and chips |
+| `labelMedium` | 13 / 16 | 500 | The bar at the bottom. Grows to 1.3 times at most |
+| `labelSmall` | 12 / 16 | 500 | Numbers on the growth chart |
+
+- Lines are centred in their height, and nothing is trimmed: `LineHeightStyle(Alignment.Center, Trim.None)`.
+- All text grows with the phone's setting. From 1.3 times and up, large buttons on a meal card get a line of their own.
+- The font file has the Latin letters only, about 115 kB. Others, such as in a name, come from the phone.
+- A widget (#14) [can't use an app's own letters](https://developer.android.com/develop/ui/compose/glance/build-ui), so it has the phone's. It uses our colours.
+
+### Spacing and corners
+
+| Spacing | dp | For |
+|---|---|---|
+| `xs` | 4 | Between lines that belong together. Above and below the lines across the screen |
+| `s` | 8 | Between cards, buttons and chips. Between a sign and its text |
+| `m` | 12 | Between parts of a form or page. Inside cards at the top and right. The side of the list on Today |
+| `l` | 16 | The side of every other page. Inside cards at the left. Inside sheets and lines |
+| `xl` | 24 | Around a whole page that is empty or failed |
+
+| Corner | dp | `Shapes` | For |
+|---|---|---|---|
+| `label` | 10 | `extraSmall`, `small` | Labels, small menus |
+| `field` | 14 | `medium` | Fields and chips |
+| `button` | 16 | (own) | All buttons |
+| `card` | 20 | `large`, `largeIncreased` | Cards and messages |
+| `dialog` | 28 | `extraLarge` and larger | Dialogs, and the top of sheets |
+
+Lines are 1 dp `outlineVariant` around a card, 1.5 dp `outline` around an outlined button, 2 dp `primary` around the chosen chip, 3 dp `primary` around the next meal, and 3 dp `error` around something that must be answered.
+
+### Icons
+
+[Material Symbols](https://github.com/google/material-design-icons), *Rounded*, weight 400, stored one by one as vector drawables. Outlined, but filled for `check_circle`, `error`, `warning` and the chosen part in the bar.
+
+- Only in the bar, on states and messages, for back and close, for the check in a chosen chip, and as an arrow on rows and fields that open something. Never alone, except back, close and the arrow.
+- 24 dp. Beside text 20 sp, so that it grows with the text, and in line with the first line of it. 40 dp for the check mark on a given meal.
+- Used: `home`, `pets`, `group`, `arrow_back`, `close`, `chevron_right`, `keyboard_arrow_down`, `check`, `check_circle`, `radio_button_unchecked`, `do_not_disturb_on`, `error`, `warning`, `info`, `cloud_done`, `cloud_off`, `cloud_upload`, `sync`. `bar_chart` comes with #15 (weekly overview).
+
+Rubik comes with the SIL Open Font License 1.1, and the icons with the Apache License 2.0. Both texts, with the makers' names, lie as files in the app and beside the originals in the repo.
+
+### Buttons
+
+| Kind | Looks | When |
+|---|---|---|
+| Filled | `primary` | The one thing the page is for: *Given* on the next meal, *Save*, *Log weight* |
+| Tonal | `secondaryContainer` | Several answers that are equally good, such as in the sheet for toilet. Quick buttons |
+| Outlined | Edge in `outline`, text in `primary` | Everything else you can do. *Given* on other meals. *Same meal* and *Fed twice*, which must look equally strong |
+| Text | Text in `primary` | Small corrections: *Undo*, *Change*, *Eaten?*, *Other choices*. *Cancel* |
+| Removing | `errorContainer` | Only where something is really removed. The *Remove* that opens the question is outlined |
+
+- At most one filled button on a page.
+- At least 48 dp high, with 20 dp at the sides. *Save* and the main button of a page are 56 dp and as wide as the page. *Given* is at least 100 × 60 dp.
+- States: ordinary, off, and saving. *Off* is Material's own. *Saving* is off, with a 20 dp loader before the word, and never narrower than the ordinary button.
+- Text buttons on a card start in line with the text above, 20 dp apart, and are still 48 dp to touch.
+
+### The parts
+
+Every part takes all its text and state from outside. **Keeps its height** means that it takes the room of the highest text it can show, worked out from the real names, so that nothing under it moves. A fixed height isn't enough, because text wraps.
+
+| Part | Comes as | Notes |
+|---|---|---|
+| Page frame | With the bar, or with back. With *Save* in a form | Title in `titleLarge`. *Save* stands in a field of `surfaceContainer`, above the keyboard |
+| Whole page | Loading, empty, failed, lost access | In the middle: title, what it means for the dog, one filled button |
+| Button | The five kinds above | A larger size with `titleMedium` |
+| Icon button | Back, close | 48 dp, with words for TalkBack |
+| Card | Ordinary, next, asks something, done | Edges as above. *Done* has the colour of the page, so that it steps back |
+| Message | Red, yellow, news. With or without buttons | Red: ordinary card, 3 dp edge, sign and title in `error`. Yellow: `warningContainer`, no edge. News: ordinary card |
+| Status line | Up to date, checking, not sent, not up to date, both | **Keeps its height.** The page's own colour, but `errorContainer` when not up to date |
+| Message line | None, news, needs an answer | **Keeps its height**, at least 48 dp. `error` on `surfaceContainerLow`, with a line above, only for what choice 4 says is red. News is `onSurface` with `info`. *View* is in `primary` |
+| Not saved | One, several, sending again | `errorContainer`, at the bottom of the screen. It makes the list shorter from below, so the meals stay where they are |
+| State label | Given, not logged, skipped | #15 adds one for uncertain |
+| List row | With a second line. An arrow, a value or a switch at the end | At least 64 dp. Several rows share one card, with lines between. The switch is for #10 (reminders) |
+| Section heading | | `titleSmall` in `onSurfaceVariant` |
+| Field | Empty, filled, being typed in, wrong, off. Text, number, code | Outlined. The mistake is said under the field with `error`, never only by colour. The form moves to the first mistake |
+| Date and time field | The same | A field with `keyboard_arrow_down` that opens Material's picker. No longer a button |
+| Choice chips | Chosen, not chosen, off | At least 48 dp to touch. The chosen one has a check, an edge and `secondaryContainer`. Also switches between dogs |
+| Check box with text | On, off | The whole row can be tapped |
+| Dialog | Question, removing, with a field, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
+| Bottom sheet | | `surfaceContainerLow`. For #8 (toilet), #11 (treats) and #12 (sleep) |
+| Small menu | | `surfaceContainer`, rows of 48 dp. *Eaten?* |
+| Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
+| Keeps its height | | One helper, used by the status line, the message line and the meal card. It is built three times today |
+
+Not among the shared parts: the meal card (belongs to Today, and is built from these), the growth chart (`primary` for the dots and, at 20 %, for what is expected) and the QR code (always black on white).
+
+**The meal card keeps its height** in every state but *logged twice*. The measures below come from the drawings, with the time, person and foods that were used there. They are a check, not values to write in the code.
+
+| dp | Normal text | Text at 2.0 |
+|---|---|---|
+| Meal card, two foods | 174 | 303 to 343 |
+| Status line | 112 | 265 to 352 |
+| Message line | 49 on a phone 411 dp wide, 57 on 360 | 93 to 135 |
+
+Three meals then fit on 411 × 914 dp with 15 dp to spare, and on 360 × 914 dp with 7. At 2.0 the two lines can take half the screen, so keep their texts short in #62 (next meal and last fed) and #63 (not up to date).
+
+### The dog that wags its tail
+
+Logre has a dog of its own, since the name means to wag. The drawing comes in #69 (a dog that wags its tail). Until then, loading uses Material's own spinner in `primary`, and the other places are left without a picture.
+
+- **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet.
+- **On Today** only when the phone is up to date and there are no messages. It stands in the space that the status line keeps anyway, so nothing moves. It isn't shown when the text is larger than 1.3 times.
+- **Never** beside a warning or a question, or where it could look like an answer to whether the dog has eaten.
+- It can't be tapped, and TalkBack doesn't read it. Loading is read as *Loading*. It stands still when animations are turned off.
+
+### Turned down
+
+- **Colours from the wallpaper:** two phones would look like two apps, and a red wallpaper gives buttons that look like warnings.
+- **Green for what can be tapped,** as in today's icon: too close to *given*.
+- **Black, white and clear blue:** easy to read, but not cosy. **Oat and purple with pink warnings:** warm, but the pink didn't fit, and warnings stood out the least.
+- **Petrol on cream, and denim on honey:** petrol is nearer to the green, and yellow messages stand out less on a yellow page.
+- **Rounder corners:** buttons, labels and chips all become pills. **Less round:** not cosy.
+- **The phone's own letters:** no character. **Nunito:** its letters are so tall that the grams must shrink.
