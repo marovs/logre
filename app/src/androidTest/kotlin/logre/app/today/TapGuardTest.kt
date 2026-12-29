@@ -190,6 +190,12 @@ class TapGuardTest {
     }
 
     @Test
+    fun aMealOfTheNextDay() {
+        show()
+        assertTooSoon("given a", R.string.mark_given) { state = Samples.ready(puppy, today.plusDays(1)) }
+    }
+
+    @Test
     fun aMealThatHasJustAppeared() {
         show()
         assertTooSoon("given a", R.string.mark_given) { state = lastNightWithout() }

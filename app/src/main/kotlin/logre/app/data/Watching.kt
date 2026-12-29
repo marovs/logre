@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.transformLatest
 import logre.domain.dog.Dog
-import logre.domain.meal.isNight
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -63,10 +62,6 @@ internal fun Clock.ticks(): Flow<Instant> =
 
 /** The household's day, which changes while the screen is open. */
 internal fun Clock.days(session: Session): Flow<LocalDate> = ticks().map { today(session) }.distinctUntilChanged()
-
-/** Whether yesterday's meals can still be given, which changes while the screen is open. */
-internal fun Clock.nights(session: Session): Flow<Boolean> =
-    ticks().map { isNight(it, session.timeZone) }.distinctUntilChanged()
 
 /** The selected dog, or the oldest one. That one stays selected if an older dog arrives. */
 internal fun Flow<Observed<List<Dog>>>.shown(selected: MutableStateFlow<String?>): Flow<Dog?> =

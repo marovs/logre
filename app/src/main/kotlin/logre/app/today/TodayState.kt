@@ -44,6 +44,8 @@ data class ShownDay(
     /** Yesterday's meals can still be given. */
     val isNight: Boolean = false,
     val changes: List<PlanChange> = emptyList(),
+    /** The notices that have been closed on this phone, which aren't among the [changes]. */
+    val closed: Set<String> = emptySet(),
     /** What the dog got before the first of several [changes], when that is known. */
     val foodsBefore: List<ServedFood>? = null,
     val appetite: PoorAppetite? = null,
