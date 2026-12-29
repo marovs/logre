@@ -41,7 +41,9 @@ import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
+import logre.domain.dog.WeightQuestion
 import logre.domain.dog.adultWeightQuestions
+import logre.domain.dog.answer
 import logre.domain.dog.asItCame
 import logre.domain.dog.basis
 import logre.domain.dog.changeDog
@@ -177,6 +179,12 @@ interface DogActions {
     fun decide(
         dogId: String,
         shown: Weight,
+        use: Boolean,
+    )
+
+    fun answer(
+        dogId: String,
+        question: WeightQuestion,
         use: Boolean,
     )
 
@@ -406,6 +414,17 @@ class DogViewModel(
         shown: Weight,
         use: Boolean,
     ) = changeWeight(dogId) { _, record -> record.latest(shown)?.decided(use, shown.grams) }
+
+    override fun answer(
+        dogId: String,
+        question: WeightQuestion,
+        use: Boolean,
+    ) {
+        lastChangeRefused.value = false
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
+        val stored = ready.shown ?: return tellNotSaved()
+        store(dogId, ready, record.answer(question, use, stored) ?: return tellNotSaved())
+    }
 
     override fun undo(
         dogId: String,

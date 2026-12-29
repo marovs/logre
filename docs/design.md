@@ -110,6 +110,7 @@ With meals at 07:00, 12:00 and 17:00:
 
 - The line is always there and always equally high. It says what it is about, how many there are, and whether one needs an answer. *View* goes to it.
 - Questions come before news. A question is answered where it stands, also the one about a weight.
+- With one message, the line says which. With several, and a weight that waits, it says *2 messages, 1 needs an answer*.
 - *Was the dog fed twice?* stands on the meal itself.
 - Red only when a question can affect the food, something wasn't saved, or the phone isn't up to date. The words always say it too.
 

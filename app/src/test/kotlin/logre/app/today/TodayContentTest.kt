@@ -30,6 +30,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
+import logre.domain.dog.WeightQuestion
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.dog.stored
@@ -127,6 +128,12 @@ class TodayContentTest {
                 appetite: PoorAppetite,
                 accept: Boolean,
             ) = record("amount $accept")
+
+            override fun answer(
+                dogId: String,
+                question: WeightQuestion,
+                use: Boolean,
+            ) = record("${question.weightId} $use")
 
             override fun openAdultForm(dogId: String) = record("adult")
 
@@ -280,25 +287,61 @@ class TodayContentTest {
         }
     }
 
+    private val later = puppy.dog.createdAt.plusSeconds(86_400)
+    private val waiting = puppy.copy(weights = puppy.weights + Weight("low", 3_200, later, later))
+
     @Test
-    fun aWeightThatWaitsForAnAnswerIsToldAboutWhileTheOldGramsStillShow() {
-        assertShown(text(R.string.stopped_weight_question), 0)
-        val now = puppy.dog.createdAt.plusSeconds(86_400)
-        state = ready(puppy.copy(weights = puppy.weights + Weight("low", 3_200, now, now)))
-        assertShown(text(R.string.stopped_weight_question))
+    fun aWeightIsAnsweredWhereItIsAskedAboutWhileTheOldGramsStillShow() {
+        assertShown(text(R.string.weight_needs_answer), 0)
+        state = ready(waiting)
+        assertShown(text(R.string.question_lower, text(R.string.kilos, "3.2"), text(R.string.kilos, "3.47")))
+        assertShown(text(R.string.no_amounts_before_answer), 0)
         assertGramsShown(6)
+        tap(R.string.yes_use_it)
+        tap(R.string.no_it_is_wrong)
         compose.onNodeWithText(text(R.string.open_dog, puppy.dog.name)).performScrollTo().performClick()
-        assertEquals(listOf("dogs ${puppy.dog.id}"), calls)
+        assertEquals(listOf("low true", "low false", "dogs ${puppy.dog.id}"), calls)
     }
 
     @Test
-    fun aWeightThatWaitsForAnAnswerIsToldAboutAlsoWhenThereIsNoFoodYet() {
-        val now = puppy.dog.createdAt.plusSeconds(86_400)
-        val waiting = puppy.copy(weights = puppy.weights + Weight("low", 3_200, now, now))
+    fun aFirstWeightThatLooksWrongSaysThatThereIsNoFoodBeforeTheAnswer() {
+        state = ready(puppy.copy(weights = listOf(puppy.weights.single().copy(grams = 34_700))))
+        assertShown(text(R.string.question_first, text(R.string.kilos, "34.7")))
+        assertShown(text(R.string.no_amounts_before_answer))
+        assertShown(text(R.string.why_this_much), 0)
+        assertGramsShown(0)
+    }
+
+    @Test
+    fun aWeightIsAskedAboutAlsoWhenThereIsNoFoodYet() {
         state = ready(waiting.copy(settings = waiting.settings.filterNot { it.value is FoodMix }))
         assertShown(text(R.string.stopped_no_food))
-        assertShown(text(R.string.stopped_weight_question))
-        assertShown(text(R.string.open_dog, puppy.dog.name))
+        assertShown(text(R.string.yes_use_it))
+        assertShown(text(R.string.no_amounts_before_answer), 0)
+    }
+
+    private fun top(
+        @StringRes title: Int,
+    ) = compose
+        .onNodeWithText(text(title))
+        .fetchSemanticsNode()
+        .positionInRoot.y
+
+    @Test
+    fun questionsStandBeforeNews() {
+        val less = Setting("less", Amount.Calculated(-10), later, later, updatedBy = "bo")
+        val poor = PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10))
+        state =
+            ready(waiting).shown!!.with {
+                it.copy(
+                    changes = listOf(PlanChange.BySetting(less, null, null)),
+                    appetite = poor,
+                    asksAboutAdultWeight = true,
+                )
+            }
+        val questions = listOf(R.string.weight_needs_answer, R.string.adult_weight_question, R.string.eats_less)
+        val places = (questions + R.string.food_changed).map { top(it) }
+        assertEquals(places.sorted(), places)
     }
 
     @Test

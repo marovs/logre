@@ -7,6 +7,7 @@ import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Version
+import logre.domain.dog.WeightQuestion
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.ServedFood
@@ -200,6 +201,13 @@ interface TodayActions {
         dogId: String,
         appetite: PoorAppetite,
         accept: Boolean,
+    )
+
+    /** Whether to use a weight. Stores nothing when the [question] isn't as it was shown any more. */
+    fun answer(
+        dogId: String,
+        question: WeightQuestion,
+        use: Boolean,
     )
 
     fun openAdultForm(dogId: String)

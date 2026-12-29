@@ -185,6 +185,8 @@ Percentage points are of the adult weight: the middle of the range for a gain. F
 
 Two offline phones can still lower the weight in use when they sync: by logging contradicting weights, or when one corrects an old weight and the other logs the newest. The app then asks.
 
+The question is on Today and on the page for the dog, and an answer stores the same from both. It counts only for the figures that were shown: the weight, the one in use, and why the app asks. When one of them has changed, or somebody else has answered, nothing is stored. The page says that it wasn't saved, and shows the question as it is now, if there still is one.
+
 **Asking about the adult weight.** For a puppy, `adultWeightQuestions` in `:domain` asks when a calendar month has passed since the range was saved, when a weight in use leaves the growth area, and when one passes 90% of the middle of the range before the first birthday. Saving a range, also the same one, answers all three. The last two come back when the dog has been inside the area, or below the limit, and leaves it again, or when the weight that raised the question is changed. Going straight from above the area to below it, or the other way, also counts as leaving it. Below 8 weeks there is no curve to compare with.
 
 Three limits are accepted for v1:

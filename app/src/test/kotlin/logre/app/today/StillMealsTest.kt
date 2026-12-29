@@ -66,6 +66,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -108,6 +109,7 @@ class StillMealsTest {
         }
 
     private val waiting = puppy.copy(weights = puppy.weights + Weight("low", 3_200, later, later))
+    private val stopped = puppy.copy(weights = listOf(puppy.weights.single().copy(grams = 34_700)))
     private val poor = PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10))
     private val turnedOne = puppy.copy(dog = puppy.dog.copy(birthDate = today.minusYears(1)))
 
@@ -131,6 +133,8 @@ class StillMealsTest {
             "three changes" to ready { copy(changes = changes(3), foodsBefore = foods) },
             "no weight" to ready(puppy.copy(weights = emptyList())),
             "a weight that waits" to ready(waiting),
+            "a weight that waits and a change" to ready(waiting) { copy(changes = changes(1)) },
+            "a first weight that waits" to ready(stopped),
             "an adult weight to check" to ready { copy(asksAboutAdultWeight = true) },
             "a double log" to ready { copy(unanswered = listOf(both(1))) },
             "two double logs" to ready { copy(unanswered = listOf(both(1), both(3))) },
@@ -327,11 +331,64 @@ class StillMealsTest {
         assertSignSays(count(1), messages.getValue("a refused weight"))
         assertSignSays(count(1), messages.getValue("a weight that nobody noted"))
         assertSignSays(count(3), messages.getValue("three changes"))
-        assertSignSays(count(1), messages.getValue("a weight that waits"))
+        val weight = text(R.string.weight_needs_answer)
+        assertSignSays(weight, messages.getValue("a weight that waits"))
+        assertSignSays(weight, messages.getValue("a first weight that waits"))
+        val oneNeedsAnswer = resources.getString(R.string.one_needs_answer, count(2))
+        assertSignSays(oneNeedsAnswer, messages.getValue("a weight that waits and a change"))
         assertSignSays(count(1), messages.getValue("unreadable data"))
         val question = text(R.string.asks_fed_twice)
         assertSignSays(question, messages.getValue("two double logs"))
         assertSignSays(resources.getString(R.string.and_more, question, 7), messages.getValue("everything"))
+    }
+
+    private fun assertSignKeepsItsHeight() {
+        var phone by mutableStateOf(320.dp to 1f)
+        compose.setContent {
+            LogreTheme {
+                DeviceConfigurationOverride(
+                    DeviceConfigurationOverride.ForcedSize(DpSize(phone.first, 786.dp)) then
+                        DeviceConfigurationOverride.FontScale(phone.second),
+                ) { TodayContent(state, refused, actions, {}, {}, {}, {}) }
+            }
+        }
+
+        fun height() =
+            compose
+                .onNode(sign)
+                .fetchSemanticsNode()
+                .size.height
+        val unreadable = ready(meals = listOf(both(0).meal.copy(hasUnreadable = true)))
+        for (width in listOf(320.dp, 360.dp, 411.dp)) {
+            for (scale in listOf(1f, 1.15f, 1.3f, 1.5f, 1.8f, 2f)) {
+                phone = width to scale
+                state = ready()
+                val height = height()
+                for ((name, message) in messages + ("a meal that can't be read" to unreadable)) {
+                    state = message
+                    assertEquals("$name, $width, text $scale", height, height())
+                }
+                refused = true
+                assertEquals("not saved, $width, text $scale", height, height())
+                refused = false
+            }
+        }
+    }
+
+    @Test
+    fun theSignIsEquallyHighWhateverItSays() = assertSignKeepsItsHeight()
+
+    @Test
+    @Config(qualifiers = "+nb")
+    fun theSignIsEquallyHighWhateverItSaysInNorwegian() = assertSignKeepsItsHeight()
+
+    @Test
+    fun theSignLeadsToTheQuestionAboutAWeight() {
+        showOnASmallPhone(fontScale = 1f)
+        state = messages.getValue("a weight that waits and a change")
+        compose.onNode(hasClickAction() and hasAnyAncestor(sign)).performClick()
+        compose.onNode(hasText(text(R.string.yes_use_it))).assertIsDisplayed()
+        compose.onNode(hasText(text(R.string.no_it_is_wrong))).assertIsDisplayed()
     }
 
     @Test
@@ -357,7 +414,13 @@ class StillMealsTest {
     @Test
     fun whatDecidesTheFoodIsUrgent() {
         fun isUrgent(state: TodayState.Ready) = Messages(state, state.shown!!, isRefused = false).isUrgent
-        for (name in listOf("a double log", "no weight", "a weight that waits", "unreadable data")) {
+        for (name in listOf(
+            "a double log",
+            "no weight",
+            "a weight that waits",
+            "a first weight that waits",
+            "unreadable data",
+        )) {
             assertTrue(name, isUrgent(messages.getValue(name)))
         }
         for (name in listOf("a change", "poor appetite", "an adult weight to check")) {
