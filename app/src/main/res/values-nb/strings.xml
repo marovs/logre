@@ -8,7 +8,7 @@
     <string name="mark_given">Gitt</string>
     <string name="not_synced">Ikke synkronisert ennå</string>
     <string name="not_current">Ikke sjekket mot serveren. Noen andre kan ha logget eller endret noe.</string>
-    <string name="not_saved">Den siste loggen eller endringen ble ikke lagret. Se over og prøv igjen.</string>
+    <string name="not_saved">En endring ble ikke lagret. Se over og prøv igjen.</string>
     <string name="cannot_start">Logre når ikke serveren. Første oppstart trenger nett.</string>
     <string name="access_lost">Denne telefonen har ikke lenger tilgang til husstanden.</string>
     <string name="try_again">Prøv igjen</string>

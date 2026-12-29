@@ -2,9 +2,12 @@ package logre.app.today
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,7 +33,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.Samples
+import logre.app.data.Unsaved
 import logre.app.recordingActions
+import logre.app.unsaved.UnsavedBar
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Setting
@@ -48,6 +53,9 @@ import logre.domain.meal.MealKey
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.ShownMeal
 import logre.domain.meal.mealsOn
+import logre.domain.unsaved.NotedWrite
+import logre.domain.unsaved.ToldLog
+import logre.domain.unsaved.UnsavedLog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -70,6 +78,7 @@ class StillMealsTest {
     private val actions = recordingActions { }
     private var state: TodayState by mutableStateOf(ready())
     private var refused by mutableStateOf(false)
+    private var unsaved by mutableStateOf(Unsaved())
 
     private fun ready(
         record: DogRecord = puppy,
@@ -135,6 +144,17 @@ class StillMealsTest {
                 }.copy(incomplete = true, sent = false),
         )
 
+    private val lostMeals =
+        listOf("a", "b").map { slot ->
+            val write =
+                NotedWrite(
+                    "households/home/dogs/Test/meals/${today}_$slot",
+                    NotedWrite.Kind.PART,
+                    mapOf(listOf("date") to "$today", listOf("slotId") to slot),
+                )
+            ToldLog(UnsavedLog(slot, "ann", "home", later, ZoneOffset.UTC, listOf(write)), ToldLog.Reason.LOST)
+        }
+
     private fun text(
         @StringRes id: Int,
     ) = ApplicationProvider.getApplicationContext<Context>().getString(id)
@@ -144,7 +164,12 @@ class StillMealsTest {
             DeviceConfigurationOverride(
                 DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 533.dp)) then
                     DeviceConfigurationOverride.FontScale(fontScale),
-            ) { TodayContent(state, refused, actions, {}, {}, {}, {}) }
+            ) {
+                Column {
+                    Box(Modifier.weight(1f)) { TodayContent(state, refused, actions, {}, {}, {}, {}) }
+                    UnsavedBar(unsaved, {}, {})
+                }
+            }
         }
 
     private val given get() = compose.onAllNodes(hasText(text(R.string.mark_given)))
@@ -167,6 +192,10 @@ class StillMealsTest {
         assertEquals("not saved comes, $what", places, places())
         refused = false
         assertEquals("not saved has gone, $what", places, places())
+        for (count in listOf(1, 2, 1, 0)) {
+            unsaved = Unsaved(lostMeals.take(count))
+            assertEquals("$count meals not saved, $what", places, places())
+        }
     }
 
     @Test

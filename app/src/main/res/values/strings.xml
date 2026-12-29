@@ -9,7 +9,7 @@
     <string name="mark_given">Given</string>
     <string name="not_synced">Not synced yet</string>
     <string name="not_current">Not checked with the server. Someone else may have logged or changed something.</string>
-    <string name="not_saved">The last log or change was not saved. Check it and try again.</string>
+    <string name="not_saved">A change was not saved. Check it and try again.</string>
     <string name="cannot_start">Logre can\'t reach the server. The first start needs a connection.</string>
     <string name="access_lost">This phone no longer has access to its household.</string>
     <string name="try_again">Try again</string>

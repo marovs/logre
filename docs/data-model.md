@@ -284,7 +284,7 @@ A write shows on the phone once it has been noted, which can take a moment, or f
 
 A form, and everything that is worked out when something is saved, builds on what will be stored: the documents with this phone's own writes on their way laid on top, in the order they were made. A change made right after another therefore gives the same documents as with plenty of time between them, also `usedBefore` and the yes to another weight.
 
-- If a write couldn't be noted, nothing that was worked out from it is stored either. That goes for all writes about the same dog, except meals, which are never worked out from each other. The app says that it wasn't saved.
+- If a write couldn't be noted, nothing that was worked out from it is stored either. That goes for all writes about the same dog, except meals, which are never worked out from each other. The app says that it wasn't saved. A meal is then told about in the bar described below, and other changes on the page where they were made.
 - An open form that showed such a change says that it was not saved, and what is stored now. If the person still saves, everything they see in the form is stored. The same goes for a change that the server refused.
 - A change counts as lost only when the document is back at exactly a version that the change was built on, by `updatedBy` and `updatedAt`. Those are what was stored, the phone's own changes before it, and what the note says was there. An older time alone means nothing, because a change made offline arrives with the time when it was made.
 - When it can't be told, such as when somebody else's change arrived as well, what they stored is kept, and only what the person changed in this form is saved. The form shows the new value first. In the weight dialog, which shows no such message, the other person's figure or day is kept in the same way.
@@ -296,6 +296,8 @@ A form, and everything that is worked out when something is saved, builds on wha
 1. The phone notes each write in a small local list before writing: which documents and fields, and what they were before. What is stored together is one log.
 2. A background job waits for a connection and for Firestore to send its queue. An open app does the same at once.
 3. It then reads the documents from the server and compares. A match clears the note. Otherwise a bar at the bottom of every screen says "Not saved: Dinner 28 Dec 2026, given 17:02", with a way to try again.
+
+**When the phone can't note a meal,** most likely because it is full, nothing is sent. The meal is still in the same bar, with the same way to try again, until it is saved or the person removes it. The app writes it into the list together with the next change that the list has room for. Until then only the running app knows it, so it is forgotten if the app is ended first. It never replaces a log about the same meal that still waits for an answer.
 
 **What counts as a match.** `NotedWrite.isIn` in `:domain` compares only the fields that were written and changed something.
 - A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
