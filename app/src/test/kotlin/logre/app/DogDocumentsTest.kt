@@ -17,6 +17,7 @@ import logre.domain.MealSlot
 import logre.domain.MealSlots
 import logre.domain.Sex
 import logre.domain.TreatShare
+import logre.domain.UsedBefore
 import logre.domain.UsualMeal
 import logre.domain.Weight
 import logre.domain.WeightDecision
@@ -108,6 +109,22 @@ class DogDocumentsTest {
             assertNull(weightFrom("w", weightFields + change), "$change")
         }
         assertNull(settingFrom("s", mapOf("kind" to "adultWeight", "value" to "8 kg", "effectiveFrom" to now) + stamps))
+    }
+
+    @Test
+    fun `what was in use before is read back the same, and never stops the weight from being read`() {
+        val used = listOf(UsedBefore(null, "ann", instant.minusSeconds(60)), UsedBefore(3_900, "bo", instant))
+        for (list in listOf(null, emptyList(), used)) {
+            val fields = weight.copy(usedBefore = list).fields("ann", now).stamped()
+            assertEquals(list, weightFrom("w", fields)?.usedBefore)
+        }
+        val good = mapOf("grams" to 3_900L, "by" to "ann", "at" to now)
+        val bad = listOf("3900", good, listOf(good, good + ("grams" to 1L)), listOf(good - "at"), listOf(good - "by"))
+        for (list in bad) {
+            val read = assertNotNull(weightFrom("w", weight.fields("ann", now).stamped() + ("usedBefore" to list)))
+            assertNull(read.usedBefore, "$list")
+            assertEquals(weight.grams, read.grams)
+        }
     }
 
     @Test

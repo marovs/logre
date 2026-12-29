@@ -31,9 +31,13 @@ import logre.domain.Setting
 import logre.domain.ShownMeal
 import logre.domain.Weight
 import logre.domain.answered
+import logre.domain.changeWeight
+import logre.domain.decided
 import logre.domain.mealsOn
 import logre.domain.recentChanges
 import logre.domain.served
+import logre.domain.stored
+import logre.domain.with
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -461,6 +465,54 @@ class TodayContentTest {
         tap(R.string.undo)
         tap(R.string.close)
         assertEquals(listOf("undo change", "close change"), calls)
+    }
+
+    private val justNow = today.atTime(9, 0).toInstant(ZoneOffset.UTC)
+    private val weighed = puppy.copy(weights = puppy.weights + Weight("new", 3_900, justNow, justNow.minusSeconds(9)))
+
+    private fun showChange(weight: Weight): DogRecord {
+        val record = weighed.with(checkNotNull(weighed.changeWeight(weight)).stored("bo", justNow))
+        val changes = record.recentChanges(today, justNow).filter { it.at == justNow }
+        state = ready(record).run { copy(shown = shown!!.copy(changes = changes)) }
+        return record
+    }
+
+    private fun foods(record: DogRecord) =
+        record
+            .served((record.plan(today) as DayPlan.Calculated).foods)
+            .joinToString { text(R.string.grams_of, it.grams, it.name) }
+
+    @Test
+    fun aRefusedWeightShowsOldAndNewWhoDidItAndUndo() {
+        val after = showChange(weighed.weights.last().decided(false))
+        assertShown(text(R.string.food_changed))
+        assertShown(text(R.string.weight_marked_wrong, text(R.string.kilos, "3.9")))
+        assertShown(text(R.string.per_day_with_weight_before, text(R.string.kilos, "3.9"), foods(weighed)))
+        assertShown(text(R.string.per_day_before, foods(after)))
+        assertShown(text(R.string.changed_by, "Bo"))
+        tap(R.string.undo)
+        assertEquals(listOf("undo change"), calls)
+    }
+
+    @Test
+    fun aCorrectedWeightShowsOldAndNewWithoutUndo() {
+        val after = showChange(weighed.weights.last().copy(grams = 3_400))
+        assertShown(text(R.string.weight_changed, text(R.string.kilos, "3.4")))
+        assertShown(text(R.string.per_day_with_weight_before, text(R.string.kilos, "3.9"), foods(weighed)))
+        assertShown(text(R.string.per_day_before, foods(after)))
+        assertShown(text(R.string.undo), 0)
+    }
+
+    @Test
+    fun aWeightWithoutANoteIsToldAboutWithoutSayingThatTheFoodChanged() {
+        val unknown = weighed.weights.last().copy(changedAt = justNow, changedBy = "bo")
+        val changes = listOf(PlanChange.WeightChanged(unknown))
+        state = ready(weighed).run { copy(shown = shown!!.copy(changes = changes)) }
+        assertShown(text(R.string.a_weight_changed))
+        assertShown(text(R.string.used_before_unknown))
+        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(text(R.string.food_changed), 0)
+        assertShown(text(R.string.undo), 0)
     }
 
     @Test

@@ -684,6 +684,52 @@ class UnsavedLogsTest {
             )
         }
 
+    private suspend fun lostRefusal(
+        ann: Side,
+        bo: Side,
+    ): UnsavedLog {
+        val new = Weight("new", 3_900, clock.instant(), clock.instant())
+        ann.phone.dogs(clock).change(ann.session, "Test", checkNotNull(ann.record().changeWeight(new)))
+        val seen = bo.record { it.weights.size == 2 }
+        bo.become("removed")
+        val refusal = checkNotNull(seen.changeWeight(seen.weights.first { it.id == "new" }.decided(false)))
+        assertTrue(runCatching { bo.phone.dogs(clock).change(bo.session, "Test", refusal) }.isFailure)
+        bo.become("active")
+        return bo.logs().single()
+    }
+
+    @Test
+    fun aLostRefusalIsSentAgainWithWhatWasInUseBeforeAndTheNewTime() =
+        test { ann, bo ->
+            val lost = lostRefusal(ann, bo)
+            bo.phone.writes.tryAgain(lost.id)
+            bo.until { it.logs.isEmpty() }
+            val stored =
+                ann
+                    .record { record ->
+                        record.weights.any { it.use == false }
+                    }.weights
+                    .first { it.id == "new" }
+            val used = checkNotNull(stored.usedBefore).last()
+            assertEquals(listOf(3_470, 3_900), stored.usedBefore?.map { it.grams })
+            assertEquals(bo.session.uid, used.by)
+            assertEquals(stored.changedAt, used.at)
+            assertTrue(used.at > lost.at)
+        }
+
+    @Test
+    fun aLostRefusalIsNotSentAgainWithAnOldWeightWhenSomebodyHasWeighedTheDogSince() =
+        test { ann, bo ->
+            val lost = lostRefusal(ann, bo)
+            val newer = Weight("newer", 4_000, clock.instant(), clock.instant())
+            ann.phone.dogs(clock).change(ann.session, "Test", checkNotNull(ann.record().changeWeight(newer)))
+            bo.phone.writes.tryAgain(lost.id)
+            bo.until { it.logs.single().state == State.OVERTAKEN }
+            val weights = ann.record { it.weights.size == 3 }.weights
+            assertTrue(weights.none { it.use == false })
+            assertEquals(listOf(3_900), weights.first { it.id == "newer" }.usedBefore?.map { it.grams })
+        }
+
     @Test
     fun aLostNoteBringsItsMealAlongAndIsStoredOnce() =
         test { ann, bo ->

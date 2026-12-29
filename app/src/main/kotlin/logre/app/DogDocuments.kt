@@ -19,6 +19,7 @@ import logre.domain.Setting
 import logre.domain.SettingValue
 import logre.domain.Sex
 import logre.domain.TreatShare
+import logre.domain.UsedBefore
 import logre.domain.UsualMeal
 import logre.domain.Weight
 import logre.domain.WeightDecision
@@ -58,8 +59,20 @@ internal fun weightFrom(
             changedAt = stored.time("updatedAt"),
             changedBy = stored["updatedBy"] as String?,
             decidedAt = ((stored["decision"] as Map<*, *>?)?.get("at") as Timestamp?)?.toInstant(),
+            usedBefore = usedBeforeFrom(stored["usedBefore"]),
         )
     }
+
+/** Read by itself, because a notice that can't be read must never stop the food from being worked out. */
+private fun usedBeforeFrom(stored: Any?): List<UsedBefore>? =
+    readable {
+        (stored as List<*>).map {
+            val used = it as Map<*, *>
+            UsedBefore(if (used["grams"] == null) null else used.whole("grams"), used["by"] as String, used.time("at"))
+        }
+    }
+
+private fun UsedBefore.fields() = mapOf("grams" to grams, "by" to by, "at" to Timestamp(at)).filterValues { it != null }
 
 /** The settings this version of the app uses. */
 internal val readKinds = setOf("adultWeight", "lifeStage", "amount", "foodMix", "mealSlots", "treatShare")
@@ -236,6 +249,7 @@ internal fun Weight.fields(
         "grams" to grams,
         "measuredAt" to Timestamp(measuredAt),
         "decision" to decision?.fields(uid, now),
+        "usedBefore" to usedBefore?.map { it.fields() },
         "deletedAt" to if (deleted) now else null,
     )
 

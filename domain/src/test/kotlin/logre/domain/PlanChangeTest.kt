@@ -27,22 +27,20 @@ class PlanChangeTest {
 
     @Test
     fun `a new weight that changed the grams is told about, and undoing it gives the old grams`() {
-        val new = weight(3_900, hourAgo)
-        val record = puppy.plus(new)
+        val record = puppy.does(weight(3_900, hourAgo), hourAgo)
         val change = assertIs<PlanChange.ByWeight>(record.changes().single())
-        assertTrue(change.isNew)
+        assertEquals(WeightEvent.NEW, change.event)
         assertEquals(puppy.foodsOf(), change.before)
         assertEquals(record.foodsOf(), change.after)
         assertNotEquals(change.before, change.after)
-        val undone = record.copy(weights = record.weights.map { if (it == new) it.copy(deleted = true) else it })
-        assertEquals(change.before, undone.foodsOf())
+        assertEquals(change.before, record.with(assertNotNull(record.undo(change))).foodsOf())
     }
 
     @Test
     fun `a weight that is held, or gives the same grams, is not a change`() {
         assertEquals(emptyList(), puppy.changes())
-        assertEquals(emptyList(), puppy.plus(weight(3_300, hourAgo)).changes())
-        assertEquals(emptyList(), puppy.plus(weight(3_470, hourAgo)).changes())
+        assertEquals(emptyList(), puppy.does(weight(3_300, hourAgo), hourAgo).changes())
+        assertEquals(emptyList(), puppy.does(weight(3_470, hourAgo), hourAgo).changes())
     }
 
     @Test
@@ -83,7 +81,7 @@ class PlanChangeTest {
 
     @Test
     fun `two changes at once are told about one by one`() {
-        val record = puppy.plus(setting(Amount.Calculated(-10), hourAgo)).plus(weight(3_900, hourAgo))
+        val record = puppy.plus(setting(Amount.Calculated(-10), hourAgo)).does(weight(3_900, hourAgo), hourAgo)
         assertEquals(2, record.changes().size)
     }
 
@@ -92,93 +90,38 @@ class PlanChangeTest {
         val record =
             puppy
                 .plus(setting(Amount.Calculated(-10), hourAgo))
-                .plus(weight(3_900, hourAgo + Duration.ofMinutes(5)))
+                .does(weight(3_900, hourAgo), hourAgo + Duration.ofMinutes(5))
         val changes = record.changes()
         assertTrue(changes.filterIsInstance<PlanChange.BySetting>().single().before != puppy.foodsOf())
-        assertEquals(puppy.foodsOf(), record.foodsBefore(changes, today))
-        assertNull(record.foodsBefore(changes.take(1), today))
+        assertEquals(puppy.foodsOf(), record.foodsBefore(changes, today, now))
+        assertNull(record.foodsBefore(changes.take(1), today, now))
     }
 
     @Test
     fun `undone settings and deleted weights are put back when looking at what it was before`() {
         val old = setting(Amount.Calculated(-10), dayOld(70))
-        val before = puppy.plus(old).plus(weight(3_900, dayOld(91)))
-        val after =
-            before.copy(
-                settings =
-                    before.settings.map {
-                        if (it.id ==
-                            old.id
-                        ) {
-                            old.copy(deletedAt = hourAgo, updatedAt = hourAgo)
-                        } else {
-                            it
-                        }
-                    },
-                weights =
-                    before.weights.map {
-                        if (it.grams ==
-                            3_900
-                        ) {
-                            it.copy(deleted = true, changedAt = hourAgo)
-                        } else {
-                            it
-                        }
-                    },
-            )
-        assertEquals(before.foodsOf(), after.foodsBefore(after.changes(), today))
+        val before = puppy.plus(old).plus(weight(3_900, dayOld(91), id = "new"))
+        val undone = before.settings.map { if (it == old) it.copy(deletedAt = hourAgo, updatedAt = hourAgo) else it }
+        val after = before.copy(settings = undone).does(before.weighing("new").copy(deleted = true), hourAgo)
+        assertEquals(2, after.changes().size)
+        assertEquals(before.foodsOf(), after.foodsBefore(after.changes(), today, now))
     }
 
     @Test
-    fun `nothing is claimed about before when a weight or a food has been corrected since`() {
-        val less = puppy.plus(setting(Amount.Calculated(-10), hourAgo))
-        val corrected = less.copy(weights = less.weights.map { it.copy(grams = 3_900, changedAt = hourAgo) })
-        val other = less.plus(weight(3_900, hourAgo))
-        assertNull(corrected.plus(setting(TreatShare(5), hourAgo)).run { foodsBefore(changes(), today) })
-        val food = other.copy(foods = other.foods.map { it.copy(updatedAt = hourAgo) })
-        assertNull(food.foodsBefore(food.changes(), today))
+    fun `nothing is claimed about before when a food was corrected or nobody noted what was in use`() {
+        val two = puppy.plus(setting(Amount.Calculated(-10), hourAgo)).does(weight(3_900, hourAgo), hourAgo)
+        assertNotNull(two.foodsBefore(two.changes(), today, now))
+        val food = two.copy(foods = two.foods.map { it.copy(updatedAt = hourAgo) })
+        assertNull(food.foodsBefore(food.changes(), today, now))
+        val unknown = two.plus(weight(3_000, dayOld(60)).copy(changedAt = hourAgo))
+        assertNull(unknown.foodsBefore(unknown.changes(), today, now))
     }
 
     @Test
-    fun `a yes that only keeps the food as it was is no change`() {
-        val first = weight(3_400, dayOld(70), use = true)
-        val kept = weight(3_900, dayOld(84))
-        val record = puppy.copy(weights = listOf(first, kept))
-        val change = assertNotNull(record.changeWeight(first.copy(grams = 2_000, changedAt = hourAgo)))
-        val confirmed = assertNotNull(change.confirm).decided(true).copy(changedAt = hourAgo, decidedAt = hourAgo)
-        val corrected = record.copy(weights = listOf(change.after, confirmed))
-        assertEquals(record.foodsOf(), corrected.foodsOf())
-        assertEquals(emptyList(), corrected.changes())
-    }
-
-    @Test
-    fun `restoring a weight with an old yes is a change, also together with another weight`() {
-        val first = weight(3_700, dayOld(70), use = true)
-        val approved = weight(3_900, dayOld(84), use = true).copy(decidedAt = dayOld(84), changedAt = hourAgo)
-        val restored = puppy.copy(weights = listOf(first, approved))
-        assertEquals(1, restored.changes().size)
-        val other = weight(3_000, dayOld(60)).copy(changedAt = hourAgo)
-        assertEquals(
-            1,
-            restored
-                .plus(other)
-                .changes()
-                .filter { it.id.startsWith(approved.id) }
-                .size,
-        )
-    }
-
-    @Test
-    fun `a yes to a refused weight is a change`() {
-        val first = weight(3_700, dayOld(70), use = true)
-        val yes = weight(3_900, dayOld(84), use = true).copy(decidedAt = hourAgo, changedAt = hourAgo)
-        assertEquals(1, puppy.copy(weights = listOf(first, yes)).changes().size)
-    }
-
-    @Test
-    fun `a yes to a weight that was waiting is a change`() {
-        val lower = weight(3_300, dayOld(90)).decided(true).copy(changedAt = hourAgo)
-        assertEquals(1, puppy.plus(lower).changes().size)
+    fun `nothing is claimed about before when the adult weight decided which weight was used`() {
+        val range = puppy.plus(setting(AdultWeight(8_000, 9_000), hourAgo)).does(weight(3_900, hourAgo), hourAgo)
+        assertEquals(2, range.changes().size)
+        assertNull(range.foodsBefore(range.changes(), today, now))
     }
 
     @Test

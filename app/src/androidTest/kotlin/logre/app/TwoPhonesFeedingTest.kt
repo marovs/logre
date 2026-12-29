@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import logre.domain.Amount
+import logre.domain.DayPlan
 import logre.domain.DogRecord
 import logre.domain.FoodMix
 import logre.domain.FoodPart
@@ -19,12 +20,18 @@ import logre.domain.MealStatus
 import logre.domain.PlanChange
 import logre.domain.Resolution
 import logre.domain.ShownMeal
+import logre.domain.Weight
+import logre.domain.WeightEvent
 import logre.domain.answered
+import logre.domain.changeWeight
+import logre.domain.decided
 import logre.domain.givenAsPlanned
 import logre.domain.mealSlotsWaitUntilTomorrow
 import logre.domain.mealsOn
 import logre.domain.recentChanges
 import logre.domain.savedMealSlots
+import logre.domain.served
+import logre.domain.undo
 import logre.domain.undone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -101,7 +108,10 @@ class TwoPhonesFeedingTest {
     fun everythingAboutTheFoodIsStoredAndReadBackOnTheOtherPhone() =
         test { ann, bo ->
             val puppy = Samples.puppy(ann.today, ann.session.timeZone)
-            val byAnn = puppy.copy(weights = puppy.weights.map { it.copy(changedBy = ann.session.uid) })
+            val byAnn =
+                puppy.copy(
+                    weights = puppy.weights.map { it.copy(changedBy = ann.session.uid, usedBefore = emptyList()) },
+                )
             val seen = bo.fed()
             assertEquals(byAnn.plan(ann.today), seen.plan(ann.today))
             assertEquals(Samples.threeMeals, seen.savedMealSlots)
@@ -330,5 +340,52 @@ class TwoPhonesFeedingTest {
             val deleted = undone.settings.single { it.deletedAt != null }
             ann.dogs.change(ann.session, "Test", deleted, deleted.undone(clock.instant()))
             assertEquals(Amount.Calculated(-10), bo.synced { it, _ -> it.amount != Amount.Calculated(0) }.first.amount)
+        }
+
+    private suspend fun Side.change(
+        record: DogRecord,
+        weight: Weight,
+    ) = dogs.change(session, "Test", checkNotNull(record.changeWeight(weight)))
+
+    private fun DogRecord.told(side: Side) = recentChanges(side.today, clock.instant())
+
+    private fun DogRecord.byWeight(side: Side) = told(side).filterIsInstance<PlanChange.ByWeight>()
+
+    @Test
+    fun aRefusedWeightIsToldAboutOnAPhoneThatWasOfflineAndUndoneFromThere() =
+        test { ann, bo ->
+            ann.change(ann.fed(), Weight("new", 3_900, clock.instant(), clock.instant()))
+            val before = bo.synced { record, _ -> record.weights.size == 2 }.first
+            ann.synced { record, _ -> record.weights.size == 2 }
+            ann.offline()
+            bo.change(before, before.weights.first { it.id == "new" }.decided(false))
+            val bos = bo.synced { record, _ -> record.weights.any { it.use == false } }.first
+            assertEquals(bo.session.uid, bos.byWeight(bo).first().by)
+            ann.online()
+            val anns = ann.synced { record, _ -> record.weights.any { it.use == false } }.first
+            assertEquals(bos.told(bo), anns.told(ann))
+            val change = anns.byWeight(ann).first()
+            assertEquals(WeightEvent.REFUSED, change.event)
+            assertEquals(3_900, change.usedBefore.grams)
+            val plan = before.plan(ann.today) as DayPlan.Calculated
+            assertEquals(before.served(plan.foods), change.before)
+            ann.dogs.change(ann.session, "Test", checkNotNull(anns.undo(change)))
+            val undone = bo.synced { record, _ -> record.weights.none { it.use == false } }.first
+            assertEquals(plan.foods, (undone.plan(bo.today) as DayPlan.Calculated).foods)
+            assertEquals(ann.session.uid, undone.byWeight(bo).first().by)
+        }
+
+    @Test
+    fun aYesThatOnlyKeepsTheFoodIsStoredWithoutANotice() =
+        test { ann, bo ->
+            ann.change(ann.fed(), Weight("new", 4_200, clock.instant(), clock.instant()))
+            val before = bo.synced { record, _ -> record.weights.size == 2 }.first
+            val told = before.told(bo)
+            bo.change(before, before.weights.first { it.id == "first" }.copy(grams = 2_400))
+            val after = ann.synced { record, _ -> record.weights.any { it.grams == 2_400 } }.first
+            assertEquals(true, after.weights.first { it.id == "new" }.use)
+            val change = after.told(ann).single() as PlanChange.ByWeight
+            assertEquals((told.single() as PlanChange.ByWeight).usedBefore, change.usedBefore)
+            assertEquals(WeightEvent.NEW, change.event)
         }
 }

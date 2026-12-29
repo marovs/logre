@@ -5,6 +5,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+private val VALID_GRAMS = 50..120_000
+
 data class Weight(
     val id: String,
     val grams: Int,
@@ -16,12 +18,25 @@ data class Weight(
     val changedBy: String? = null,
     /** When [decision] was made. */
     val decidedAt: Instant? = null,
+    /** The latest changes of this weight that gave another weight in use. Null when nobody noted it. Never decides the food. */
+    val usedBefore: List<UsedBefore>? = null,
 ) : Serializable {
     init {
-        require(grams in 50..120_000) { "Invalid weight: $grams g" }
+        require(grams in VALID_GRAMS) { "Invalid weight: $grams g" }
     }
 
     val use: Boolean? get() = decision?.takeIf { it.grams == grams }?.use
+}
+
+/** What was in use when [by] changed a weight, as their phone knew it. No [grams] means that no weight was. */
+data class UsedBefore(
+    val grams: Int?,
+    val by: String?,
+    val at: Instant,
+) : Serializable {
+    init {
+        require(grams == null || grams in VALID_GRAMS) { "Invalid weight: $grams g" }
+    }
 }
 
 data class WeightDecision(

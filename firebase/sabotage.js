@@ -11,7 +11,7 @@ const householdKeys = `&& new().keys().hasOnly(['name', 'timeZone', 'schemaVersi
              'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])`;
 const householdAccess = "allow get: if active(h);\n      allow create";
 const dogKeyCheck = "new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed'].concat(meta()))";
-const weightKeyCheck = "new().keys().hasOnly(['grams', 'measuredAt', 'decision'].concat(meta()))";
+const weightKeyCheck = "new().keys().hasOnly(['grams', 'measuredAt', 'decision', 'usedBefore'].concat(meta()))";
 const settingKeyCheck = "new().keys().hasOnly(['kind', 'value', 'effectiveFrom'].concat(meta()))";
 const dogKeys = `${dogKeyCheck} && deletedOk()`;
 const weightKeys = `${weightKeyCheck} && deletedOk()`;
@@ -146,7 +146,7 @@ const holes = [
   within("a weight logged in someone else's name", weightAccess, " && stamped()"),
   within("outsiders change a weight", weightUpdate, "active(h)", signedIn),
   within("a weight changed without a stamp", weightUpdate, " && restamped()"),
-  within("weight changes that aren't checked", `${weightUpdate}(old().get('decision', null))`, " && weightOk(old().get('decision', null))"),
+  within("weight changes that aren't checked", `${weightUpdate}(old().get('decision', null), old().get('usedBefore', null))`, " && weightOk(old().get('decision', null), old().get('usedBefore', null))"),
   within("weight deletion", weightAccess, "read:", "read, delete:"),
   within("unknown weight fields", weightKeys, weightKeyCheck, "true"),
   within("weight deletedAt", weightKeys, " && deletedOk()"),
@@ -159,6 +159,17 @@ const holes = [
   without("decision grams", "d.grams is int && "),
   without("a decision in someone else's name", "d.by == uid() && "),
   without("decision time", " && d.at is timestamp"),
+  without("invalid lists of what was used before", "&& optional('usedBefore', usedBeforeOk(usedBefore))"),
+  ["changes that leave what was used before alone", "list == before\n", "false\n", "too strict"],
+  ["what was used before that isn't a list", "list is list && ", ""],
+  ["too many weights used before", "list.size() <= 5", "true"],
+  ["unknown fields in what was used before", "list[i].keys().hasOnly(['grams', 'by', 'at'])", "true"],
+  without("grams used before", "&& (!('grams' in list[i]) || whole(list[i].grams, 50, 120000))"),
+  ["no weight used before", "!('grams' in list[i]) || ", "", "too strict"],
+  without("who changed what was used before", "&& list[i].by is string "),
+  without("when something else was used", " && list[i].at is timestamp"),
+  without("what was used before in someone else's name", "&& (list.size() == 0 || list[list.size() - 1].by == uid())"),
+  ...[0, 1, 2, 3, 4].map((i) => [`what was used before, number ${i + 1}`, `usedOk(list, ${i})`, "true"]),
 
   within("outsiders read foods", foodAccess, "active(h)", signedIn),
   within("outsiders add a food", foodAccess, "create: if active(h)", `create: if ${signedIn}`),

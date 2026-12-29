@@ -16,6 +16,7 @@ import logre.domain.Activity
 import logre.domain.AdultDraft
 import logre.domain.Amount
 import logre.domain.DayPlan
+import logre.domain.DogRecord
 import logre.domain.LifeStage
 import logre.domain.MealEntry
 import logre.domain.MealKey
@@ -25,10 +26,14 @@ import logre.domain.NotCalculatedReason
 import logre.domain.PlanChange
 import logre.domain.Resolution
 import logre.domain.Weight
+import logre.domain.WeightEvent
 import logre.domain.adultDraft
+import logre.domain.changeWeight
+import logre.domain.decided
 import logre.domain.givenAsPlanned
 import logre.domain.mealsOn
 import logre.domain.toDraft
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -556,10 +561,34 @@ class TodayViewModelTest {
         runTest {
             val viewModel = open()
             val before = viewModel.breakfast().planned
-            dogs.edit("Ada") { it.copy(weights = it.weights + Weight("new", 3_900, clock.now, clock.now)) }
+            dogs.changeWeight { Weight("new", 3_900, clock.now, clock.now) }
             runCurrent()
             assertTrue(viewModel.breakfast().planned != before)
             viewModel.undo("Ada", viewModel.day().changes.single())
+            runCurrent()
+            assertEquals(before, viewModel.breakfast().planned)
+        }
+
+    private suspend fun FakeDogs.changeWeight(change: (DogRecord) -> Weight) {
+        val record = records.value.single()
+        change(session.copy(uid = "bo"), "Ada", assertNotNull(record.changeWeight(change(record))))
+    }
+
+    @Test
+    fun `a weight that the other person refused is told about, and undone from the notice`() =
+        runTest {
+            dogs.changeWeight { Weight("new", 3_900, clock.now, clock.now) }
+            clock.now += Duration.ofDays(3)
+            val viewModel = open()
+            val before = viewModel.breakfast().planned
+            assertEquals(emptyList(), viewModel.day().changes)
+            dogs.changeWeight { record -> record.weights.first { it.id == "new" }.decided(false) }
+            runCurrent()
+            val change = assertIs<PlanChange.ByWeight>(viewModel.day().changes.single())
+            assertEquals("bo", change.by)
+            assertEquals(WeightEvent.REFUSED, change.event)
+            assertTrue(viewModel.breakfast().planned != before)
+            viewModel.undo("Ada", change)
             runCurrent()
             assertEquals(before, viewModel.breakfast().planned)
         }
