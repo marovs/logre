@@ -52,7 +52,7 @@ JDK 25 and Node 22 or newer. `README.md` covers setup and running the app.
 ```sh
 ./gradlew ktlintCheck :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug   # what CI's build job runs
 ./gradlew ktlintFormat
-./gradlew :domain:test --tests 'logre.domain.MealKeyTest'
+./gradlew :domain:test --tests 'logre.domain.meal.MealKeyTest'
 
 cd firebase
 npm test                    # security rules
@@ -67,17 +67,35 @@ A test that shows a screen with made-up state belongs in `app/src/test`, where R
 One Android test class, with `npm run emulators` running and the `adb reverse` lines from the README done:
 
 ```sh
-./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=logre.app.TwoPhonesTest
+./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=logre.app.data.TwoPhonesTest
 ```
+
+## Where code belongs
+
+| Package | Holds | May use |
+|---|---|---|
+| `logre.app` | Start, wiring, moving between screens, `ConfirmWorker` | everything |
+| `logre.app.today`, `.dog`, `.food`, `.household`, `.start`, `.unsaved` | One part of the app each: screen, view model and what only they use | `ui`, `data`, `:domain` |
+| `logre.app.ui` | The theme, and what several parts show | `:domain` |
+| `logre.app.data` | Everything that stores or reads. With `logre.app` the only place for Firebase | `:domain` |
+| `logre.domain.dog`, `.food` | The dog and its settings, the food and the plan. `DogRecord` ties them together | each other |
+| `logre.domain.meal` | Meals and logs | `dog`, `food` |
+| `logre.domain.household` | Invites | `dog` |
+| `logre.domain.unsaved` | Writes that may be lost | nothing |
+
+- A part never uses another part. What two of them need goes to `ui`, `data` or `:domain`.
+- `ImportRulesTest` in each module fails when this is broken. Change the table and the test together.
+- A test lies in the package of what it tests. Helpers for several lie in `logre.app` and `logre.domain`.
+- These are packages and not Gradle modules. Split into modules when a measured build is slow because of the rest of `:app`, or when something besides the app needs a part.
 
 ## How it fits together
 
 - `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
-- `LogreApplication` wires everything by hand. There is no DI framework.
+- `LogreApplication` wires everything by hand, and `ViewModels` builds the view models from it. There is no DI framework.
 - `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
 - `StartScreen` shows the rest of the app once the phone has a household. `Sessions.open()` only reads what is saved, and works offline.
 - `FirestoreSessions` signs in anonymously and founds or joins a household. Both go through one `SharedRun`: a screen that goes away stops waiting, but the run goes on, the same request joins it, and another request waits for its turn. Anything that changes the saved IDs must go through it. Founding saves the IDs first, so a retry finishes the same household.
-- `LostAccess` in `StartScreen.kt` is the only screen for lost access. `FirestoreSessions.joinHousehold` is the only place where one household replaces another on the phone, and tells `HouseholdAccess` so.
+- `LostAccess` in `ui/Pages.kt` is the only screen for lost access. `FirestoreSessions.joinHousehold` is the only place where one household replaces another on the phone, and tells `HouseholdAccess` so.
 - Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException`, `StorageException`, `JoinException`, `RefusedException` and `NotNotedException`.
 - `DogRecord` in `:domain` holds a dog with its weights and settings. `changeWeight` works out everything one weight change must store together, so never write a weight without it.
 - `Weight.usedBefore` is only for the notice about changed food. `WeightChange.stored` fills it in, and nothing that works out food may read it.
@@ -108,6 +126,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - A tap returns before its write has been noted. An Android test that reads what was stored after a tap must use `Phone.stored`, or call `waitUntilConfirmed` first.
 - Read the time from `AppClock`, also in Android tests, unless a test sets the time itself. Java that works on a computer can fail on a phone: `Clock.tick` with microseconds crashed joining.
 - Robolectric only measures text when `robolectric.properties` says `graphicsMode=NATIVE`. Without it every letter is one pixel wide, nothing wraps, and tests of large text pass whatever the screen does. `ScreenTestSetupTest` guards this, the size of the screen and the clock. When a screen test is moved from a phone, break the screen and see it fail.
+- WorkManager stores the full name of `ConfirmWorker`. Once the app is in real use, moving or renaming it needs its own handling and test.
 - AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
 - Every text needs both `values/` and `values-nb/`. A missing one fails lint.
 - `logre.applicationId` is a placeholder, and release builds fail on purpose until Martin chooses the real one.

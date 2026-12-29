@@ -1,0 +1,393 @@
+package logre.domain.unsaved
+
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/** From the outermost field and in. */
+typealias FieldPath = List<String>
+
+/** One document in a write, in plain values: text, whole numbers, yes or no, [Instant], lists and maps. */
+data class NotedWrite(
+    val path: String,
+    val kind: Kind,
+    /** Null removes the field. */
+    val fields: Map<FieldPath, Any?>,
+    /** The document as this phone knew it. Null when it knew none. */
+    val before: Map<String, Any?>? = null,
+    /**
+     * What the document was before this phone's own changes that weren't confirmed yet. If those were refused, the
+     * server is still at one of these, and never was at [before].
+     */
+    val earlier: List<Map<String, Any?>?> = emptyList(),
+    /** When each of the documents that this one was judged together with was last changed, by path. */
+    val beside: Map<String, Instant>? = null,
+    /** They have the value that this phone gave them later, so they say nothing about whether this write arrived. */
+    val replaced: Set<FieldPath> = emptySet(),
+) {
+    enum class Kind {
+        /** A new document with a random ID. */
+        NEW,
+
+        /** One person's part of a document that others may have made. */
+        PART,
+
+        /** Some fields of a document that is there. */
+        CHANGE,
+    }
+
+    /** A part is compared field by field, because others may correct one field in it. */
+    private val leaves: Map<FieldPath, Any?>
+        get() =
+            if (kind != Kind.PART) {
+                fields
+            } else {
+                fields.entries
+                    .flatMap { (path, value) ->
+                        (value as? Map<*, *>)?.map { (key, inner) -> path + key as String to inner }
+                            ?: listOf(path to value)
+                    }.toMap()
+            }
+
+    private val stamp get() = STAMP.map { fields[listOf(it)] }
+
+    /** Where the server may be if this write didn't arrive and nobody else has changed anything. */
+    private val bases get() = earlier + listOf(before)
+
+    /** Food depends on the weight, so these are only right for the weights they were chosen with. */
+    val isJudgedWithWeights: Boolean get() = isIn("weights") || (settingKind in FOLLOW_THE_WEIGHT)
+
+    /** A setting replaces the last one of its kind. */
+    val settingKind: String? get() = if (isIn("settings")) after["kind"] as? String else null
+
+    private fun isIn(collection: String) = path.split("/").dropLast(1).last() == collection
+
+    /** Nothing but this write can have led to what is [stored]. */
+    fun isProvenBy(stored: Map<String, Any?>?): Boolean =
+        stored != null && (kind == Kind.NEW || STAMP.map { stored[it] } == stamp)
+
+    /**
+     * Whether the server has it, or had it until somebody wrote something newer. When that can't be told, the answer
+     * is no, because a log that is lost in silence is worse than one that is asked about once too often.
+     */
+    fun isIn(stored: Map<String, Any?>?): Boolean {
+        if (stored == null) return false
+        if (isProvenBy(stored)) return true
+        if (!hasRoomIn(stored)) return false
+        val changed = leaves.filter { (path, value) -> isTelling(path) && value != before.at(path) }
+        val others = changed.filter { (path, value) -> stored.at(path) != value }
+        if (others.keys.any { path -> bases.any { it.at(path) == stored.at(path) } }) return false
+        return others.size < changed.size || changed.isEmpty() || !stored.isOlderThanThis()
+    }
+
+    /** Nobody can remove an entry from a meal, so when it isn't there, nothing in it has arrived. */
+    private fun hasRoomIn(stored: Map<String, Any?>): Boolean =
+        leaves.keys.all { it.size == 1 || stored.at(it.dropLast(1)) != null }
+
+    /** What was in use before is only for the notice, and phones that differ may put back an older list of it. */
+    private fun isTelling(path: FieldPath) = path.singleOrNull() !in STAMP && path != USED_BEFORE && path !in replaced
+
+    private fun Map<String, Any?>.isOlderThanThis(): Boolean {
+        val theirs = this[UPDATED_AT] as? Instant ?: return true
+        return theirs < (fields[listOf(UPDATED_AT)] as? Instant ?: return false)
+    }
+
+    /** Whether it can be written once more without replacing what somebody has written since. */
+    fun canBeWrittenOver(stored: Map<String, Any?>?): Boolean =
+        when (kind) {
+            Kind.NEW -> stored == null
+            Kind.PART -> {
+                val parts = fields.filterValues { it is Map<*, *> }.keys
+                bases.any { base -> parts.all { stored.at(it) == base.at(it) } }
+            }
+            Kind.CHANGE ->
+                stored != null &&
+                    hasRoomIn(stored) &&
+                    bases.any { base -> base != null && STAMP.all { stored[it] == base[it] } }
+        }
+
+    /** The documents that must be as they were for this to be written once more. */
+    internal val buildsOn: Set<String> get() = beside.orEmpty().keys + path
+
+    /**
+     * Leaves out what [newer] has written again, so that trying again can't bring it back. A new document or part has
+     * to be whole, and takes the newer values instead. What was in use before belongs to each change, so it stays.
+     */
+    internal fun replacedBy(newer: NotedWrite): NotedWrite {
+        if (newer.path != path) return this
+        val news = newer.fields.filterKeys { it.singleOrNull() !in STAMP && it != USED_BEFORE }
+        if (kind == Kind.CHANGE) return copy(fields = fields.filterKeys { own -> news.keys.none { own.isWithin(it) } })
+        val mine = news.filterKeys { new -> kind == Kind.NEW || fields.keys.any { new.isWithin(it) } }
+        val document = mine.entries.fold(copy(before = null).after) { all, (path, value) -> all.with(path, value) }
+        val whole =
+            if (kind == Kind.NEW) document.mapKeys { listOf(it.key) } else fields.mapValues { document.at(it.key) }
+        val new = copy(fields = whole)
+        return new.copy(
+            replaced = replaced + new.leaves.keys.filter { leaf -> mine.keys.any { leaf.isWithin(it) } },
+        )
+    }
+
+    /** [older] was sent before this, and may still be refused. */
+    internal fun following(older: NotedWrite): NotedWrite =
+        if (older.path != path) this else copy(earlier = (earlier + older.bases).distinct())
+
+    internal val isReplaced: Boolean
+        get() = kind != Kind.NEW && leaves.keys.none(::isTelling)
+
+    /** Takes over what [older] noted about the weight in use, when this was built on it and replaces all of it. */
+    internal fun noting(older: NotedWrite): NotedWrite {
+        val noted = older.fields[USED_BEFORE]
+        val isBuiltOnIt = older.path == path && noted != null && before?.at(USED_BEFORE) == noted
+        val takesOver = isBuiltOnIt && USED_BEFORE !in fields && older.replacedBy(this).isReplaced
+        return if (takesOver) copy(fields = fields + (USED_BEFORE to noted)) else this
+    }
+
+    /** What the document became, or would have become. */
+    val after: Map<String, Any?>
+        get() = fields.entries.fold(before.orEmpty()) { document, (path, value) -> document.with(path, value) }
+
+    /** When its own entry in the list of what was in use before was noted. One it took over is older than itself. */
+    private val notedAt: Any?
+        get() {
+            val own = fields[listOf(UPDATED_AT)]
+            val times = (fields[USED_BEFORE] as? List<*>).orEmpty().map { (it as? Map<*, *>)?.get("at") }
+            return if (kind != Kind.CHANGE || times.isEmpty() || own in times) own else times.last()
+        }
+
+    internal fun stampedAnew(now: Instant): NotedWrite {
+        val old = fields[listOf(UPDATED_AT)]
+        return copy(
+            fields =
+                fields.mapValues { (path, value) ->
+                    when {
+                        path.first() in STAMPED && value == old -> now
+                        path == DECISION && value is Map<*, *> && value["at"] == old -> value + ("at" to now)
+                        path == USED_BEFORE -> value.movedTo(notedAt, now)
+                        else -> value
+                    }
+                },
+        )
+    }
+
+    /** Follows an earlier write that got a new stamp. */
+    internal fun builtOn(
+        old: NotedWrite,
+        new: NotedWrite,
+    ): NotedWrite {
+        val at = new.fields[listOf(UPDATED_AT)] as Instant
+        val wasBeside = beside?.get(old.path) == old.fields[listOf(UPDATED_AT)]
+
+        fun Map<String, Any?>?.moved() =
+            if (this != null && path == old.path && STAMP.map { this[it] } == old.stamp) {
+                this + (UPDATED_AT to at)
+            } else {
+                this
+            }
+        return copy(
+            fields =
+                if (path != old.path || USED_BEFORE !in fields) {
+                    fields
+                } else {
+                    fields + (USED_BEFORE to fields[USED_BEFORE].movedTo(old.notedAt, at))
+                },
+            before = before.moved(),
+            earlier = earlier.map { it.moved() },
+            beside = if (wasBeside) beside.orEmpty() + (old.path to at) else beside,
+        )
+    }
+
+    private companion object {
+        const val UPDATED_AT = "updatedAt"
+        val STAMP = listOf("updatedBy", UPDATED_AT)
+        val STAMPED = setOf(UPDATED_AT, "createdAt", "effectiveFrom", "deletedAt")
+        val DECISION = listOf("decision")
+        val USED_BEFORE = listOf("usedBefore")
+        val FOLLOW_THE_WEIGHT = setOf("amount", "lifeStage", "adultWeight")
+    }
+}
+
+/** The list of what was in use before, with what was noted at [old] noted [now] instead. */
+private fun Any?.movedTo(
+    old: Any?,
+    now: Instant,
+): Any? = (this as? List<*>)?.map { if (it is Map<*, *> && it["at"] == old) it + ("at" to now) else it } ?: this
+
+private fun FieldPath.isWithin(outer: FieldPath) = take(outer.size) == outer
+
+private fun Map<String, Any?>?.at(path: FieldPath): Any? =
+    path.fold(this as Any?) { value, key -> (value as? Map<*, *>)?.get(key) }
+
+private fun Map<String, Any?>.with(
+    path: FieldPath,
+    value: Any?,
+): Map<String, Any?> {
+    val key = path.first()
+    if (path.size == 1) return if (value == null) this - key else this + (key to value)
+    val inner = (this[key] as? Map<*, *>).orEmpty().entries.associate { (name, old) -> name as String to old }
+    return this + (key to inner.with(path.drop(1), value))
+}
+
+/** Something a person did, stored together or not at all. */
+data class UnsavedLog(
+    val id: String,
+    val uid: String,
+    val householdId: String,
+    val at: Instant,
+    val householdZone: ZoneId,
+    val writes: List<NotedWrite>,
+    val state: State = State.SENT,
+    /** Null when the phone didn't know the dog. */
+    val dogName: String? = null,
+) {
+    enum class State {
+        /** On its way, or there without this phone knowing. */
+        SENT,
+
+        /** Somebody has asked for it to be sent once more. */
+        AGAIN,
+
+        /** It isn't on the server. */
+        LOST,
+
+        /** It isn't on the server, and somebody has changed the same thing since. */
+        OVERTAKEN,
+    }
+
+    val isWaiting: Boolean get() = state == State.SENT || state == State.AGAIN
+
+    /** What is [stored] by path. Everything arrives together, so proof of one part is proof of all. */
+    fun isIn(stored: Map<String, Map<String, Any?>?>): Boolean =
+        isProvenBy(stored) || writes.all { it.isIn(stored[it.path]) }
+
+    fun isProvenBy(stored: Map<String, Map<String, Any?>?>): Boolean = writes.any { it.isProvenBy(stored[it.path]) }
+
+    fun canBeWrittenOver(stored: Map<String, Map<String, Any?>?>): Boolean =
+        writes.all { it.canBeWrittenOver(stored[it.path]) }
+}
+
+/** Something a person has to be told about, and why. */
+data class ToldLog(
+    val log: UnsavedLog,
+    val reason: Reason,
+) {
+    enum class Reason {
+        SENT_AGAIN,
+        LOST,
+        OVERTAKEN,
+
+        /** By a member who was removed from the household. */
+        REMOVED,
+
+        /** By somebody this phone is no longer signed in as, so it can neither send nor check it. */
+        SIGNED_OUT,
+    }
+}
+
+/** Oldest first. */
+data class UnsavedLogs(
+    val logs: List<UnsavedLog> = emptyList(),
+    /** The households that the server has said this phone was removed from, until it is let back in. */
+    val removedFrom: Set<RemovedFrom> = emptySet(),
+) {
+    /** What somebody has to be told about, when this phone is signed in as [uid]. */
+    fun told(uid: String?): List<ToldLog> = logs.mapNotNull { log -> reason(log, uid)?.let { ToldLog(log, it) } }
+
+    private fun reason(
+        log: UnsavedLog,
+        uid: String?,
+    ): ToldLog.Reason? =
+        when {
+            log.state == UnsavedLog.State.SENT && log.uid == uid -> null
+            RemovedFrom(log.uid, log.householdId) in removedFrom -> ToldLog.Reason.REMOVED
+            log.state == UnsavedLog.State.OVERTAKEN -> ToldLog.Reason.OVERTAKEN
+            log.uid != uid -> ToldLog.Reason.SIGNED_OUT
+            log.state == UnsavedLog.State.AGAIN -> ToldLog.Reason.SENT_AGAIN
+            else -> ToldLog.Reason.LOST
+        }
+
+    /** Everything a person writes is noted, so without a waiting log there is nothing that only this phone has. */
+    val hasWaiting: Boolean get() = logs.any { it.isWaiting }
+
+    fun isWaitingFor(
+        uid: String,
+        householdId: String,
+    ): Boolean = logs.any { it.isWaiting && it.uid == uid && it.householdId == householdId }
+
+    fun noted(log: UnsavedLog): UnsavedLogs {
+        val waiting = logs.filter { it.isWaiting }.flatMap { it.writes }
+        val new =
+            log.copy(
+                writes = log.writes.map { waiting.fold(it) { write, older -> write.following(older).noting(older) } },
+            )
+        val older =
+            logs
+                .map { old ->
+                    val writes = log.writes.fold(old.writes) { all, new -> all.map { it.replacedBy(new) } }
+                    old.copy(writes = writes.filterNot { it.isReplaced })
+                }.filterNot { it.writes.isEmpty() }
+        return copy(logs = older + new)
+    }
+
+    fun without(id: String): UnsavedLogs = copy(logs = logs.filterNot { it.id == id })
+
+    fun with(
+        id: String,
+        state: UnsavedLog.State,
+    ): UnsavedLogs = copy(logs = logs.map { if (it.id == id) it.copy(state = state) else it })
+
+    /** Lost logs that it builds on are sent too, such as the meal behind a note about leftovers. */
+    fun again(
+        id: String,
+        now: Instant,
+    ): UnsavedLogs {
+        val index = logs.indexOfFirst { it.id == id && it.state == UnsavedLog.State.LOST }
+        if (index < 0) return this
+        val needed = logs[index].writes.flatMap { it.buildsOn }.toSet()
+        val before =
+            logs.take(index).filter { log ->
+                log.state == UnsavedLog.State.LOST && log.writes.any { it.path in needed }
+            }
+        return (before + logs[index]).foldIndexed(this) { order, all, log ->
+            all.sentAgain(log.id, now.plus(order.toLong(), ChronoUnit.MICROS))
+        }
+    }
+
+    private fun sentAgain(
+        id: String,
+        now: Instant,
+    ): UnsavedLogs {
+        val old = logs.first { it.id == id }
+        val new = old.copy(writes = old.writes.map { it.stampedAnew(now) }, state = UnsavedLog.State.AGAIN)
+        val pairs = old.writes.zip(new.writes)
+        return copy(
+            logs =
+                logs.map { log ->
+                    if (log.id == id) {
+                        new
+                    } else {
+                        log.copy(
+                            writes =
+                                log.writes.map { write ->
+                                    pairs.fold(write) { built, (before, after) -> built.builtOn(before, after) }
+                                },
+                        )
+                    }
+                },
+        )
+    }
+
+    /** Nothing this person sent to the household before now will be accepted. */
+    fun removed(
+        from: RemovedFrom,
+        ids: Set<String>,
+    ): UnsavedLogs =
+        copy(
+            logs = logs.map { if (it.id in ids && it.isWaiting) it.copy(state = UnsavedLog.State.LOST) else it },
+            removedFrom = removedFrom + from,
+        )
+}
+
+data class RemovedFrom(
+    val uid: String,
+    val householdId: String,
+)

@@ -8,6 +8,23 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import logre.app.data.AppClock
+import logre.app.data.CheckedSessions
+import logre.app.data.ClosedNotices
+import logre.app.data.DogRepository
+import logre.app.data.FirestoreDogRepository
+import logre.app.data.FirestoreMealRepository
+import logre.app.data.FirestoreMemberRepository
+import logre.app.data.FirestoreSessions
+import logre.app.data.Households
+import logre.app.data.LocalCopy
+import logre.app.data.MealRepository
+import logre.app.data.MemberRepository
+import logre.app.data.NotedWrites
+import logre.app.data.SavedClosedNotices
+import logre.app.data.SavedLogs
+import logre.app.data.Sessions
+import logre.app.ui.installedAt
 import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 

@@ -51,5 +51,5 @@ The emulators forget everything when they stop, but the app remembers its househ
 | Folder | Contents |
 |---|---|
 | `domain/` | Plain Kotlin: meals, dates and later the calculator and reminders |
-| `app/` | Android app, Firestore and screens |
+| `app/` | Android app, Firestore and screens. `CLAUDE.md` says what each package holds |
 | `firebase/` | Security rules and their tests |
