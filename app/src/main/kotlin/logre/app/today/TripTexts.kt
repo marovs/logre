@@ -25,20 +25,22 @@ internal fun tripStatus(
 ): String {
     val trips = shown.trips
     val (last, withResult, ahead) = trips.last
-    val isCertain = state.current && !trips.incomplete && ahead == null
+    val isCertain = state.current && trips.isRead && !trips.incomplete && ahead == null
     val known =
-        if (last == null) {
-            stringResource(if (isCertain) R.string.no_trips else R.string.no_trips_known)
-        } else {
-            val ago = agoAndWhat(state, shown, last)
-            val before = withResult?.let { agoAndWhat(state, shown, it) }
-            val text = if (before == null) ago else stringResource(R.string.trip_and_before, ago, before)
-            if (isCertain) text.asStart() else stringResource(R.string.trip_known, text)
+        when {
+            last != null -> {
+                val ago = agoAndWhat(state, shown, last)
+                val before = withResult?.let { agoAndWhat(state, shown, it) }
+                val text = if (before == null) ago else stringResource(R.string.trip_and_before, ago, before)
+                if (isCertain) text.asStart() else stringResource(R.string.trip_known, text)
+            }
+            !trips.isRead -> stringResource(if (trips.incomplete) R.string.trips_refused else R.string.trips_not_read)
+            else -> stringResource(if (isCertain) R.string.no_trips else R.string.no_trips_known)
         }
     val warning =
         when {
             ahead != null -> stringResource(R.string.trip_ahead, onDay(state, shown, ahead))
-            trips.incomplete -> stringResource(R.string.trip_unreadable)
+            trips.incomplete && trips.isRead -> stringResource(R.string.trip_unreadable)
             state.contact is Contact.NotUpToDate -> stringResource(R.string.others_may_have_been_out)
             else -> null
         }

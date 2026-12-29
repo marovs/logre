@@ -5,6 +5,7 @@ import logre.app.with
 import logre.domain.event.Event
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
+import logre.domain.event.possible
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,7 +65,7 @@ class EventFromFirestoreTest {
         assertEquals(setOf("doneBy", "note"), fields(trip.copy(doneBy = "ann", note = null)))
         assertEquals(setOf("deletedAt"), fields(trip.copy(deletedAt = at)))
         assertEquals(
-            setOf("details.pee", "details.poop", "details.stool"),
+            setOf("details.pee", "details.poop", "details.accident", "details.stool"),
             fields(trip.corrected { copy(poop = false, stool = null) }),
         )
     }
@@ -76,6 +77,25 @@ class EventFromFirestoreTest {
         val nothing = trip.changesTo(trip.corrected { copy(pee = false, poop = false, stool = null) })
         val toilets = listOf(onlyPee + nothing, nothing + onlyPee).map { trip.with(it, "ann", at).details }
         assertEquals(listOf(Toilet(pee = false, poop = false), Toilet(pee = true, poop = false)), toilets)
+    }
+
+    @Test
+    fun `two corrections never become something that can't have happened`() {
+        val answers =
+            listOf(
+                Toilet(pee = false, poop = false),
+                Toilet(pee = true, poop = false),
+                Toilet(pee = true, poop = true, accident = true, stool = Stool.SOFT),
+                Toilet(pee = true, poop = true, stool = Stool.LOOSE),
+                Toilet(pee = false, poop = true, accident = true),
+            )
+        for (first in answers) {
+            for (second in answers) {
+                val changes = listOf(first, second).map { trip.changesTo(trip.copy(details = it)) }
+                val made = changes.fold(trip) { event, change -> event.with(change, "bo", at) }.details as Toilet
+                assertEquals(made.possible(), made, "$first, then $second")
+            }
+        }
     }
 
     @Test

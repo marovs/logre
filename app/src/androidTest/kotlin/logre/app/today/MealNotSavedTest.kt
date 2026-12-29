@@ -226,14 +226,14 @@ class MealNotSavedTest {
         compose.onNodeWithText(text(R.string.try_again)).performClick()
         waitingFor("the list to be empty") { phone.writes.observe().first { it == Unsaved() } }
         val stored = phone.stored(session, phone.events(clock).observe(session, "Test", session.tripsFrom(today)))
-        assertEquals(clock.instant(), stored.single().startedAt)
+        assertEquals(clock.instant(), stored?.single()?.startedAt)
         ready {
             it.shown
                 ?.trips
                 ?.last
                 ?.trip
                 ?.event
-                ?.id == stored.single().id
+                ?.id == stored?.single()?.id
         }
     }
 

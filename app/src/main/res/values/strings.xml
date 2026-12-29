@@ -535,6 +535,8 @@
     <string name="trip_known">Last known: %1$s</string>
     <string name="no_trips">No trips logged lately</string>
     <string name="no_trips_known">Last known: no trips</string>
+    <string name="trips_refused">The trips can\'t be read right now</string>
+    <string name="trips_not_read">The last trip isn\'t known yet</string>
     <string name="others_may_have_been_out">Others may have been out with the dog.</string>
     <string name="trip_ahead">A trip is logged for %1$s, which hasn\'t come yet. Check that time, and the clock on this phone.</string>
     <string name="trip_unreadable">This version of Logre can\'t read one of the trips. Look for an update.</string>

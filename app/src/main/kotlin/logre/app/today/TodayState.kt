@@ -68,7 +68,6 @@ internal fun ShownDay.at(now: Instant): ShownDay =
                 .filter { it.unlogged(now, record.householdZone) == Unlogged.NOT_GIVEN_YET }
                 .map { it.meal.key }
                 .toSet(),
-        trips = trips.at(now),
     )
 
 /** A log that somebody writes or corrects. */

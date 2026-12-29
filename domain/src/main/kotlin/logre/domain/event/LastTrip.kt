@@ -25,9 +25,12 @@ data class LastTrip(
     val ahead: Event? = null,
 ) : Serializable
 
+/** Leaves out every other type of event. The rest here is for trips only. */
+fun List<Event>.trips(): List<Event> = filter { it.details is Toilet }
+
 fun List<Event>.lastTrip(now: Instant): LastTrip {
     val (past, ahead) =
-        newestFirst().filter { !it.deleted && it.details is Toilet }.partition { it.startedAt <= now + CLOCKS_DIFFER }
+        newestFirst().filter { !it.deleted }.partition { it.startedAt <= now + CLOCKS_DIFFER }
     val last = past.firstOrNull()
 
     fun Event.timed() = TimedTrip(this, Duration.between(startedAt, now).toMinutes().coerceAtLeast(0))

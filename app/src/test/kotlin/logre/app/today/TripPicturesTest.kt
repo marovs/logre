@@ -105,6 +105,7 @@ internal class TripPicturesTest(
                 today("sheet", ready(trips), form().copy(isPage = false)),
                 list("list", ready(trips)),
                 list("none", ready(emptyList())),
+                list("unread", Samples.ready(ada, today) { copy(trips = ShownTrips(isRead = false)) }),
                 list("offline", ready(trips.drop(1)).copy(contact = old)),
                 list("ahead", ready(trips + Samples.trip("ahead", now.plusSeconds(7_200)))),
                 page("new", form()),

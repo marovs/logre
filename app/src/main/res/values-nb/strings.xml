@@ -534,6 +534,8 @@
     <string name="trip_known">Sist kjent: %1$s</string>
     <string name="no_trips">Ingen turer logget nylig</string>
     <string name="no_trips_known">Sist kjent: ingen turer</string>
+    <string name="trips_refused">Turene kan ikke leses akkurat nå</string>
+    <string name="trips_not_read">Siste tur er ikke kjent ennå</string>
     <string name="others_may_have_been_out">Andre kan ha vært ute med hunden.</string>
     <string name="trip_ahead">En tur er logget til %1$s, og det er ikke ennå. Sjekk tidspunktet og klokken på denne telefonen.</string>
     <string name="trip_unreadable">Denne versjonen av Logre kan ikke lese en av turene. Se etter en oppdatering.</string>

@@ -135,6 +135,24 @@ class TripScreenTest {
     }
 
     @Test
+    fun theButtonNeverSaysThatThereWereNoTripsBeforeThatIsKnown() {
+        show()
+
+        fun trips(trips: ShownTrips) = ready().run { copy(shown = shown?.copy(trips = trips)) }
+        assertSays("The last trip isn't known yet", trips(ShownTrips(isRead = false)))
+        assertSays(
+            "The last trip isn't known yet. Others may have been out with the dog.",
+            trips(ShownTrips(isRead = false)).copy(contact = Samples.outOfDate),
+        )
+        assertSays("The trips can't be read right now", trips(ShownTrips(isRead = false, incomplete = true)))
+        val known = ShownTrips(listOf(pee), isRead = false).at(now)
+        assertSays("Last known: 2 h 10 min ago: pee", trips(known))
+        assertNothingSays("No trips")
+    }
+
+    private fun assertNothingSays(text: String) = compose.onNode(hasText(text, substring = true)).assertDoesNotExist()
+
+    @Test
     fun anybodysTripCanBeUndoneRestoredAndChanged() {
         state = ready(poo)
         show()

@@ -152,9 +152,9 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 So far the app and the rules know `toilet` only. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
 
 - **The last trip** is the one with the newest `startedAt`, whoever logged it and whenever. When nothing happened on it, the app also says when something last did. A deleted one doesn't count.
-- **A time that hasn't come** is never the last trip. Up to 5 minutes ahead is taken for the difference between two clocks, and counts as now. After that, Today says that a trip is logged for later, and that what it shows is only the last it knows of.
+- **A time that hasn't come** is never the last trip. Up to 5 minutes ahead is taken for the difference between two clocks, and counts as now. After that, Today says that a trip is logged for later, and that what it shows is only the last it knows of. When that time comes, the trip counts as any other: nothing stored tells that the clock of the phone that logged it was ahead.
 - **Two people who log the same trip** make two events, and both stay in the list. The last trip is still right, and one of them can be undone. The app doesn't guess that two are one, because a dog can be out twice in ten minutes.
-- **A correction** writes only what differs. `pee` and `poop` are written together, so that two answers to what happened never become a third that nobody gave.
+- **A correction** writes only what differs. When what happened is changed, all of `details` is written, because an accident and how the stool looked belong to that answer. If somebody else has changed the answer too, *Save anyway* stores all of yours. What still can't be true, such as an accident where nothing happened, is left out when it is read, so every phone shows the same.
 - **An event that was deleted** can be restored for two days from Today.
 
 ### `bodyChecks/{id}`
@@ -266,6 +266,7 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 
 - Each query filters and sorts on one field, so Firestore's automatic indexes are enough. Deleted items are filtered on the phone.
 - Today reads events with two queries: those with `startedAt` since midnight two days ago, and those with `deletedAt` since then. The second is there so that an old one can be restored after it was deleted, and is nearly always empty.
+- **Events never hold back the meals.** When a query finds nothing on the phone and the server doesn't answer, Firestore waits for about ten seconds before it says so. Until then the trips that were on the screen stay, or Today says that the last trip isn't known yet. If the server refuses events alone, only the trips can't be read. A person who was removed is told by the other reads.
 - Rules add at least one read per request, for membership.
 - 20 opens a day is about 3,000 reads of the 50,000 free. The weekly overview is the expensive screen, but would have to be opened dozens of times a day to matter.
 
@@ -379,9 +380,10 @@ It is cleared for all households right before Firestore's copy, in the same star
 | **7.** A changes the meal slots, B logs a meal from the old ones | The meal still shows, marked as no longer in the plan |
 | **8.** Both start a nap | Two open naps. Someone deletes one |
 | **9.** A deletes an event, B corrects it | It stays deleted with B's correction, and undo brings that back |
-| **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **A correction can be lost here, and a decision in example 12, but nowhere else.** Both are about the same entry, and the result is visible to both |
+| **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **A correction can be lost here and in example 13, and a decision in example 12, but nowhere else.** Both are about the same entry, and the result is visible to both |
 | **11.** B is removed while offline and has unsent logs | The server rejects them and B's phone says so. It then clears its local copy |
 | **12.** A corrects an old weight, which confirms the one in use, while B refuses that one | The decision that reaches the server last wins, so B's "no" can be lost. Both see which weight is used, and B can refuse it again |
+| **13.** A and B correct the same thing about a trip, such as the time or what happened | The one that reaches the server last wins. Both see the result. Corrections of different things both apply |
 
 ## Changing the model later
 

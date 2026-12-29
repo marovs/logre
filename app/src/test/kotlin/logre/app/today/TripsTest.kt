@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -21,6 +22,7 @@ import logre.app.FakeMembers
 import logre.app.FakeSessions
 import logre.app.Samples
 import logre.app.TestClock
+import logre.app.data.AccessLostException
 import logre.app.data.NotNotedException
 import logre.app.data.Session
 import logre.app.fedPuppy
@@ -65,11 +67,13 @@ class TripsTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.open() =
+    private val meals = FakeMeals()
+
+    private fun TestScope.open(watch: (TodayViewModel) -> Unit = { backgroundScope.launch { it.state.collect {} } }) =
         TodayViewModel(
             FakeSessions(session),
             dogs,
-            FakeMeals(),
+            meals,
             events,
             FakeMembers(),
             FakeClosedNotices(),
@@ -77,7 +81,7 @@ class TripsTest {
             clock,
             saved,
         ).also { viewModel ->
-            backgroundScope.launch { viewModel.state.collect {} }
+            watch(viewModel)
             runCurrent()
         }
 
@@ -337,6 +341,30 @@ class TripsTest {
         }
 
     @Test
+    fun `saving anyway stores the whole answer when somebody else has given another`() =
+        runTest {
+            val trip = Samples.trip("a", clock.now.minusSeconds(3_600), Toilet(pee = false, poop = true))
+            val onlyPee = Toilet(pee = true, poop = false)
+            val loose = Toilet(pee = false, poop = true, stool = Stool.LOOSE)
+            for ((mine, theirs) in listOf(loose to onlyPee, onlyPee to loose)) {
+                events.put("Ada", trip)
+                val viewModel = open()
+                viewModel.trips.correct("Ada", trip)
+                val form = assertNotNull(viewModel.trips.form.value)
+                val draft = form.trip.copy(before = trip.copy(details = mine)).toDraft()
+                events.correct(session.copy(uid = "bo"), "Ada", trip, trip.copy(details = theirs, note = "Bo"))
+                runCurrent()
+                viewModel.trips.save(draft)
+                assertEquals(theirs, stored().single().details)
+                viewModel.trips.save(draft)
+                runCurrent()
+                assertEquals(mine, stored().single().details)
+                assertEquals("Bo", stored().single().note)
+                saved = SavedStateHandle()
+            }
+        }
+
+    @Test
     fun `a correction right after another builds on it`() =
         runTest {
             val trip = Samples.trip("a", clock.now.minusSeconds(3_600))
@@ -403,6 +431,142 @@ class TripsTest {
             val viewModel = open()
             assertFalse(viewModel.ready().incomplete)
             assertTrue(viewModel.shownTrips().incomplete)
+        }
+
+    @Test
+    fun `the meals never wait for the trips`() =
+        runTest {
+            events.neverAnswers = true
+            val viewModel = open()
+            assertEquals(
+                3,
+                viewModel
+                    .ready()
+                    .shown
+                    ?.meals
+                    ?.size,
+            )
+            assertFalse(viewModel.shownTrips().isRead)
+            assertFalse(viewModel.ready().current)
+        }
+
+    @Test
+    fun `the last trip doesn't wait for those that were deleted`() =
+        runTest {
+            events.put("Ada", Samples.trip("a", clock.now.minusSeconds(600)))
+            events.neverAnswersAboutDeleted = true
+            val viewModel = open()
+            assertEquals(
+                10,
+                viewModel
+                    .shownTrips()
+                    .last.trip
+                    ?.minutesAgo,
+            )
+            assertFalse(viewModel.ready().current)
+        }
+
+    @Test
+    fun `a server that only refuses the trips leaves the rest of Today as it is`() =
+        runTest {
+            events.isRefused = true
+            val viewModel = open()
+            assertEquals(
+                3,
+                viewModel
+                    .ready()
+                    .shown
+                    ?.meals
+                    ?.size,
+            )
+            assertEquals(Contact.UpToDate, viewModel.ready().contact)
+            assertFalse(viewModel.ready().incomplete)
+            assertTrue(viewModel.shownTrips().run { incomplete && !isRead })
+        }
+
+    @Test
+    fun `a person who was removed is still told so`() =
+        runTest {
+            events.isRefused = true
+            meals.observeFails = AccessLostException()
+            assertEquals(TodayState.AccessLost, open().state.value)
+        }
+
+    @Test
+    fun `the time since the last trip is right when Today comes back and nothing answers`() =
+        runTest {
+            events.put("Ada", Samples.trip("a", clock.now.minusSeconds(300)))
+            var watching: Job? = null
+            val viewModel = open { watching = backgroundScope.launch { it.state.collect {} } }
+            assertEquals(
+                5,
+                viewModel
+                    .shownTrips()
+                    .last.trip
+                    ?.minutesAgo,
+            )
+            watching?.cancel()
+            advanceTimeBy(1.minutes)
+            clock.now += Duration.ofHours(6)
+            meals.neverAnswers = true
+            events.neverAnswers = true
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+            assertEquals(
+                365,
+                viewModel
+                    .shownTrips()
+                    .last.trip
+                    ?.minutesAgo,
+            )
+            after(10)
+            assertEquals(
+                375,
+                viewModel
+                    .shownTrips()
+                    .last.trip
+                    ?.minutesAgo,
+            )
+            assertFalse(viewModel.ready().current)
+        }
+
+    @Test
+    fun `the trips stay on the screen while they are read again`() =
+        runTest {
+            events.put("Ada", Samples.trip("a", clock.now.minusSeconds(300)))
+            val viewModel = open()
+            events.neverAnswers = true
+            viewModel.select("Bob")
+            runCurrent()
+            assertEquals(emptyList(), viewModel.shownTrips().recent)
+            assertFalse(viewModel.shownTrips().isRead)
+
+            events.neverAnswers = false
+            viewModel.select("Ada")
+            runCurrent()
+            assertTrue(viewModel.shownTrips().isRead)
+            events.neverAnswers = true
+            after(24 * 60)
+            assertEquals(LocalDate.of(2026, 12, 29), viewModel.ready().shown?.date)
+            assertEquals(listOf("a"), viewModel.shownTrips().recent.map { it.id })
+            assertFalse(viewModel.shownTrips().isRead)
+        }
+
+    @Test
+    fun `a correction that comes back can't be saved before the trip has been read`() =
+        runTest {
+            val trip = Samples.trip("a", clock.now.minusSeconds(3_600))
+            events.put("Ada", trip)
+            open().trips.correct("Ada", trip)
+            saved = saved.writtenAndRead()
+            events.neverAnswers = true
+            val again = open()
+            val form = assertNotNull(again.trips.form.value)
+            assertNull(again.ready().dayFor(form))
+            again.trips.save(form.trip.toDraft().copy(note = "Mine"))
+            runCurrent()
+            assertEquals(0, events.writes)
+            assertEquals(form, again.trips.form.value)
         }
 
     @Test

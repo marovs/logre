@@ -370,10 +370,9 @@ class TodayViewModel(
             val before = state.value as? TodayState.Ready
             if (before == null) emit(TodayState.Loading)
             val read = { page: TodayState.Ready -> PageRead(page.shown?.run { record.dog.id }, page.current) }
+            val pages = contacts.open(sessions, before, TodayState.Ready::session, read, keeps = true, ::observe)
             emitAll(
-                contacts
-                    .open(sessions, before, TodayState.Ready::session, read, keeps = true, ::observe)
-                    .map { (page, contact) -> page.copy(contact = contact) },
+                combine(pages, clock.ticks()) { (page, contact), now -> page.copy(contact = contact).withTripsAt(now) },
             )
         }.catch {
             when (it) {
@@ -408,8 +407,9 @@ class TodayViewModel(
         session: Session,
         dog: Dog,
         date: LocalDate,
-    ): Flow<Observed<ShownDay>> =
-        combine(
+    ): Flow<Observed<ShownDay>> {
+        val known = (state.value as? TodayState.Ready).day(dog.id)?.trips
+        return combine(
             dogs.observeRecord(session, dog),
             meals.observe(session, dog.id, date.minusDays(DAYS_BACK)),
             events.observe(session, dog.id, session.tripsFrom(date)),
@@ -424,7 +424,7 @@ class TodayViewModel(
                         logged.value,
                         isNight,
                         closed,
-                    ).copy(expected = record.expected, under = record.under, trips = trips.shown()),
+                    ).copy(expected = record.expected, under = record.under, trips = trips.shown(known)),
                 sent = record.sent && logged.sent && trips.sent,
                 current = record.current && logged.current && trips.current,
                 incomplete = record.incomplete || logged.incomplete,
@@ -432,6 +432,7 @@ class TodayViewModel(
         }.flatMapLatest { day ->
             clock.ticks().map { now -> day.copy(value = day.value.at(now)) }.distinctUntilChanged()
         }
+    }
 
     private fun shownDay(
         record: DogRecord,

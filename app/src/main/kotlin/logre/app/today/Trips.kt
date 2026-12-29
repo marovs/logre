@@ -17,12 +17,13 @@ import logre.domain.event.LastTrip
 import logre.domain.event.Stool
 import logre.domain.event.TripDraft
 import logre.domain.event.TripToLog
-import logre.domain.event.asItCame
 import logre.domain.event.check
+import logre.domain.event.comparedWith
 import logre.domain.event.lastTrip
 import logre.domain.event.now
 import logre.domain.event.recent
 import logre.domain.event.saysTheSameAs
+import logre.domain.event.trips
 import java.io.Serializable
 import java.time.Clock
 import java.time.Instant
@@ -40,14 +41,32 @@ data class ShownTrips(
     /** Newest first, with those that can still be restored. */
     val recent: List<Event> = emptyList(),
     val last: LastTrip = LastTrip(),
+    /** Without it, [stored] is only what was on the screen before. */
+    val isRead: Boolean = true,
     val incomplete: Boolean = false,
     /** Only for forms and what is saved. */
     val expected: List<Event> = stored,
     val under: Set<Version> = emptySet(),
 )
 
-internal fun Observed<List<Event>>.shown() =
-    ShownTrips(stored = value, incomplete = incomplete, expected = expected, under = under)
+/** Until they have been read again, those that were [known] stay on the screen. */
+internal fun Observed<List<Event>?>.shown(known: ShownTrips?): ShownTrips {
+    val read = value
+    return when {
+        read != null ->
+            ShownTrips(
+                stored = read.trips(),
+                incomplete = incomplete,
+                expected = expected.orEmpty().trips(),
+                under = under,
+            )
+        incomplete -> ShownTrips(isRead = false, incomplete = true)
+        else -> (known ?: ShownTrips()).copy(isRead = false)
+    }
+}
+
+/** On the outside of everything that waits for an answer, so that the time never stands still on an old page. */
+internal fun TodayState.Ready.withTripsAt(now: Instant) = copy(shown = shown?.run { copy(trips = trips.at(now)) })
 
 internal fun ShownTrips.at(now: Instant) = copy(recent = stored.recent(now), last = stored.lastTrip(now))
 
@@ -73,6 +92,10 @@ internal fun TodayState.Ready?.day(dogId: String): ShownDay? = this?.shown?.take
 
 /** It comes back after it was saved, if the app was ended before Android noted that it was closed. */
 internal fun TripForm.isStoredIn(day: ShownDay?) = trip.before == null && day.tripWith(trip.id) != null
+
+/** Null while nobody can tell what a correction would replace. */
+internal fun TodayState.Ready?.dayFor(form: TripForm): ShownDay? =
+    day(form.dogId)?.takeIf { form.trip.before == null || it.trips.isRead || it.tripWith(form.trip.id) != null }
 
 internal fun ShownDay?.tripWith(id: String): Event? = this?.trips?.expected?.find { it.id == id }
 
@@ -174,14 +197,14 @@ class Trips(
         val form = opened.value ?: return
         val corrected = form.trip.check(draft, clock.instant()) ?: return
         val before = form.trip.before ?: return add(form, corrected)
-        val day = ready().day(form.dogId) ?: return
+        val day = ready().dayFor(form) ?: return
         val seen = form.seen ?: before
         val now = day.tripWith(before.id) ?: seen
         if (!now.saysTheSameAs(seen)) {
             opened.value = form.copy(seen = now)
             return
         }
-        val compared = before.asItCame(now, form.under)
+        val compared = before.comparedWith(corrected, now, form.under)
         store { events.correct(form.session, form.dogId, compared, corrected.copy(deletedAt = compared.deletedAt)) }
         close()
     }

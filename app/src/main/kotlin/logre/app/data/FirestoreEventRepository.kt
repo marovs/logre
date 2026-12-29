@@ -3,7 +3,6 @@ package logre.app.data
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import logre.domain.event.Event
 import java.time.Clock
 import java.time.Instant
@@ -22,28 +21,18 @@ class FirestoreEventRepository(
         session: Session,
         dogId: String,
         from: Instant,
-    ): Flow<Observed<List<Event>>> {
+    ): Flow<Observed<List<Event>?>> {
         val events = events(session, dogId)
 
         fun since(field: String) =
-            events
-                .whereGreaterThanOrEqualTo(field, Timestamp(from))
-                .observe(events.path, writes.unsettled, { it["type"] in readTypes }, ::eventFrom)
-        return with(writes) {
-            combine(since("startedAt"), since("deletedAt")) { happened, deleted -> happened.with(deleted) }
-                .untilConfirmed(session)
-        }
+            with(writes) {
+                events
+                    .whereGreaterThanOrEqualTo(field, Timestamp(from))
+                    .observe(events.path, writes.unsettled, { it["type"] in readTypes }, ::eventFrom)
+                    .untilConfirmed(session)
+            }
+        return eventsFrom(happened = since("startedAt"), deleted = since("deletedAt"))
     }
-
-    private fun Observed<List<Event>>.with(more: Observed<List<Event>>) =
-        Observed(
-            value = (value + more.value).distinctBy { it.id },
-            sent = sent && more.sent,
-            current = current && more.current,
-            incomplete = incomplete || more.incomplete,
-            expected = (expected + more.expected).distinctBy { it.id },
-            under = under + more.under,
-        )
 
     override fun newId(): String = firestore.collection("households").document().id
 

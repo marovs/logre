@@ -116,7 +116,7 @@ internal fun TripFormScreen(
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = trip.problems(draft, actions.now())
     val shown = problems.takeIf { isChecked }.orEmpty()
-    val day = state.day(form.dogId)
+    val day = state.dayFor(form)
     val today = day?.date ?: actions.now().atZone(trip.householdZone).toLocalDate()
 
     @Composable

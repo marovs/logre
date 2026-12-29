@@ -125,7 +125,7 @@ Toilet, sleep and treats each get a button that also says how it stands: *Toilet
 
 - **The sheet** has four answers that look the same: *Pee*, *Poo*, *Pee and poo* and *Went out, nothing happened*. One tap saves and closes. What is optional stands under them and is chosen first: an accident inside, and how the poo looked. An answer that can't be true with what is chosen is off.
 - **Another time, somebody else or a note** has a page with *Save*, because something is typed there. A correction uses the same page.
-- **What the button says** is as certain as what the phone has read: *Last known: 2 h 10 min ago: pee. Others may have been out with the dog.* From a day on it says the day and the time. When nothing happened on the last trip, it also says when something last did.
+- **What the button says** is as certain as what the phone has read: *Last known: 2 h 10 min ago: pee. Others may have been out with the dog.* From a day on it says the day and the time. When nothing happened on the last trip, it also says when something last did. Before the phone has read the trips it says *The last trip isn't known yet*, and never that there were none. The meals don't wait for them.
 - **The last trip** stands under the button with *Undo* and *Change*, and so does the one that was logged or undone last, when that is another. *Show the last three days* shows the rest. A trip that was undone keeps its place, with *Restore*, for two days.
 
 **Turned down:** a floating button (it can cover *Given*, and says nothing about the last time). Fixed above the bar (takes room from the meals all the time, and only one is left with large text).

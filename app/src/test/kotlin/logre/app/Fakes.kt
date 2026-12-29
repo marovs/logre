@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import logre.app.data.AccessLostException
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
@@ -23,6 +24,7 @@ import logre.app.data.Sessions
 import logre.app.data.changesTo
 import logre.app.data.documentForFirestore
 import logre.app.data.eventFrom
+import logre.app.data.eventsFrom
 import logre.app.data.fields
 import logre.app.data.plain
 import logre.domain.contact.Moment
@@ -385,6 +387,9 @@ class FakeEvents(
     val stored = MutableStateFlow(emptyMap<String, List<Event>>())
     val isCurrent = MutableStateFlow(true)
     var isIncomplete = false
+    var neverAnswers = false
+    var neverAnswersAboutDeleted = false
+    var isRefused = false
     var writes = 0
         private set
     var server = CompletableDeferred(Unit)
@@ -398,9 +403,22 @@ class FakeEvents(
         session: Session,
         dogId: String,
         from: Instant,
+    ) = eventsFrom(
+        happened = observe(dogId, neverAnswers) { it.startedAt >= from },
+        deleted =
+            observe(dogId, neverAnswers || neverAnswersAboutDeleted) { event ->
+                event.deletedAt?.let { it >= from } == true
+            },
+    )
+
+    private fun observe(
+        dogId: String,
+        isHeld: Boolean,
+        isAsked: (Event) -> Boolean,
     ) = combine(stored, coming, isCurrent) { stored, coming, isCurrent ->
-        val all = stored[dogId].orEmpty()
-        val read = all.filter { it.startedAt >= from || it.deletedAt?.let { at -> at >= from } == true }
+        if (isRefused) throw AccessLostException()
+        if (isHeld) awaitCancellation()
+        val read = stored[dogId].orEmpty().filter(isAsked)
         Observed(
             value = read,
             sent = coming.isEmpty(),

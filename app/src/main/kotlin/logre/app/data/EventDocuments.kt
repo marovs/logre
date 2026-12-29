@@ -5,7 +5,8 @@ import logre.domain.event.Event
 import logre.domain.event.EventDetails
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
-import logre.domain.event.happened
+import logre.domain.event.isAnsweredAnew
+import logre.domain.event.possible
 import logre.domain.unsaved.FieldPath
 
 /** The events this version of the app uses. */
@@ -39,7 +40,7 @@ private fun detailsFrom(
                 poop = details["poop"] as Boolean,
                 accident = details["accident"] as Boolean,
                 stool = details["stool"]?.let { stool -> stools.entries.first { it.value == stool }.key },
-            )
+            ).possible()
         else -> error("Unknown type")
     }
 
@@ -72,9 +73,8 @@ internal fun Event.changesTo(after: Event): Map<FieldPath, Any?> {
 private fun EventDetails.changesTo(after: EventDetails): Map<String, Any?> =
     when (this) {
         is Toilet -> {
-            val together = if (happened != (after as Toilet).happened) setOf("pee", "poop") else emptySet()
-            val (old, new) = fields() to after.fields()
-            new.filter { (field, value) -> value != old[field] || field in together }
+            val old = fields()
+            after.fields().filter { (field, value) -> value != old[field] || isAnsweredAnew(after) }
         }
     }
 

@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -58,10 +59,15 @@ class TwoPhonesEventTest {
             }
         }
 
+    private fun Person.read(dogId: String = "dog") =
+        events.observe(session, dogId, from).mapNotNull { read ->
+            read.value?.let { Observed(it, read.sent, read.current, read.incomplete) }
+        }
+
     private suspend fun Person.seen(
         dogId: String = "dog",
         until: (Observed<List<Event>>) -> Boolean = { it.sent && it.current },
-    ) = events.observe(session, dogId, from).first(until).value
+    ) = read(dogId).first(until).value
 
     private suspend fun Person.log(
         id: String,
@@ -77,7 +83,7 @@ class TwoPhonesEventTest {
                 .disableNetwork()
                 .await()
             val log = async { ann.log("trip") }
-            val offline = ann.events.observe(ann.session, "dog", from).first { it.value.isNotEmpty() }
+            val offline = ann.read().first { it.value.isNotEmpty() }
             assertFalse(offline.sent)
             assertFalse(offline.current)
             ann.phone.firestore

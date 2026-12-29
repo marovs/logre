@@ -117,6 +117,11 @@ class TripDraftTest {
         assertFalse(stored.isReplacedBy(corrected = loose, now = note))
         assertTrue(stored.isReplacedBy(corrected = loose.copy(note = "Home"), now = note))
         assertFalse(stored.isReplacedBy(corrected = stored, now = note))
+        val onlyPee = stored.copy(details = Toilet(pee = true, poop = false))
+        assertTrue(stored.isReplacedBy(corrected = onlyPee, now = loose))
+        assertFalse(stored.isReplacedBy(corrected = onlyPee, now = note))
+        assertTrue(stored.isReplacedBy(corrected = loose, now = onlyPee))
+        assertFalse(stored.isReplacedBy(corrected = stored.copy(note = "Home"), now = onlyPee))
     }
 
     @Test
