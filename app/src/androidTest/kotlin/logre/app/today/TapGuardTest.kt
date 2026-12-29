@@ -69,6 +69,7 @@ class TapGuardTest {
     private var form by mutableStateOf<MealForm?>(null)
     private var millisToReact by mutableLongStateOf(0)
     private var isInFront = false
+    private var isMenuOpen = false
     private var seemsInFront by mutableStateOf<Boolean?>(null)
     private var adultForm by mutableStateOf<AdultForm?>(null)
     private var fontScale by mutableStateOf<Float?>(null)
@@ -142,7 +143,7 @@ class TapGuardTest {
         val before = SystemClock.uptimeMillis()
         change()
         compose.waitForIdle()
-        if (question == null) compose.waitUntil(10_000) { isInFront }
+        if (question == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
         val now = SystemClock.uptimeMillis()
         millisToReact = now - before
         tap(button, index, now)
@@ -258,11 +259,25 @@ class TapGuardTest {
         }
     }
 
+    /** What the menu can restore depends on the logs of others. */
+    @Test
+    fun aMenuThatChangesWhileItIsOpen() {
+        val mine = Samples.given("ann", 60).copy(deleted = true)
+        val breakfast = given("a", "bo").run { copy(entries = entries + mine) }
+        state = logged(breakfast)
+        show()
+        nodes(R.string.change)[0].performClick()
+        isMenuOpen = true
+        assertTooSoon("open a", R.string.change_log) {
+            state = logged(breakfast.copy(entries = breakfast.entries + mine.copy(by = "kari", doneBy = "kari")))
+        }
+    }
+
     /** The second half of a slow double tap, or a tap on a meal that another phone has just logged. */
     @Test
     fun nothingHappensWhereGivenWas() {
         show()
-        for (scale in listOf(1f, 2f)) {
+        for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
             fontScale = scale
             state = Samples.ready(puppy, today)
             compose.waitForIdle()

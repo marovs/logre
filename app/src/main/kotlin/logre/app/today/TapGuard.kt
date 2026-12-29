@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
+import logre.app.ui.SmallMenu
 
 /** How long a person may take to notice that something has changed under their finger. */
 internal val LocalMillisToReact = staticCompositionLocalOf { 700L }
@@ -112,6 +113,16 @@ private class Guard(
     private companion object {
         const val OLDEST_TOUCH = 10_000L
     }
+}
+
+/** A menu has a window of its own, so its place isn't measured in the list. */
+@Composable
+internal fun GuardedMenu(
+    isOpen: Boolean,
+    options: List<Pair<String, () -> Unit>>,
+    onClose: () -> Unit,
+) = CompositionLocalProvider(LocalCardList provides null) {
+    if (isOpen) SmallMenu(isOpen, options, onClose, Modifier.ignoresTapsForOthers(options.map { it.first }))
 }
 
 /**

@@ -57,12 +57,13 @@ From the top:
 | Logged by you | *Given 12:10 by you*, and a check mark | *Undo*, *Change*, *Eaten?* |
 | Logged by somebody else | *Given 07:05 by Bo*, and a check mark | *I fed it too*, *Change*, *Eaten?* |
 
-- **Every card is equally high in all these states**, also in Norwegian and with large text. Then a log from another phone moves nothing. With large text, *Given* gets a line of its own under the text, and *Next* stands beside *Not given yet* instead of beside the name.
+- **Every card is equally high in all these states**, also in Norwegian and with large text. Then a log, an undo or a correction from another phone moves nothing. A log with more or longer foods than the plan is shortened with *+1 more*, never the grams, and all of it is under *Change*. Names longer than 16 letters are shortened too. With large text, *Given* gets a line of its own under the text, and *Next* stands beside *Not given yet* instead of beside the name.
 - **Undo is far from where *Given* was**, so a slow second tap doesn't undo the meal and lead to a second one.
+- *Restore* says what comes back: *Restore given 12:10* or *Restore skipped 12:10*.
 - Undoing somebody else's meal takes two taps, through *Change*.
 - *Not logged* is all the app knows. It never says that the dog should be fed, because somebody may have done it without logging.
 - Three meals fit on a phone of 411 × 914 dp without scrolling, at normal text size.
-- **An exception:** a meal logged twice may need a higher card. The tap guard covers it.
+- **Exceptions:** a meal logged twice may need a higher card. A new plan or a new person can change all of them. At four in the morning yesterday's meals go away. The tap guard covers them.
 
 **Last fed** is the latest meal that counts as given, and who gave it (`doneBy`), not who logged it. Skipped and undone ones don't count, and treats don't either. For a meal answered *same meal*, it is the entry that counts. From yesterday it says so, and before that it gives the date.
 

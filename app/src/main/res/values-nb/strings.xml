@@ -458,7 +458,12 @@
     <string name="next_meal">Neste</string>
     <string name="not_logged">Ikke logget</string>
     <string name="eaten_percent">Spist: %1$d %%</string>
-    <string name="restore_at">Gjenopprett %1$s</string>
+    <string name="restore_given">Gjenopprett gitt %1$s</string>
+    <string name="restore_skipped">Gjenopprett droppet %1$s</string>
+    <plurals name="more_foods">
+        <item quantity="one">+%1$d til</item>
+        <item quantity="other">+%1$d til</item>
+    </plurals>
     <string name="last_fed">Sist matet %1$s av %2$s</string>
     <string name="last_fed_at">Sist matet %1$s</string>
     <string name="last_known">Sist kjent: matet %1$s av %2$s</string>

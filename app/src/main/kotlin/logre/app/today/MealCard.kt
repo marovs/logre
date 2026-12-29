@@ -2,6 +2,7 @@ package logre.app.today
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -29,7 +31,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.app.ui.ButtonKind
@@ -45,7 +50,6 @@ import logre.app.ui.LogreTheme
 import logre.app.ui.Next
 import logre.app.ui.PartEaten
 import logre.app.ui.Small
-import logre.app.ui.SmallMenu
 import logre.app.ui.StateLabel
 import logre.app.ui.grams
 import logre.app.ui.isTextLarge
@@ -57,6 +61,7 @@ import logre.domain.meal.MealEntry
 import logre.domain.meal.MealStatus
 import logre.domain.meal.Resolution
 import logre.domain.meal.ShownMeal
+import java.time.LocalTime
 
 /** What can be done with one meal. */
 internal class CardActions(
@@ -87,7 +92,8 @@ internal class CardActions(
 }
 
 /**
- * Equally high whatever is logged, so that no other meal moves. Only a meal that several have logged may be higher.
+ * Equally high whatever one person logs, undoes or corrects, so that no other meal moves. A meal that several have
+ * logged may be higher. So may every card when the plan or the names in the household change.
  * [canLogNow] is false for a day that is over, where the time has to be chosen.
  */
 @Composable
@@ -169,6 +175,11 @@ private fun OneLog(
     canLogNow: Boolean,
 ) {
     val isLarge = isTextLarge()
+    val key = card.shown.meal.key
+    val notYet =
+        card.state.shown
+            ?.notYet
+            .orEmpty()
     val isUnlogged = card.shown.meal.status == MealStatus.NotLogged
     val givenKind = if (isNext) ButtonKind.FILLED else ButtonKind.OUTLINED
     Row(
@@ -176,49 +187,51 @@ private fun OneLog(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) { Amounts(card, entry) }
-        if (!isLarge && canLogNow) {
-            KeepsHeight(
-                alternatives = { GivenButton(card, givenKind) },
-                contentAlignment = Alignment.Center,
-                keepsWidth = true,
-            ) {
-                if (isUnlogged) GivenButton(card, givenKind)
-                if (entry?.state == MealEntry.State.GIVEN) GivenMark()
-            }
-        }
+        if (!isLarge && canLogNow) PlaceForGiven(card, entry, givenKind)
     }
     KeepsHeight(alternatives = { AllLabels(card.state) }) {
-        val key = card.shown.meal.key
         when {
             entry != null -> LogLabel(card.state, entry)
-            isUnlogged ->
-                UnloggedLabel(
-                    card.state.shown
-                        ?.notYet
-                        ?.contains(key) == true,
-                    isNext && isLarge,
-                )
+            isUnlogged -> UnloggedLabel(isNotYet = key in notYet, isNext = isNext && isLarge)
             else -> Text(stringResource(R.string.unreadable), color = MaterialTheme.colorScheme.error)
         }
     }
+    if (isLarge && canLogNow) PlaceForGiven(card, entry, givenKind, Modifier.fillMaxWidth())
     KeepsHeight(
         alternatives = {
-            UnloggedButtons(card, givenKind, canLogNow, isLarge)
+            SampleRestore(canLogNow)
             SampleButtons(isMine = true)
             SampleButtons(isMine = false)
         },
-        contentAlignment = if (isUnlogged) Alignment.TopStart else Alignment.BottomStart,
     ) {
-        if (isUnlogged) UnloggedButtons(card, givenKind, canLogNow, isLarge)
-        if (entry != null) CardTextButtons { LogButtons(card, entry, undone = card.shown.meal.undone()) }
+        CardTextButtons {
+            if (isUnlogged) UnloggedButtons(card, canLogNow)
+            if (entry != null) LogButtons(card, entry, undone = card.shown.meal.undone())
+        }
     }
+}
+
+/** No other button is ever here, so a slow second tap does nothing. */
+@Composable
+private fun PlaceForGiven(
+    card: CardActions,
+    entry: MealEntry?,
+    kind: ButtonKind,
+    modifier: Modifier = Modifier,
+) = KeepsHeight(
+    alternatives = { GivenButton(card, kind, modifier) },
+    contentAlignment = Alignment.Center,
+    keepsWidth = true,
+) {
+    if (card.shown.meal.status == MealStatus.NotLogged) GivenButton(card, kind, modifier)
+    if (entry?.state == MealEntry.State.GIVEN) GivenMark()
 }
 
 @Composable
 private fun GivenButton(
     card: CardActions,
     kind: ButtonKind,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
 ) {
     val given = stringResource(R.string.mark_given)
     val description = card.described(given)
@@ -244,50 +257,48 @@ internal fun MealButton(
     onClick: () -> Unit,
 ) = CardTextButton(text, onClick, Modifier.semantics { contentDescription = description })
 
-/** *Given* stays where it is when a log is undone or restored, which only changes what is under it. */
 @Composable
 private fun UnloggedButtons(
     card: CardActions,
-    givenKind: ButtonKind,
     canLogNow: Boolean,
-    isLarge: Boolean,
-) = Column {
-    if (canLogNow && isLarge) GivenButton(card, givenKind, Modifier.fillMaxWidth())
-    val open = stringResource(if (canLogNow) R.string.more_choices else R.string.log_meal)
-    val undone = card.shown.meal.undone()
-    KeepsHeight(
-        alternatives = {
-            CardTextButtons {
-                CardTextButton(open, {})
-                CardTextButton(stringResource(R.string.restore_at, time(LONG_TIME)), {})
-            }
-        },
-    ) {
-        CardTextButtons {
-            MealButton(card, open) { card.open() }
-            if (undone.isNotEmpty()) Restore(card, undone)
-        }
-    }
-}
-
-/** Says who and what when there is a choice. */
-@Composable
-private fun Restore(
-    card: CardActions,
-    undone: List<MealEntry>,
 ) {
+    MealButton(card, openText(canLogNow)) { card.open() }
+    val undone = card.shown.meal.undone()
     val only = undone.singleOrNull()
     if (only != null) {
-        val at = time(only.at.atZone(card.state.session.timeZone).toLocalTime())
         val description =
             stringResource(R.string.label_and_value, stringResource(R.string.restore), whatHappened(card.state, only))
-        MealButton(card, stringResource(R.string.restore_at, at), card.described(description)) { card.restore(only) }
-    } else {
+        val at = only.at.atZone(card.state.session.timeZone).toLocalTime()
+        MealButton(card, restoreText(only.state, at), card.described(description)) { card.restore(only) }
+    } else if (undone.isNotEmpty()) {
         ButtonWithMenu(
             card,
             stringResource(R.string.restore),
-            undone.map { entry -> whatHappened(card.state, entry) to { card.restore(entry) } },
+            options = undone.map { entry -> whatHappened(card.state, entry) to { card.restore(entry) } },
         )
+    }
+}
+
+@Composable
+private fun openText(canLogNow: Boolean) = stringResource(if (canLogNow) R.string.more_choices else R.string.log_meal)
+
+/** Says what comes back, because restoring a skipped meal gives the dog no food. */
+@Composable
+private fun restoreText(
+    state: MealEntry.State,
+    at: LocalTime,
+): String {
+    val text = if (state == MealEntry.State.GIVEN) R.string.restore_given else R.string.restore_skipped
+    return stringResource(text, time(at))
+}
+
+@Composable
+private fun SampleRestore(canLogNow: Boolean) {
+    for (state in MealEntry.State.entries) {
+        CardTextButtons {
+            CardTextButton(openText(canLogNow), {})
+            CardTextButton(restoreText(state, LONG_TIME), {})
+        }
     }
 }
 
@@ -297,52 +308,57 @@ internal fun Meal.undone() = entries.filter { it.deleted }
 private fun ButtonWithMenu(
     card: CardActions,
     text: String,
+    description: String = card.described(text),
     options: List<Pair<String, () -> Unit>>,
 ) = Box {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    MealButton(card, text) { isOpen = true }
-    SmallMenu(isOpen, options, onClose = { isOpen = false })
+    MealButton(card, text, description) { isOpen = true }
+    GuardedMenu(isOpen, options, onClose = { isOpen = false })
 }
 
 /**
- * *Undo* goes last with large text, where the first line can be where *Given* was. What is [undone] can be restored
- * from a menu, so that the buttons need no more room when somebody else logs the meal again.
+ * What is [undone] can be restored from a menu, so that the buttons need no more room when somebody else logs the meal
+ * again. [isOneOfSeveral] tells TalkBack whose log each button is for.
  */
 @Composable
 internal fun LogButtons(
     card: CardActions,
     entry: MealEntry,
-    hasFedToo: Boolean = card.isFedByOthers,
+    isOneOfSeveral: Boolean = false,
     undone: List<MealEntry> = emptyList(),
 ) {
-    val isMine = card.isMine(entry)
-    val isLarge = isTextLarge()
-    val undo = @Composable { MealButton(card, stringResource(R.string.undo)) { card.undo(entry) } }
-    if (isMine && !isLarge) undo()
-    if (hasFedToo) MealButton(card, stringResource(R.string.fed_too)) { card.open() }
+    val whose = whatHappened(card.state, entry)
+
+    @Composable
+    fun described(text: String) =
+        card.described(if (isOneOfSeveral) stringResource(R.string.label_and_value, text, whose) else text)
+    if (card.isMine(entry)) {
+        val undo = stringResource(R.string.undo)
+        MealButton(card, undo, described(undo)) { card.undo(entry) }
+    }
+    if (card.isFedByOthers && !isOneOfSeveral) MealButton(card, stringResource(R.string.fed_too)) { card.open() }
     val change = stringResource(R.string.change)
     if (undone.isEmpty()) {
-        MealButton(card, change) { card.open(entry) }
+        MealButton(card, change, described(change)) { card.open(entry) }
     } else {
         val restore = stringResource(R.string.restore)
         val restoring =
             undone.map {
                 stringResource(R.string.label_and_value, restore, whatHappened(card.state, it)) to { card.restore(it) }
             }
-        ButtonWithMenu(card, change, listOf(stringResource(R.string.change_log) to { card.open(entry) }) + restoring)
+        val changing = stringResource(R.string.change_log) to { card.open(entry) }
+        ButtonWithMenu(card, change, options = listOf(changing) + restoring)
     }
     if (entry.state == MealEntry.State.GIVEN) {
         key(entry.key) {
-            ButtonWithMenu(
-                card,
-                eatenText(entry.eatenPercent),
+            val eaten = eatenText(entry.eatenPercent)
+            val options =
                 PartEaten.entries.map { part ->
                     stringResource(part.text).replaceFirstChar { it.uppercase() } to { card.eaten(entry, part.percent) }
-                },
-            )
+                }
+            ButtonWithMenu(card, eaten, described(eaten), options)
         }
     }
-    if (isMine && isLarge) undo()
 }
 
 @Composable
@@ -378,7 +394,7 @@ internal fun LogLabel(
     entry: MealEntry,
 ) = StateLabel(
     if (entry.state == MealEntry.State.GIVEN) LabelKind.GIVEN else LabelKind.SKIPPED,
-    whatHappened(state, entry),
+    whatHappened(state, entry, ::shortened),
 )
 
 @Composable
@@ -392,7 +408,7 @@ private fun AllLabels(state: TodayState.Ready) {
     }
 }
 
-/** Keeps the height of what is planned, also when nothing is, or when a log has other foods. */
+/** Keeps the height of what is planned, also when nothing is. A log with more than that is shortened. */
 @Composable
 private fun Amounts(
     card: CardActions,
@@ -403,24 +419,59 @@ private fun Amounts(
         card.state.shown
             ?.usualFoods()
             .orEmpty()
-    val lines = maxOf(planned?.size ?: 0, usual.size, 1)
     KeepsHeight(
         alternatives = {
             NoAmounts()
+            Text("", style = LogreTheme.text.grams)
             FoodLines(planned.orEmpty())
             FoodLines(usual)
         },
         contentAlignment = Alignment.CenterStart,
+        isLimit = entry != null,
     ) {
         when {
-            entry != null && entry.foods.size > lines -> Text(entry.foods.map { grams(it) }.joinToString())
-            entry != null -> FoodLines(entry.foods, MaterialTheme.colorScheme.onSurfaceVariant)
+            entry != null -> LoggedFoods(entry.foods)
             card.shown.meal.status == MealStatus.Unreadable -> Unit
             planned == null -> NoAmounts()
             else -> FoodLines(planned)
         }
     }
 }
+
+/** What doesn't fit is said in a number, and all of it is under *Change*. The grams are never cut. */
+@Composable
+private fun LoggedFoods(foods: List<ServedFood>) =
+    BoxWithConstraints {
+        val measurer = rememberTextMeasurer()
+        val style = LogreTheme.text.grams
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        val width = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
+        val texts = foods.map { gramsAndName(it) }
+        if (texts.sumOf { measurer.measure(it, style, constraints = width).size.height } <= constraints.maxHeight) {
+            FoodLines(foods, color)
+        } else {
+            val line = measurer.measure(gramsAndName(foods.first()), style, maxLines = 1).size.height
+            val lines = (constraints.maxHeight / line).coerceIn(1, foods.size)
+            Column {
+                for (text in texts.take(lines - 1)) OneLine(text, color, Modifier)
+                Row {
+                    OneLine(texts[lines - 1], color, Modifier.weight(1f, fill = false))
+                    val left = foods.size - lines
+                    if (left > 0) {
+                        val more = pluralStringResource(R.plurals.more_foods, left, left)
+                        Text(" $more", color = color, style = style)
+                    }
+                }
+            }
+        }
+    }
+
+@Composable
+private fun OneLine(
+    text: AnnotatedString,
+    color: Color,
+    modifier: Modifier,
+) = Text(text, modifier, color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LogreTheme.text.grams)
 
 @Composable
 private fun NoAmounts() = Text(stringResource(R.string.no_amounts))
@@ -429,18 +480,14 @@ private fun NoAmounts() = Text(stringResource(R.string.no_amounts))
 internal fun FoodLines(
     foods: List<ServedFood>,
     color: Color = LocalContentColor.current,
-) = Column {
-    for (food in foods) {
-        val text = grams(food)
-        Text(
-            buildAnnotatedString {
-                append(text)
-                val name = text.length - food.name.length
-                addStyle(LogreTheme.text.foodName.toSpanStyle(), name, text.length)
-            },
-            color = color,
-            style = LogreTheme.text.grams,
-        )
+) = Column { for (food in foods) Text(gramsAndName(food), color = color, style = LogreTheme.text.grams) }
+
+@Composable
+private fun gramsAndName(food: ServedFood): AnnotatedString {
+    val text = grams(food)
+    return buildAnnotatedString {
+        append(text)
+        addStyle(LogreTheme.text.foodName.toSpanStyle(), text.length - food.name.length, text.length)
     }
 }
 
@@ -468,10 +515,11 @@ internal fun person(
 internal fun whatHappened(
     state: TodayState.Ready,
     entry: MealEntry,
+    name: (String) -> String = { it },
 ): String {
     val text = if (entry.state == MealEntry.State.GIVEN) R.string.given_at_by else R.string.skipped_at_by
     val at = time(entry.at.atZone(state.session.timeZone).toLocalTime())
-    return stringResource(text, at, person(state, entry.doneBy))
+    return stringResource(text, at, name(person(state, entry.doneBy)))
 }
 
 /** With the amounts, such as "Given 17:05 by you, 48 g A". */

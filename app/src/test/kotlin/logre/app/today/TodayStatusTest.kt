@@ -14,10 +14,12 @@ import logre.app.R
 import logre.app.Samples
 import logre.app.recordingActions
 import logre.app.ui.LogreTheme
+import logre.app.ui.StatusKind
 import logre.app.ui.time
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -73,6 +75,13 @@ class TodayStatusTest {
         assertSays(text(R.string.last_fed, text(R.string.yesterday_at, at("17:02")), "Bo"))
         state = day()
         assertSays(text(R.string.no_meals_logged))
+    }
+
+    @Test
+    fun theIconSaysTheSameAsTheText() {
+        assertEquals(StatusKind.UP_TO_DATE, statusKind(sent = true, current = true))
+        assertEquals(StatusKind.NOT_SENT, statusKind(sent = false, current = true))
+        for (sent in listOf(true, false)) assertEquals(StatusKind.CHECKING, statusKind(sent, current = false))
     }
 
     @Test

@@ -14,6 +14,8 @@ import java.time.LocalTime
 /** As long as a time gets, also where the clock has twelve hours. */
 internal val LONG_TIME: LocalTime = LocalTime.of(22, 48)
 
+private const val LONGEST_NAME = 16
+
 /** When the dog was last fed, and whether the phone knows. Only as certain as what the phone has read. */
 @Composable
 internal fun status(
@@ -49,9 +51,14 @@ internal fun allStatuses(
 /** The names that a log can have, also before the phone has read who somebody is. */
 @Composable
 internal fun peopleToName(state: TodayState.Ready): List<String> =
-    (state.names.values + stringResource(R.string.you) + stringResource(R.string.someone_else)).distinct()
+    (state.names.values.map(::shortened) + stringResource(R.string.you) + stringResource(R.string.someone_else))
+        .distinct()
 
-private fun statusKind(
+/** For where a long name would take room from the meals. */
+internal fun shortened(name: String) =
+    if (name.length <= LONGEST_NAME) name else name.take(LONGEST_NAME - 1).trimEnd() + "…"
+
+internal fun statusKind(
     sent: Boolean,
     current: Boolean,
 ) = when {
@@ -83,7 +90,7 @@ private fun lastFed(
         shown.lastFed.possible
             .map { whenFed(state, shown.date, it) }
             .distinct()
-    val name = shown.lastFed.entry?.let { person(state, it.doneBy) }
+    val name = shown.lastFed.entry?.let { shortened(person(state, it.doneBy)) }
     return if (times.isEmpty()) stringResource(noMeals(isCertain)) else fedAt(eitherOf(times), name, isCertain)
 }
 

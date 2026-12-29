@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -653,6 +654,38 @@ class TodayContentTest {
         assertShown(text(R.string.unreadable))
         compose.onAllNodesWithText(text(R.string.mark_given)).assertCountEquals(2)
         assertShown(text(R.string.not_given_yet), 2)
+    }
+
+    @Test
+    fun whatIsRestoredIsSaidOnTheButton() {
+        for (of in MealEntry.State.entries) {
+            val meal = logged("bo")
+            state = ready(meals = listOf(meal.copy(entries = meal.entries.map { it.copy(state = of, deleted = true) })))
+            val given = text(R.string.restore_given, "").trim()
+            val skipped = text(R.string.restore_skipped, "").trim()
+            assertShown(given, if (of == MealEntry.State.GIVEN) 1 else 0)
+            assertShown(skipped, if (of == MealEntry.State.SKIPPED) 1 else 0)
+            val shown = if (of == MealEntry.State.GIVEN) given else skipped
+            compose.onNodeWithText(shown, substring = true).performScrollTo().performClick()
+        }
+        assertEquals(listOf("restore c bo", "restore c bo"), calls)
+    }
+
+    /** TalkBack reads one button at a time. */
+    @Test
+    fun theButtonsOfAMealLoggedTwiceSayWhichMealAndWhoseLog() {
+        state = ready(meals = listOf(logged("ann", "bo")))
+        val dinner = text(R.string.dinner)
+        for (answer in listOf(R.string.same_meal, R.string.fed_twice)) {
+            compose.onNodeWithContentDescription(text(R.string.label_and_value, dinner, text(answer))).assertExists()
+        }
+        for (button in listOf(R.string.change, R.string.how_much_eaten)) {
+            val ofDinner = text(R.string.label_and_value, dinner, text(button))
+            for (name in listOf(text(R.string.you), "Bo")) {
+                val saysMeal = hasContentDescription(ofDinner, substring = true)
+                compose.onNode(saysMeal and hasContentDescription(name, substring = true)).assertExists()
+            }
+        }
     }
 
     @Test

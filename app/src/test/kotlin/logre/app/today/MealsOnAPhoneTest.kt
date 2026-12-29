@@ -16,10 +16,13 @@ import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
@@ -31,6 +34,7 @@ import logre.app.R
 import logre.app.Samples
 import logre.app.recordingActions
 import logre.app.ui.LogreTheme
+import logre.domain.dog.DogRecord
 import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -55,6 +59,7 @@ class MealsOnAPhoneTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val yesterday = today.minusDays(1)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private var state: TodayState.Ready by mutableStateOf(day())
     private var fontScale by mutableStateOf(1f)
@@ -78,7 +83,7 @@ class MealsOnAPhoneTest {
         now: String = "12:40",
         change: ShownDay.() -> ShownDay = { this },
     ) = Samples.ready(puppy, today, meals.toList()) { at(at(now)).change() }.run {
-        copy(names = names + ("kari" to "Kari Anne Myhre"), active = active + "kari")
+        copy(names = names + ("kari" to "Kari Anne Elisabeth Myhre Solbakken Nordli"), active = active + "kari")
     }
 
     private fun text(
@@ -140,11 +145,18 @@ class MealsOnAPhoneTest {
             "corrected to one food" to log("b", "12:10", "bo") { it.copy(foods = it.foods.take(1)) },
             "corrected to three foods" to
                 log("b", "12:10", "bo") { it.copy(foods = it.foods + ServedFood("more", "More", 5, 3_000)) },
+            "corrected to a food with a long name" to
+                log("b", "12:10", "bo") { it.copy(foods = listOf(ServedFood("long", LONG_FOOD, 385, 3_000))) },
+            "corrected to the planned foods and three with long names" to
+                log("b", "12:10", "bo") { entry ->
+                    entry.copy(foods = entry.foods + List(3) { ServedFood("long$it", LONG_FOOD, 385, 3_000) })
+                },
+            "skipped and undone" to log("b", "22:48", "bo") { undone(skipped(it)) },
             "unreadable" to log("b", "12:10", "bo").copy(hasUnreadable = true),
         )
 
     private fun assertLunchMovesNothing() {
-        for (toScale in listOf(1f, 1.2f, 2f)) {
+        for (toScale in listOf(1f, 1.2f, 1.3f, 1.5f, 2f)) {
             for (toWidth in listOf(360, 411)) {
                 fontScale = toScale
                 width = toWidth
@@ -173,6 +185,65 @@ class MealsOnAPhoneTest {
     fun nothingMovesWhenAMealIsLoggedUndoneOrCorrectedOnAnotherPhone() {
         show()
         assertLunchMovesNothing()
+    }
+
+    /** A slow second tap lands there. */
+    @Test
+    fun noOtherButtonIsEverWhereGivenWas() {
+        show()
+        for (toScale in (10..20).map { it / 10f }) {
+            for (toWidth in listOf(360, 375, 411)) {
+                fontScale = toScale
+                width = toWidth
+                state = day()
+                val given = compose.onNode(givenButton(R.string.lunch)).fetchSemanticsNode().place()
+                for ((what, lunch) in lunches) {
+                    state = day(lunch)
+                    val there =
+                        compose
+                            .onAllNodes(hasClickAction() and !givenButton(R.string.lunch))
+                            .fetchSemanticsNodes()
+                            .filter { it.place().overlaps(given) }
+                            .map { it.config.getOrNull(SemanticsProperties.ContentDescription) }
+                    assertEquals("$what, text $toScale, $toWidth dp", emptyList<Any?>(), there)
+                }
+            }
+        }
+    }
+
+    private fun yesterdays(
+        dog: DogRecord,
+        vararg logged: String,
+    ) = dog.mealsOn(yesterday, emptyList()).map { shown ->
+        val given = listOf(shown.givenAsPlanned("bo", at("00:30")))
+        if (shown.meal.key.slotId in logged) shown.copy(meal = shown.meal.copy(entries = given)) else shown
+    }
+
+    private fun night(
+        vararg logged: String,
+        dog: DogRecord = puppy,
+    ) = day(now = "01:00") { copy(record = dog, yesterday = yesterdays(dog, *logged), isNight = true) }
+
+    @Test
+    fun todaysMealsStayWhenYesterdaysAreLoggedAtNight() {
+        state = night()
+        show()
+
+        fun todays() = places(hasText(text(R.string.dinner), substring = true) and isHeading()).last()
+        val before = todays()
+        for (logged in listOf(arrayOf("a"), arrayOf("a", "b", "c"))) {
+            state = night(*logged)
+            assertEquals("${logged.size} logged", before, todays())
+        }
+    }
+
+    @Test
+    fun yesterdaysMealsOfOneDogAreNotKeptForAnother() {
+        state = night()
+        show()
+        val other = puppy.copy(dog = puppy.dog.copy(id = "other"))
+        state = night("a", "b", "c", dog = other)
+        compose.onAllNodesWithText(text(R.string.yesterday)).assertCountEquals(0)
     }
 
     @Test
@@ -228,14 +299,11 @@ class MealsOnAPhoneTest {
         }
     }
 
+    private fun SemanticsNode.place() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
+
     private fun isOnScreen(node: SemanticsNode): Boolean {
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot
-        val whole =
-            Rect(
-                node.positionInRoot,
-                androidx.compose.ui.geometry
-                    .Size(node.size.width.toFloat(), node.size.height.toFloat()),
-            )
+        val whole = node.place()
         return whole.top >= screen.top && whole.bottom <= screen.bottom && node.boundsInRoot == whole
     }
 
@@ -288,5 +356,6 @@ class MealsOnAPhoneTest {
     private companion object {
         /** What a phone of 914 dp has left for the page between its own bars and the bar with the parts of the app. */
         const val HEIGHT = 786
+        const val LONG_FOOD = "Grain-free dry food with salmon and potato for large puppies"
     }
 }

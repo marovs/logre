@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import logre.app.R
 import logre.app.ui.ButtonRow
@@ -66,9 +68,19 @@ private fun FedTwiceQuestion(card: CardActions) {
         Text(stringResource(R.string.logged_by_several), color = error, fontWeight = FontWeight.Bold)
     }
     ButtonRow {
-        LogreButton(stringResource(R.string.same_meal), { card.answer(Resolution.Answer.SAME) })
-        LogreButton(stringResource(R.string.fed_twice), { card.answer(Resolution.Answer.TWICE) })
+        Answer(card, stringResource(R.string.same_meal), Resolution.Answer.SAME)
+        Answer(card, stringResource(R.string.fed_twice), Resolution.Answer.TWICE)
     }
+}
+
+@Composable
+private fun Answer(
+    card: CardActions,
+    text: String,
+    answer: Resolution.Answer,
+) {
+    val description = card.described(text)
+    LogreButton(text, { card.answer(answer) }, Modifier.semantics { contentDescription = description })
 }
 
 @Composable
@@ -82,7 +94,7 @@ private fun Log(
 ) = Column {
     LogLabel(card.state, entry)
     FoodLines(entry.foods, MaterialTheme.colorScheme.onSurfaceVariant)
-    CardTextButtons { LogButtons(card, entry, hasFedToo = false) }
+    CardTextButtons { LogButtons(card, entry, isOneOfSeveral = true) }
 }
 
 @Composable
@@ -100,7 +112,7 @@ private fun Others(
                         stringResource(R.string.also_skipped, person(card.state, entry.doneBy))
                     }
                 Text(text)
-                CardTextButtons { LogButtons(card, entry, hasFedToo = false) }
+                CardTextButtons { LogButtons(card, entry, isOneOfSeveral = true) }
             }
         }
     }
@@ -112,5 +124,7 @@ private fun Undone(
     card: CardActions,
 ) = Column {
     Small(stringResource(R.string.undone_log, whatHappened(card.state, entry)))
-    CardTextButtons { MealButton(card, stringResource(R.string.restore)) { card.restore(entry) } }
+    val restore = stringResource(R.string.restore)
+    val description = stringResource(R.string.label_and_value, restore, whatHappened(card.state, entry))
+    CardTextButtons { MealButton(card, restore, card.described(description)) { card.restore(entry) } }
 }

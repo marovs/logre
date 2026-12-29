@@ -44,6 +44,7 @@ import logre.app.ui.ButtonKind
 import logre.app.ui.DialogButton
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
+import logre.app.ui.KeepsHeight
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreDialog
@@ -59,6 +60,7 @@ import logre.app.ui.mealName
 import logre.app.ui.shortDay
 import logre.domain.dog.Dog
 import logre.domain.food.DayPlan
+import logre.domain.meal.MealKey
 import logre.domain.meal.MealStatus
 import logre.domain.meal.ShownMeal
 import kotlin.math.roundToInt
@@ -257,18 +259,23 @@ private fun MealList(
     content = content,
 )
 
+/** A meal that is logged meanwhile stays until Today is opened again, so that those of today don't jump up. */
 @Composable
 private fun MissingYesterday(
     state: TodayState.Ready,
     shown: ShownDay,
     actions: TodayActions,
 ) {
+    val kept = remember(shown.record.dog.id, shown.date) { mutableSetOf<MealKey>() }
     if (!shown.isNight) return
-    val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }
-    if (missing.isEmpty()) return
+    val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }.map { it.meal.key }
+    kept += missing
+    val meals = shown.yesterday.filter { it.meal.key in kept }
+    if (meals.isEmpty()) return
     SectionHeading(stringResource(R.string.yesterday))
-    Text(stringResource(R.string.yesterday_not_logged))
-    Meals(state, shown.record.dog.id, missing, actions)
+    val help = stringResource(R.string.yesterday_not_logged)
+    KeepsHeight(alternatives = { Text(help) }) { if (missing.isNotEmpty()) Text(help) }
+    Meals(state, shown.record.dog.id, meals, actions)
     SectionHeading(stringResource(R.string.today))
 }
 

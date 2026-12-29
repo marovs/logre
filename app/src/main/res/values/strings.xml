@@ -459,7 +459,12 @@
     <string name="next_meal">Next</string>
     <string name="not_logged">Not logged</string>
     <string name="eaten_percent">Eaten: %1$d%%</string>
-    <string name="restore_at">Restore %1$s</string>
+    <string name="restore_given">Restore given %1$s</string>
+    <string name="restore_skipped">Restore skipped %1$s</string>
+    <plurals name="more_foods">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
     <string name="last_fed">Last fed %1$s by %2$s</string>
     <string name="last_fed_at">Last fed %1$s</string>
     <string name="last_known">Last known: fed %1$s by %2$s</string>
