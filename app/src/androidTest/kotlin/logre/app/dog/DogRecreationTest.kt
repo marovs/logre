@@ -2,6 +2,10 @@ package logre.app.dog
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -13,7 +17,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +29,7 @@ import logre.app.Admin
 import logre.app.Phone
 import logre.app.Phones
 import logre.app.R
+import logre.app.clickWhenStill
 import logre.app.data.AppClock
 import logre.app.data.FirestoreSessions
 import logre.app.data.Session
@@ -111,8 +115,14 @@ class DogRecreationTest {
 
     private fun open() {
         viewModel = newViewModel()
-        screen.setContent { LogreTheme { DogScreen(onFood = {}, onJoin = {}, viewModel) } }
+        screen.setContent { LogreTheme { Screen() } }
     }
+
+    private var showsWeights by mutableStateOf(false)
+
+    @Composable
+    private fun Screen() =
+        if (showsWeights) WeightScreen({}, {}, viewModel) else DogScreen({ showsWeights = true }, {}, {}, viewModel)
 
     /** The view model is lost, and what was saved has been written out and read back. */
     private fun endTheProcess() {
@@ -134,17 +144,26 @@ class DogRecreationTest {
         @StringRes label: Int,
     ) = compose.onNode(hasSetTextAction() and hasText(text(label)))
 
-    private fun logFor(name: String) {
-        waitFor(text(R.string.edit_dog, name))
-        tap(text(R.string.log_weight))
-        field(R.string.weight).performTextInput("4,2")
+    /** Until the screen has been drawn, the keyboard has the old text, and may put it back. */
+    private fun type(
+        @StringRes label: Int,
+        text: String,
+    ) {
+        field(label).performTextReplacement(text)
+        compose.waitForIdle()
     }
 
-    private fun saveWeight() = compose.onNodeWithText(text(R.string.save)).performClick()
+    private fun logFor(name: String) {
+        waitFor(text(R.string.about_dog, name))
+        tap(text(R.string.log_weight))
+        type(R.string.weight, "4,2")
+    }
+
+    private fun saveWeight() = compose.clickWhenStill(hasText(text(R.string.save)))
 
     private fun saveForm() {
         compose.waitUntilAtLeastOneExists(hasText(text(R.string.save)) and isEnabled(), 20_000)
-        tap(text(R.string.save))
+        saveWeight()
     }
 
     @Test
@@ -152,7 +171,7 @@ class DogRecreationTest {
         add("Ada", 4_000, days = 8)
         add("Bob", 4_000, days = 7)
         open()
-        waitFor(text(R.string.edit_dog, "Ada"))
+        waitFor(text(R.string.about_dog, "Ada"))
         tap("Bob")
         logFor("Bob")
         endTheProcess()
@@ -182,20 +201,20 @@ class DogRecreationTest {
         add("Ada", 4_000, days = 8)
         add("Bob", 4_000, days = 7)
         open()
-        waitFor(text(R.string.edit_dog, "Ada"))
-        tap(text(R.string.edit_dog, "Ada"))
-        field(R.string.name).performTextReplacement("Ada II")
+        waitFor(text(R.string.about_dog, "Ada"))
+        tap(text(R.string.about_dog, "Ada"))
+        type(R.string.name, "Ada II")
         waiting { dogs().addSetting(session, "Ada", AdultWeight(8_000, 10_000)) }
         endTheProcess()
         waitFor("Ada II")
         saveForm()
-        waitFor(text(R.string.edit_dog, "Ada II"))
+        waitFor(text(R.string.about_dog, "Ada II"))
         assertEquals("Ada II", stored("Ada").dog.name)
         assertEquals(AdultWeight(8_000, 10_000), stored("Ada").adultWeight)
 
         tap("Bob")
-        waitFor(text(R.string.edit_dog, "Bob"))
-        tap(text(R.string.edit_dog, "Bob"))
+        waitFor(text(R.string.about_dog, "Bob"))
+        tap(text(R.string.about_dog, "Bob"))
         compose.onNode(hasSetTextAction() and hasText("Bob")).assertExists()
     }
 
@@ -204,15 +223,15 @@ class DogRecreationTest {
         add("Ada", 4_000, days = 8)
         add("Bob", 4_000, days = 7)
         open()
-        waitFor(text(R.string.edit_dog, "Ada"))
-        tap(text(R.string.edit_dog, "Ada"))
+        waitFor(text(R.string.about_dog, "Ada"))
+        tap(text(R.string.about_dog, "Ada"))
         endTheProcess()
         compose.waitForIdle()
         if (viewModel.form.value != null) compose.runOnIdle { viewModel.closeForm() }
-        waitFor(text(R.string.edit_dog, "Ada"))
+        waitFor(text(R.string.about_dog, "Ada"))
         tap("Bob")
-        waitFor(text(R.string.edit_dog, "Bob"))
-        tap(text(R.string.edit_dog, "Bob"))
+        waitFor(text(R.string.about_dog, "Bob"))
+        tap(text(R.string.about_dog, "Bob"))
         compose.onNode(hasSetTextAction() and hasText("Bob")).assertExists()
         compose.onAllNodes(hasSetTextAction() and hasText("Ada")).assertCountEquals(0)
     }
@@ -221,9 +240,11 @@ class DogRecreationTest {
     fun aRotationDoesNotUndoAnotherPersonsCorrection() {
         add("Ada", 3_900, days = 7)
         open()
-        waitFor(text(R.string.edit_dog, "Ada"))
+        waitFor(text(R.string.about_dog, "Ada"))
+        tap(text(R.string.weight_and_growth))
+        waitFor(text(R.string.weight_in_use))
         tap(text(R.string.weight_in_use))
-        tap(text(R.string.correct))
+        tap(text(R.string.change))
         waitFor("3.9")
         val before = stored("Ada").weights.single()
         waiting { dogs().change(session, "Ada", WeightChange(before, before.copy(grams = 4_100))) }
@@ -250,9 +271,9 @@ class DogRecreationTest {
         waitFor(text(R.string.others_may_have_changed))
         compose.waitForIdle()
         compose.onAllNodesWithText(text(R.string.settings_missing)).assertCountEquals(0)
-        compose.onAllNodesWithText(text(R.string.edit_dog, "Ada")).assertCountEquals(0)
+        compose.onAllNodesWithText(text(R.string.about_dog, "Ada")).assertCountEquals(0)
         waiting { phone.firestore.enableNetwork().await() }
-        waitFor(text(R.string.edit_dog, "Ada"))
+        waitFor(text(R.string.about_dog, "Ada"))
         phone = other
     }
 }

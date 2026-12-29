@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -26,9 +25,7 @@ internal class Mistakes {
         places -= place
     }
 
-    /** Waits for the fields to be drawn with what is wrong in them. */
     suspend fun showFirst() {
-        repeat(2) { withFrameNanos {} }
         places.minByOrNull { it.value }?.key?.bringIntoView()
     }
 }

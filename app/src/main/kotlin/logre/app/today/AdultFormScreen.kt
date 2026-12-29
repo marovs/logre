@@ -84,7 +84,11 @@ internal fun AdultFormScreen(
             keyboard = KeyboardType.Decimal,
         )
         Small(stringResource(R.string.target_help))
-        TargetQuestion(draft.targetToConfirm(expected), draft.confirmed) { draft = draft.copy(confirmed = it) }
+        TargetQuestion(
+            draft.targetToConfirm(expected),
+            draft.confirmed,
+            isChecked && DogField.TARGET_UNEXPECTED in problems,
+        ) { draft = draft.copy(confirmed = it) }
         Choice(
             label = stringResource(R.string.activity),
             options = Activity.entries.map { it to stringResource(it.label()) },

@@ -1,14 +1,16 @@
 package logre.app.dog
 
 import androidx.annotation.StringRes
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
@@ -18,13 +20,15 @@ import logre.app.ui.Choice
 import logre.app.ui.DateField
 import logre.app.ui.Field
 import logre.app.ui.Form
-import logre.app.ui.FormProblem
+import logre.app.ui.LogreTheme
+import logre.app.ui.SectionHeading
 import logre.app.ui.TargetQuestion
 import logre.app.ui.day
 import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
 import logre.app.ui.label
 import logre.app.ui.rememberTyped
+import logre.app.ui.showsMistake
 import logre.app.ui.stage
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
@@ -75,10 +79,25 @@ fun DogFormScreen(
         text: Int,
     ) = if (isChecked && field in problems) stringResource(text) else null
 
-    val title = shown?.let { stringResource(R.string.edit_dog, it.dog.name) } ?: stringResource(R.string.add_dog)
+    val title = shown?.let { stringResource(R.string.change_dog, it.dog.name) } ?: stringResource(R.string.add_dog)
+    val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
+    val isWarned = form.isWarned && !hasProblems
+    val obstacle: @Composable ColumnScope.() -> Unit = {
+        CannotSaveYet(onTryAgain, if (shown == null) R.string.cannot_add_yet else R.string.cannot_save_yet)
+    }
     Form(
         title,
         onClose,
+        save = stringResource(if (form.isWarned) R.string.save_anyway else R.string.save),
+        onSave = {
+            isChecked = true
+            if (problems.isEmpty() && weightProblems.isEmpty()) {
+                onSave(draft, weight.takeIf { before == null })
+            }
+        },
+        canSave = canSave,
+        mistake = if (hasProblems) stringResource(R.string.form_has_problems) else null,
+        obstacle = if (canSave) null else obstacle,
         isChanged = { typed.isChangedAs { it.asShown(today, before) } || typedWeight.isChanged },
         meanwhile = {
             news.birthDate?.let { Told(it, R.string.birth_date) }
@@ -99,7 +118,10 @@ fun DogFormScreen(
             onChange = { draft = draft.copy(birthDate = it) },
             problem = problem(DogField.BIRTH_DATE, R.string.birth_date_problem),
         )
-        news.birthDate?.let { Changed(it, isReplaced = draft.birthDate != before?.dog?.birthDate) }
+        news.birthDate?.let {
+            val isReplaced = draft.birthDate != before?.dog?.birthDate
+            Changed(it, isReplaced, isWarned && isReplaced)
+        }
         Choice(
             label = stringResource(R.string.sex),
             options =
@@ -117,9 +139,12 @@ fun DogFormScreen(
             onChange = { draft = draft.copy(breed = it) },
             problem = problem(DogField.BREED, R.string.breed_problem),
         )
-        Text(stringResource(R.string.adult_weight), style = MaterialTheme.typography.titleMedium)
+        SectionHeading(stringResource(R.string.adult_weight))
         Text(stringResource(R.string.adult_weight_hint))
-        news.adultWeight?.let { Changed(it, isReplaced = before != null && draft.changesAdultWeight(before)) }
+        news.adultWeight?.let {
+            val isReplaced = before != null && draft.changesAdultWeight(before)
+            Changed(it, isReplaced, isWarned && (isReplaced || form.reviewsAdultWeight))
+        }
         Field(
             label = stringResource(R.string.lowest),
             value = draft.low,
@@ -133,7 +158,10 @@ fun DogFormScreen(
             problem = problem(DogField.ADULT_WEIGHT, R.string.adult_weight_problem),
             keyboard = KeyboardType.Decimal,
         )
-        news.lifeStage?.let { Changed(it, isReplaced = before != null && draft.changesLifeStage(today, before)) }
+        news.lifeStage?.let {
+            val isReplaced = before != null && draft.changesLifeStage(today, before)
+            Changed(it, isReplaced, isWarned && isReplaced)
+        }
         if (draft.needsAdultFields(today, before)) {
             Text(stringResource(R.string.adult_dog))
             Field(
@@ -143,7 +171,11 @@ fun DogFormScreen(
                 problem = problem(DogField.TARGET, R.string.target_weight_problem),
                 keyboard = KeyboardType.Decimal,
             )
-            TargetQuestion(draft.targetToConfirm(before), draft.confirmed) { draft = draft.copy(confirmed = it) }
+            TargetQuestion(
+                draft.targetToConfirm(before),
+                draft.confirmed,
+                stopsSaving = isChecked && DogField.TARGET_UNEXPECTED in problems,
+            ) { draft = draft.copy(confirmed = it) }
             Choice(
                 label = stringResource(R.string.activity),
                 options = Activity.entries.map { it to stringResource(it.label()) },
@@ -153,23 +185,9 @@ fun DogFormScreen(
             )
         }
         if (before == null) {
-            Text(stringResource(R.string.first_weight), style = MaterialTheme.typography.titleMedium)
+            SectionHeading(stringResource(R.string.first_weight))
             WeightFields(weight, today, if (isChecked) weightProblems else emptySet()) { weight = it }
         }
-        val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
-        if (hasProblems) FormProblem(stringResource(R.string.form_has_problems))
-        if (!canSave) {
-            CannotSaveYet(onTryAgain, if (shown == null) R.string.cannot_add_yet else R.string.cannot_save_yet)
-        }
-        Button(
-            enabled = canSave,
-            onClick = {
-                isChecked = true
-                if (problems.isEmpty() && weightProblems.isEmpty()) {
-                    onSave(draft, weight.takeIf { before == null })
-                }
-            },
-        ) { Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save)) }
     }
 }
 
@@ -201,10 +219,15 @@ private fun DogForm.news(now: DogRecord): News {
     )
 }
 
+/** The form moves here when it [stopsSaving], like to a mistake. */
 @Composable
 private fun Changed(
     new: New,
     isReplaced: Boolean,
+    stopsSaving: Boolean,
+) = Column(
+    Modifier.showsMistake(new.value.takeIf { stopsSaving }),
+    Arrangement.spacedBy(LogreTheme.spacing.m),
 ) {
     ChangedMeanwhile(new.value, new.by)
     Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
@@ -216,6 +239,6 @@ private fun Told(
     new: New,
     @StringRes about: Int? = null,
 ) {
-    if (about != null) Text(stringResource(about), style = MaterialTheme.typography.titleSmall)
+    if (about != null) SectionHeading(stringResource(about))
     ChangedMeanwhile(new.value, new.by)
 }

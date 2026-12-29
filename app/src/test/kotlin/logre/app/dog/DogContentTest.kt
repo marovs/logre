@@ -12,6 +12,9 @@ import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -20,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,6 +39,7 @@ import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Growth
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Sex
@@ -45,9 +50,11 @@ import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.WeightQuestion
 import logre.domain.dog.decided
+import logre.domain.dog.growthAt
 import logre.domain.food.PlanChange
 import logre.domain.food.Undoable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -156,6 +163,7 @@ class DogContentTest {
     }
 
     private var state: DogState by mutableStateOf(ready(first, used))
+    private var showsWeights by mutableStateOf(false)
     private var refused by mutableStateOf(false)
     private var notice: DogNotice? by mutableStateOf(null)
     private var kept: KeptWeight? by mutableStateOf(null)
@@ -170,15 +178,13 @@ class DogContentTest {
                 if (other != null) {
                     other()
                 } else {
-                    DogContent(
-                        state = state,
-                        refused = refused,
-                        notice = notice,
-                        kept = kept,
-                        actions = actions,
-                        onFood = { calls += "food $it" },
-                        onJoin = { calls += "join" },
-                    )
+                    val news = DogNews(notice, kept)
+                    val join = { calls += "join" }
+                    if (showsWeights) {
+                        WeightContent(state, refused, news, actions, onBack = {}, join)
+                    } else {
+                        DogContent(state, refused, news, actions, { calls += "weight" }, { calls += "food $it" }, join)
+                    }
                 }
             }
         }
@@ -247,7 +253,7 @@ class DogContentTest {
         state = ready.copy(shown = ready.shown?.copy(settings = emptyList()))
         assertOnlyWarning(R.string.settings_missing)
         assertShown(text(R.string.log_weight), 0)
-        assertShown(text(R.string.edit_dog, "Test"))
+        assertShown(text(R.string.about_dog, "Test"))
         state = DogState.CannotStart
         assertOnlyWarning(R.string.cannot_start)
         state = DogState.AccessLost
@@ -272,9 +278,44 @@ class DogContentTest {
     }
 
     @Test
-    fun foodAndMealsOpenForTheDogThatIsShown() {
+    fun theRowsOpenWhatTheySayForTheDogThatIsShown() {
         tap(R.string.food_and_meals)
-        assertEquals(listOf("food dog"), calls)
+        tap(R.string.weight_and_growth)
+        compose.onNodeWithText(text(R.string.about_dog, "Test")).performScrollTo().performClick()
+        assertEquals(listOf("food dog", "weight", "edit dog false"), calls)
+    }
+
+    /** A weight is logged on the first page and changed on the other, so whoever did it must see it at once. */
+    @Test
+    fun whatNeedsAnAnswerIsSeenOnBothPagesWithoutScrolling() {
+        val question = text(R.string.weight_needs_answer)
+        for (isOnWeights in listOf(false, true)) {
+            showsWeights = isOnWeights
+            state = ready(first, used, weight("low", 4_000, 1))
+            compose.onNodeWithText(question).assertIsDisplayed()
+            compose.onNodeWithText(text(R.string.no_it_is_wrong)).assertIsDisplayed()
+            state = ready(first, used).copy(adultWeightQuestions = AdultWeightQuestion.entries.toSet())
+            compose.onNodeWithText(text(R.string.adult_weight_question)).assertIsDisplayed()
+            state = ready(first, used)
+            kept = KeptWeight("dog", used, WeightOutcome.HELD_UNUSUAL_GAIN)
+            compose.onNodeWithText(question).assertIsDisplayed()
+            kept = null
+        }
+    }
+
+    @Test
+    fun theFirstPageSaysHowTheDogGrows() {
+        val growth = checkNotNull(ready(first, used).shown).run { checkNotNull(growthAt(used)) }
+        assertEquals(Growth.Position.WITHIN, growth.position)
+        val expected =
+            text(R.string.growth_within, "").substringBefore(",")
+        compose.onAllNodes(hasText(expected, substring = true)).assertCountEquals(1)
+    }
+
+    @Test
+    fun theWeightCanBeTypedAtOnce() {
+        tap(R.string.log_weight)
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.weight))).assertIsFocused()
     }
 
     @Test
@@ -305,6 +346,7 @@ class DogContentTest {
 
     @Test
     fun aDeletedWeightCanBeBroughtBackLater() {
+        showsWeights = true
         state = ready(first, used.copy(deleted = true))
         assertShown(text(R.string.weight_is_deleted), 0)
         assertShown(text(R.string.restore), 0)
@@ -316,6 +358,7 @@ class DogContentTest {
 
     @Test
     fun aWeightThatWasJustDeletedStaysWhereItWasWithRestore() {
+        showsWeights = true
         state = ready(first, used.copy(deleted = true)).copy(undoable = Undoable(deletedIds = setOf("used")))
         assertShown(text(R.string.show_deleted), 0)
         assertShown(text(R.string.weight_is_deleted))
@@ -325,6 +368,7 @@ class DogContentTest {
 
     @Test
     fun undoStandsOnTheWeightAlsoAfterTheNoticeIsClosed() {
+        showsWeights = true
         val undo = text(R.string.undo)
         notice = DogNotice("dog", first, used, saved = used)
         assertShown(undo, 0)
@@ -348,6 +392,43 @@ class DogContentTest {
     }
 
     @Test
+    fun aChangedWeightIsTypedAfterTheOldOne() {
+        showsWeights = true
+        val row = text(R.string.label_and_value, day(today.minusDays(7)), text(R.string.kilos, "4.3"))
+        compose.onNodeWithText(row).performScrollTo().performClick()
+        tap(R.string.change)
+        val field = compose.onNode(hasSetTextAction() and hasText(text(R.string.weight)))
+        field.assertIsFocused().performTextInput("5")
+        compose.onNode(hasSetTextAction()).assertTextContains("4.35")
+    }
+
+    @Test
+    fun ofTwoWeightsFromTheSameTimeTheLastOneStandsFirst() {
+        showsWeights = true
+        val early = weight("early", 4_100, 5)
+        state = ready(first, early, early.copy(id = "late", grams = 4_200, createdAt = at(4)))
+
+        fun top(kilos: String) =
+            compose
+                .onNodeWithText(text(R.string.label_and_value, day(today.minusDays(5)), text(R.string.kilos, kilos)))
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        assertTrue(top("4.2") < top("4.1"))
+    }
+
+    @Test
+    fun anOpenDialogIsNotPassedOnToAnotherDog() {
+        tap(R.string.log_weight)
+        assertShown(text(R.string.log_weight_for, "Test"))
+        val other = ready(first, used)
+        val dog = other.dogs.single().copy(id = "other", name = "Other")
+        state = other.copy(dogs = listOf(dog), shown = other.shown?.copy(dog = dog))
+        assertShown(text(R.string.log_weight_for, "Test"), 0)
+        assertShown(text(R.string.log_weight_for, "Other"), 0)
+    }
+
+    /** The page shows what is stored, and what is on its way there counts as saved. */
+    @Test
     fun aDialogThatComesBackAfterItsWeightWasStoredCloses() {
         val before = ready(first, used)
         val dialog = text(R.string.log_weight_for, "Test")
@@ -356,8 +437,9 @@ class DogContentTest {
         var isEnded by mutableStateOf(false)
         logged = {
             CompositionLocalProvider(LocalSaveableStateRegistry provides saved) {
-                val record = checkNotNull(before.shown).copy(weights = weights)
-                if (!isEnded) LogWeight(record, record, today, actions)
+                val expected = checkNotNull(before.shown).copy(weights = weights)
+                val now = before.copy(expected = expected)
+                if (!isEnded) DogContent(now, false, DogNews(), actions, {}, {}, {})
             }
         }
         compose.onNodeWithText(text(R.string.log_weight)).performClick()
@@ -387,10 +469,10 @@ class DogContentTest {
         state = without.copy(contact = Samples.outOfDate)
         assertShown(text(R.string.dog_not_here))
         assertShown(text(R.string.settings_missing), 0)
-        assertShown(text(R.string.edit_dog, "Test"), 0)
+        assertShown(text(R.string.about_dog, "Test"), 0)
         state = without.copy(incomplete = true)
         assertOnlyWarning(R.string.dog_incomplete)
-        assertShown(text(R.string.edit_dog, "Test"), 0)
+        assertShown(text(R.string.about_dog, "Test"), 0)
     }
 
     @Test
@@ -434,6 +516,7 @@ class DogContentTest {
 
     @Test
     fun weightsAfterTheChartEndsAreMentioned() {
+        showsWeights = true
         assertShown(text(R.string.growth_chart_ends), 0)
         val dog = ready(first, used)
         val older = dog.shown?.run { copy(dog = this.dog.copy(birthDate = today.minusWeeks(60))) }

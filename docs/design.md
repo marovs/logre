@@ -20,7 +20,7 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 
 - The bar is hidden while a form is open. The bar for what wasn't saved stands right above it.
 - A tap in the bar only changes the page. It never logs anything.
-- Each part stays as it was left. It opens at the top when something there must be seen, such as a question or that the phone isn't up to date (`rememberPageScroll`). *Back* from the dog and Household goes to Today. Food and meals is part of the dog, and *Back* from it goes to where it was opened.
+- Each part stays as it was left. It opens at the top when something there must be seen, such as a question or that the phone isn't up to date (`rememberPageScroll`). *Back* from the dog and Household goes to Today. *Weight and growth* and *Food and meals* are part of the dog, and *Back* from them goes to where they were opened. A tap on the dog in the bar, while one of them is open, goes to the dog page.
 - There is no preview of Today while swiping back. It would be drawn before the finger lets go, and a quick tap on *Given* right after could log a meal.
 - The words in it grow to 1.3 times at most. At 2.0, *Husstand* is cut off.
 
@@ -34,7 +34,7 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 |---|---|
 | **Today** | The meals, the form for one meal, how much was eaten, *Why this much?*, messages, earlier meals. Later toilet (#8), treats (#11) and sleep and activity (#12) |
 | **Overview** | With #15 (weekly overview): the week, and everything that was logged |
-| **The dog** | *Log weight* at the top. Weight and growth, food and meals, about the dog, add another. Later food change and body check (#11), and health (#13) |
+| **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. Later food change and body check (#11), and health (#13) |
 | **Household** | People, invitations, change phone or household. Later reminders and their status (#10) |
 
 Welcome, with *Start* and *Join a household*, comes before all this and has no bar.
@@ -104,7 +104,7 @@ With meals at 07:00, 12:00 and 17:00:
 - *Undo* takes back what somebody did. *Restore* brings back what was deleted or undone.
 - Ask *are you sure?* only when something can't be undone, such as removing a person.
 - **Leaving a form or dialog with something typed asks** *Discard what you have entered?*, with *Keep editing* and *Discard*. Back, the arrow, the back swipe, *Cancel* and a tap outside a dialog do the same. Nothing is asked when nothing differs from what was shown when it was opened. What a form says about somebody else's change meanwhile is in the question too. Deleting the food or undoing the log from its own form doesn't ask, and neither do the pages for starting and joining a household or its name. What was typed is also lost if this phone loses access.
-- *Save* is at the bottom of the form, always visible, and above the keyboard.
+- *Save* is at the bottom of the form, always visible, and above the keyboard. What stops it from being saved stands at the top, and the form moves there. Beside *Save* it would take the room from the field.
 - *Save* therefore moves when the keyboard comes or goes. For 0.7 seconds after that, buttons, choices and rows in the form ignore taps. *Save* does so only after it has come up over something else. After it has gone down, a tap on it counts at once. Text fields never wait.
 
 **Why:** people [stop reading questions about routine things](https://www.nngroup.com/articles/confirmation-dialog/), and a message that disappears [doesn't give everybody enough time](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html). **Turned down:** undo in a message that goes away, and asking before every log.

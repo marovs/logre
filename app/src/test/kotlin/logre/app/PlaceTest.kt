@@ -38,6 +38,23 @@ class PlaceTest {
     }
 
     @Test
+    fun `the weights are a page in the dog, also when the person comes back`() {
+        val weight = dog.openWeight()
+        assertEquals(Page.WEIGHT, weight.page)
+        assertEquals(dog, weight.back())
+        assertEquals(dog, weight.choose(Part.DOG))
+        assertEquals(weight, weight.choose(Part.HOUSEHOLD).choose(Part.DOG))
+        assertEquals(
+            dog,
+            today
+                .openFood()
+                .choose(Part.TODAY)
+                .openWeight()
+                .back(),
+        )
+    }
+
+    @Test
     fun `back past the household does not close the food`() {
         val food = dog.openFood()
         assertEquals(

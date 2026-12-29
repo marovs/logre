@@ -5,6 +5,7 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -32,17 +33,25 @@ class PageScrollTest {
     private var warns by mutableStateOf(false)
     private val tapped = mutableListOf<Int>()
 
-    private fun show() =
+    @Composable
+    private fun Buttons() {
+        for (button in 1..BUTTONS) {
+            LogreButton("$button", { tapped += button }, Modifier.ignoresTapsForOthers())
+            Spacer(Modifier.height(40.dp))
+        }
+    }
+
+    private fun show(hasTitle: Boolean) =
         compose.setContent {
             LogreTheme {
                 val pages = rememberSaveableStateHolder()
                 if (isOpen) {
                     pages.SaveableStateProvider("page") {
-                        PageWithContact(Modifier, rememberPageScroll(warns), line = {}) {
-                            for (button in 1..BUTTONS) {
-                                LogreButton("$button", { tapped += button }, Modifier.ignoresTapsForOthers())
-                                Spacer(Modifier.height(40.dp))
-                            }
+                        val scroll = rememberPageScroll(warns)
+                        if (hasTitle) {
+                            Page("Title", scroll = scroll) { Buttons() }
+                        } else {
+                            PageWithContact(Modifier, scroll, line = {}) { Buttons() }
                         }
                     }
                 }
@@ -70,8 +79,8 @@ class PageScrollTest {
         compose.waitForIdle()
     }
 
-    private fun leaveScrolledDownAndComeBack() {
-        show()
+    private fun leaveScrolledDownAndComeBack(hasTitle: Boolean) {
+        show(hasTitle)
         compose.onNodeWithText("$BUTTONS").performScrollTo()
         isOpen = false
         compose.waitForIdle()
@@ -81,8 +90,13 @@ class PageScrollTest {
     }
 
     @Test
-    fun aTapJustAfterThePageHasGoneToTheTopHitsNothing() {
-        leaveScrolledDownAndComeBack()
+    fun aTapJustAfterThePageHasGoneToTheTopHitsNothing() = assertTheJumpIsGuarded(hasTitle = true)
+
+    @Test
+    fun soDoesATapOnAPageWithItsOwnTitle() = assertTheJumpIsGuarded(hasTitle = false)
+
+    private fun assertTheJumpIsGuarded(hasTitle: Boolean) {
+        leaveScrolledDownAndComeBack(hasTitle)
         pass(REACTED)
         warns = true
         compose.waitForIdle()
@@ -96,7 +110,7 @@ class PageScrollTest {
 
     @Test
     fun aWarningThatMovesNothingStopsNoTap() {
-        show()
+        show(hasTitle = true)
         pass(REACTED)
         warns = true
         compose.waitForIdle()

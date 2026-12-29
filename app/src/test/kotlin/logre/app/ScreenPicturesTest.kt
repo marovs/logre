@@ -7,6 +7,14 @@ import logre.app.data.Member
 import logre.app.data.NewInvite
 import logre.app.data.Session
 import logre.app.data.Unsaved
+import logre.app.dog.DogActions
+import logre.app.dog.DogContent
+import logre.app.dog.DogForm
+import logre.app.dog.DogFormScreen
+import logre.app.dog.DogNews
+import logre.app.dog.DogNotice
+import logre.app.dog.DogState
+import logre.app.dog.WeightContent
 import logre.app.household.HouseholdActions
 import logre.app.household.HouseholdContent
 import logre.app.household.HouseholdState
@@ -19,12 +27,18 @@ import logre.app.ui.PartSheet
 import logre.app.ui.PhoneSetup
 import logre.app.ui.Pictures
 import logre.app.ui.StartLoading
+import logre.domain.contact.Contact
+import logre.domain.contact.LastContact
+import logre.domain.dog.AdultWeightQuestion
+import logre.domain.dog.DogRecord
+import logre.domain.food.Undoable
 import logre.domain.household.InviteCode
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import java.lang.reflect.Proxy
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 
 /** Every screen in its main states, with made-up people and dogs. */
@@ -32,7 +46,7 @@ import java.time.ZoneOffset
 internal class ScreenPicturesTest(
     setup: PhoneSetup,
 ) : Pictures(setup) {
-    override val withFields = setOf("start-found", "start-join")
+    override val withFields = setOf("start-found", "start-join", "dog-new", "dog-form", "dog-form-waits")
 
     private val joined = Instant.parse("2026-12-28T12:00:00Z")
     private val household =
@@ -78,6 +92,80 @@ internal class ScreenPicturesTest(
             HouseholdContent(state, problem, isWorking = false, removal, nothing<HouseholdActions>(), {})
         }
     }
+
+    private val today = LocalDate.of(2026, 12, 28)
+    private val ada = Samples.puppy(today, ZoneOffset.UTC, "Ada")
+    private val heavier =
+        ada.weights.single().run { copy(id = "second", grams = 3_900, measuredAt = joined, createdAt = joined) }
+
+    private fun dog(change: DogRecord.() -> DogRecord = { copy(weights = weights + heavier) }): DogState.Ready {
+        val record = ada.change()
+        return DogState.Ready(
+            session = household.session,
+            dogs = listOf(record.dog),
+            shown = record,
+            adultWeightQuestions = emptySet(),
+            today = today,
+            sent = true,
+            contact = Contact.UpToDate,
+            incomplete = false,
+        )
+    }
+
+    private val old = Contact.NotUpToDate(LastContact.At(joined))
+
+    private fun dog(
+        id: String,
+        state: DogState,
+        notice: DogNotice? = null,
+    ) = sheet("dog-$id") {
+        val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
+        Frame(nothingLost, bar) { DogContent(state, false, DogNews(notice), nothing<DogActions>(), {}, {}, {}) }
+    }
+
+    private fun weights(
+        id: String,
+        state: DogState,
+    ) = sheet("weights-$id") {
+        val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
+        Frame(nothingLost, bar) { WeightContent(state, false, DogNews(), nothing<DogActions>(), {}, {}) }
+    }
+
+    private fun dogForm(
+        id: String,
+        before: DogRecord?,
+        canSave: Boolean = true,
+        now: DogRecord? = before,
+    ) = sheet("dog-$id") {
+        DogFormScreen(DogForm(household.session, today, before), now, today, canSave, { _, _ -> }, {}, {})
+    }
+
+    @Test
+    fun theDogLooksAndWorksAsDecided() =
+        assertLookAndWorkAsDecided(
+            listOf(
+                dog("page", dog()),
+                dog("notice", dog(), DogNotice("Ada", ada.weights.single(), heavier, saved = heavier)),
+                dog(
+                    "asks",
+                    dog { copy(weights = weights + heavier.copy(grams = 3_000)) }
+                        .copy(adultWeightQuestions = setOf(AdultWeightQuestion.A_MONTH_HAS_PASSED)),
+                ),
+                dog("offline", dog().copy(sent = false, contact = old, incomplete = true)),
+                dog("missing", dog { copy(settings = emptyList()) }),
+                weights("page", dog()),
+                weights(
+                    "deleted",
+                    dog { copy(weights = weights + heavier.copy(deleted = true)) }
+                        .copy(undoable = Undoable(deletedIds = setOf("second"))),
+                ),
+                weights("asks", dog { copy(weights = weights + heavier.copy(grams = 3_000)) }),
+                dog("none", dog().copy(dogs = emptyList(), shown = null)),
+                dogForm("new", before = null),
+                dogForm("form", ada),
+                dogForm("form-waits", ada, canSave = false, now = null),
+            ),
+        )
 
     @Test
     fun lookAndWorkAsDecided() =

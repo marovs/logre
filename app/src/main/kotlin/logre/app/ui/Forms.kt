@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +50,33 @@ internal fun Form(
     }
 }
 
+/** As above, with [save] at the bottom, and what [FormPage] says at the top. */
+@Composable
+internal fun Form(
+    title: String,
+    onClose: () -> Unit,
+    save: String,
+    onSave: () -> Unit,
+    canSave: Boolean,
+    mistake: String?,
+    obstacle: (@Composable ColumnScope.() -> Unit)?,
+    isChanged: () -> Boolean,
+    meanwhile: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) = AsksBeforeLeaving(isChanged, onClose, meanwhile = meanwhile) { leave ->
+    BackHandler(onBack = leave)
+    FormPage(
+        title,
+        save,
+        onSave,
+        leave,
+        isSaveEnabled = canSave,
+        mistake = mistake,
+        obstacle = obstacle,
+        content = content,
+    )
+}
+
 /** Shown while the dog is being read, and when that fails. */
 @Composable
 internal fun CannotSaveYet(
@@ -58,7 +84,7 @@ internal fun CannotSaveYet(
     @StringRes text: Int = R.string.cannot_save_yet,
 ) {
     Text(stringResource(text))
-    OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
+    LogreButton(stringResource(R.string.try_again), onTryAgain)
 }
 
 @Composable

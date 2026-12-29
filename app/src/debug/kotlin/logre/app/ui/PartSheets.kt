@@ -394,7 +394,7 @@ private fun DialogWithList() =
         confirm = { DialogButton(stringResource(R.string.close), {}) },
     ) {
         RowCard(
-            { ListRow(stringResource(R.string.correct), onClick = {}) },
+            { ListRow(stringResource(R.string.change), onClick = {}) },
             { ListRow(stringResource(R.string.delete), onClick = {}) },
         )
     }

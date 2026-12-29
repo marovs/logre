@@ -26,6 +26,7 @@ import logre.app.data.Session
 import logre.app.dog.DogScreen
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
+import logre.app.dog.WeightScreen
 import logre.app.food.FoodForm
 import logre.app.food.FoodScreen
 import logre.app.food.FoodState
@@ -147,7 +148,8 @@ internal class LeavingTest(
     @Composable
     private fun Screen() =
         when (place) {
-            Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT -> DogScreen({}, {}, dog)
+            Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT -> DogScreen({}, {}, {}, dog)
+            Place.WEIGHT -> WeightScreen({}, {}, dog)
             Place.NEW_FOOD, Place.FOOD, Place.SHARES, Place.MEALS, Place.AMOUNT -> FoodScreen({}, {}, food)
             Place.NEW_MEAL, Place.MEAL, Place.ADULT -> TodayScreen({}, {}, {}, day)
         }
@@ -184,7 +186,7 @@ internal class LeavingTest(
             Place.NEW_WEIGHT -> tap(R.string.log_weight)
             Place.WEIGHT -> {
                 tap(R.string.weight_in_use)
-                compose.onNodeWithText(text(R.string.correct)).performClick()
+                compose.onNodeWithText(text(R.string.change)).performClick()
             }
             Place.NEW_FOOD -> food.open("Ada", FoodForm.Kind.FOOD)
             Place.FOOD -> food.open("Ada", FoodForm.Kind.FOOD, record().foods.first())
