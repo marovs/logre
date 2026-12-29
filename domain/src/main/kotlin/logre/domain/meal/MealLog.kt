@@ -50,15 +50,7 @@ private fun Food.served(grams: Int) = ServedFood(id, name, grams, kcalPerKg)
 private fun DogRecord.suggestedTime(
     shown: ShownMeal,
     now: Instant,
-): Instant {
-    val nightEnds =
-        shown.meal.key.date
-            .plusDays(1)
-            .atTime(NIGHT_ENDS)
-            .atZone(householdZone)
-            .toInstant()
-    return if (now < nightEnds) now else shown.plannedTime(householdZone)
-}
+): Instant = if (now < nightAfter(shown.meal.key.date, householdZone)) now else shown.plannedTime(householdZone)
 
 internal fun ShownMeal.plannedTime(householdZone: ZoneId): Instant =
     meal.key.date

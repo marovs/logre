@@ -78,6 +78,8 @@ From the top:
 
 Skipped, logged by several and unreadable count as logged. Undone doesn't. The rule is per dog. It only decides what stands out: every unlogged meal keeps its *Given* in the same place.
 
+Of two meals at the same time, the lower one is next first. Once it is logged, the upper one is never next.
+
 With meals at 07:00, 12:00 and 17:00:
 
 | Time | Logged | Next | Says *Not logged* |
