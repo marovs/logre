@@ -642,7 +642,7 @@ class TodayContentTest {
         assertShown(text(R.string.weigh_again), 0)
         showNo(puppy.copy(weights = listOf(puppy.weights.single().copy(grams = 34_700))))
         assertShown(text(R.string.weight_not_used_none, text(R.string.kilos, "34.7")))
-        assertShown(text(R.string.no_amounts))
+        assertShown(text(R.string.stopped_no_weight))
         assertShown(text(R.string.weigh_again), 0)
     }
 

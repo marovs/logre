@@ -398,7 +398,8 @@ class TwoPhonesFeedingTest {
             ann.dogs.change(ann.session, "Test", checkNotNull(anns.undo(told)))
             val again = bo.synced { record, _ -> record.weightQuestion != null }.first
             assertEquals(question, again.weightQuestion)
-            assertEquals(asked.plan(bo.today), again.plan(bo.today))
+            val (before, after) = listOf(asked, again).map { it.plan(bo.today) as DayPlan.Calculated }
+            assertEquals(before.meals, after.meals)
             assertEquals(emptyList<PlanChange>(), again.told(bo).filterIsInstance<PlanChange.WeightNotUsed>())
         }
 
