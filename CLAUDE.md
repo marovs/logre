@@ -41,6 +41,7 @@ When in doubt, choose the higher level.
 ## CI
 
 - `ci` is the check that counts. It passes when every other job in `ci.yml` passed, or was skipped because only text changed. Add new jobs to its `needs` and its condition.
+- `android` runs in shards, and the length of the matrix in `ci.yml` is the only place that says how many. `ci` compares what the shards ran with the test runner's own list, through `.github/scripts/every_test_once.py`, and fails unless every test ran exactly once. `sabotage` is split the same way.
 - PRs read the Gradle and emulator caches that runs on `main` save. A PR that changes dependencies is therefore slower.
 - When a job fails, its reports and the device log are attached to the run for a week.
 
@@ -57,6 +58,7 @@ cd firebase
 npm test                    # security rules
 npm run sabotage            # weakens the rules in every way we know, and fails if no test notices. Add a hole for each new rule
 npm run test:android        # app tests, needs a running emulator or phone. Uninstalls the debug app
+ANDROID_SHARD=2/3 npm run test:android   # one of CI's three parts
 npx firebase emulators:exec --project demo-logre --only firestore "node --test --test-name-pattern='far in the future' test/meal.test.js"
 ```
 
