@@ -42,6 +42,7 @@ import logre.app.ui.CardKind
 import logre.app.ui.CardTextButton
 import logre.app.ui.CardTextButtons
 import logre.app.ui.GivenMark
+import logre.app.ui.GuardedMenu
 import logre.app.ui.KeepsHeight
 import logre.app.ui.LabelKind
 import logre.app.ui.LogreButton
@@ -52,6 +53,7 @@ import logre.app.ui.PartEaten
 import logre.app.ui.Small
 import logre.app.ui.StateLabel
 import logre.app.ui.grams
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.isTextLarge
 import logre.app.ui.mealName
 import logre.app.ui.time

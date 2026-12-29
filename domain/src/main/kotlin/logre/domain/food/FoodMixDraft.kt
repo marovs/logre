@@ -1,16 +1,18 @@
 package logre.domain.food
 
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Draft
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
-import java.io.Serializable
 
 private const val MOST_FOODS_IN_A_MIX = 4
 
 /** The typed share of each food, by its ID. Blank means that it isn't given. */
 data class FoodMixDraft(
     val shares: Map<String, String>,
-) : Serializable {
+) : Draft {
+    override val entered get() = FoodMixDraft(shares.mapValues { it.value.trim() })
+
     /** Null when something typed isn't a whole number. */
     val sum: Int? get() = percents()?.values?.sum()
 

@@ -1,7 +1,6 @@
 package logre.domain.dog
 
 import logre.domain.food.TOLD_FOR
-import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -130,7 +129,9 @@ fun measuredAt(
 data class WeightDraft(
     val kilos: String,
     val date: LocalDate,
-) : Serializable
+) : Draft {
+    override val entered get() = copy(kilos = kilos.trim())
+}
 
 enum class WeightField { KILOS, DATE }
 

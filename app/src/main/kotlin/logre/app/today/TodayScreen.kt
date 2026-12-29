@@ -44,6 +44,7 @@ import logre.app.ui.ButtonKind
 import logre.app.ui.DialogButton
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
+import logre.app.ui.GuardedCards
 import logre.app.ui.KeepsHeight
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
@@ -56,8 +57,11 @@ import logre.app.ui.StatusLine
 import logre.app.ui.TitleBar
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.day
+import logre.app.ui.holds
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.mealName
 import logre.app.ui.shortDay
+import logre.app.ui.shows
 import logre.domain.dog.Dog
 import logre.domain.food.DayPlan
 import logre.domain.meal.MealKey

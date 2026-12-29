@@ -10,18 +10,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
-import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Confirmation
 import logre.app.ui.Field
-import logre.app.ui.Form
 import logre.app.ui.FormProblem
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.Small
 import logre.app.ui.amount
 import logre.app.ui.kcal
-import logre.app.ui.rememberSaved
+import logre.app.ui.rememberTyped
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import logre.domain.food.AmountProblem
@@ -39,14 +37,14 @@ internal fun AmountForm(
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var draft by rememberSaved { form.before.amount.toDraft() }
+    val typed = rememberTyped { form.before.amount.toDraft() }
+    var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = now?.let { draft.problem(it.record, it.today) }
     val estimate = now?.run { record.plan(today).estimate }
     val confirmation = estimate?.let { confirmation(it) }
     val isConfirmed = confirmation != null && draft.confirmation == confirmation
-    Form(stringResource(R.string.change_amount), onClose) {
-        ChangedMeanwhile(form, now) { amount(it.amount) }
+    FoodPage(stringResource(R.string.change_amount), form, now, typed, onClose, { amount(it.amount) }) {
         Text(stringResource(R.string.amount_help))
         if (estimate is Estimate.Calculated) Text(stringResource(R.string.logre_estimate, kcal(estimate.kcal)))
         Choice(

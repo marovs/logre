@@ -2,22 +2,32 @@ package logre.app.dog
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.data.Session
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
+import logre.app.ui.day
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
@@ -25,11 +35,14 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Sex
+import logre.domain.dog.UsedBefore
 import logre.domain.dog.Version
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.decided
+import logre.domain.food.PlanChange
+import logre.domain.food.Undoable
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -62,8 +75,9 @@ class DogContentTest {
 
             override fun log(
                 dogId: String,
+                weightId: String,
                 draft: WeightDraft,
-            ) = record("log ${draft.kilos}")
+            ) = record("log ${draft.kilos}").also { loggedId = weightId }
 
             override fun correct(
                 dogId: String,
@@ -83,6 +97,11 @@ class DogContentTest {
                 shown: Weight,
                 use: Boolean,
             ) = record("decide ${shown.id} $use")
+
+            override fun undo(
+                dogId: String,
+                change: PlanChange.ByWeight,
+            ) = record("undo ${change.weight.id}")
 
             override fun keepAdultWeight(dogId: String) = record("keep $dogId")
 
@@ -129,21 +148,28 @@ class DogContentTest {
     private var refused by mutableStateOf(false)
     private var notice: DogNotice? by mutableStateOf(null)
     private var kept: KeptWeight? by mutableStateOf(null)
+    private var loggedId: String? = null
+    private var logged: (@Composable () -> Unit)? by mutableStateOf(null)
 
     @Before
     fun setUp() =
         compose.setContent {
             LogreTheme {
-                DogContent(
-                    state = state,
-                    refused = refused,
-                    notice = notice,
-                    kept = kept,
-                    actions = actions,
-                    onFood = { calls += "food $it" },
-                    onJoin = { calls += "join" },
-                    onBack = {},
-                )
+                val other = logged
+                if (other != null) {
+                    other()
+                } else {
+                    DogContent(
+                        state = state,
+                        refused = refused,
+                        notice = notice,
+                        kept = kept,
+                        actions = actions,
+                        onFood = { calls += "food $it" },
+                        onJoin = { calls += "join" },
+                        onBack = {},
+                    )
+                }
             }
         }
 
@@ -252,10 +278,78 @@ class DogContentTest {
     fun aDeletedWeightCanBeBroughtBackLater() {
         state = ready(first, used.copy(deleted = true))
         assertShown(text(R.string.weight_is_deleted), 0)
+        assertShown(text(R.string.restore), 0)
         tap(R.string.show_deleted)
-        tap(R.string.weight_is_deleted)
-        compose.onNodeWithText(text(R.string.restore)).performClick()
+        assertShown(text(R.string.weight_is_deleted))
+        tap(R.string.restore)
         assertEquals(listOf("deleted used false"), calls)
+    }
+
+    @Test
+    fun aWeightThatWasJustDeletedStaysWhereItWasWithRestore() {
+        state = ready(first, used.copy(deleted = true)).copy(undoable = Undoable(deletedIds = setOf("used")))
+        assertShown(text(R.string.show_deleted), 0)
+        assertShown(text(R.string.weight_is_deleted))
+        tap(R.string.restore)
+        assertEquals(listOf("deleted used false"), calls)
+    }
+
+    @Test
+    fun undoStandsOnTheWeightAlsoAfterTheNoticeIsClosed() {
+        val undo = text(R.string.undo)
+        notice = DogNotice("dog", first, used, saved = used)
+        assertShown(undo, 0)
+        notice = null
+        val change =
+            PlanChange.ByWeight(
+                used,
+                UsedBefore(grams = first.grams, at = used.createdAt, by = null),
+                null,
+                null,
+            )
+        state = ready(first, used).copy(undoable = Undoable(listOf(change)))
+        val what = text(R.string.label_and_value, day(today.minusDays(7)), text(R.string.kilos, "4.3"))
+        compose
+            .onNodeWithContentDescription(
+                undo,
+                substring = true,
+            ).assertContentDescriptionContains(what, substring = true)
+        tap(R.string.undo)
+        assertEquals(listOf("undo used"), calls)
+    }
+
+    @Test
+    fun aDialogThatComesBackAfterItsWeightWasStoredCloses() {
+        val before = ready(first, used)
+        val dialog = text(R.string.log_weight_for, "Test")
+        var saved by mutableStateOf(SaveableStateRegistry(null) { true })
+        var weights by mutableStateOf(listOf(first, used))
+        var isEnded by mutableStateOf(false)
+        logged = {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides saved) {
+                val record = checkNotNull(before.shown).copy(weights = weights)
+                if (!isEnded) LogWeight(record, record, today, actions)
+            }
+        }
+        compose.onNodeWithText(text(R.string.log_weight)).performClick()
+        assertShown(dialog)
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.weight))).performTextReplacement("4.4")
+        val noted =
+            compose.runOnIdle {
+                saved.performSave().mapValues { (_, values) ->
+                    values.map { if (it is MutableState<*>) mutableStateOf(it.value) else it }
+                }
+            }
+        compose.onNodeWithText(text(R.string.save)).performClick()
+        assertShown(dialog, 0)
+        isEnded = true
+        compose.runOnIdle { saved = SaveableStateRegistry(noted) { true } }
+        isEnded = false
+        assertShown(dialog)
+        weights = weights + weight(checkNotNull(loggedId), 4_400, 0)
+        assertShown(dialog, 0)
+        weights = listOf(first, used)
+        assertShown(dialog, 0)
     }
 
     @Test

@@ -1,25 +1,19 @@
 package logre.app.dog
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.app.ui.AsksBeforeLeaving
 import logre.app.ui.DateField
+import logre.app.ui.DialogButton
 import logre.app.ui.Field
-import logre.app.ui.rememberSaved
+import logre.app.ui.LogreDialog
+import logre.app.ui.rememberTyped
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightField
 import logre.domain.dog.problems
@@ -57,29 +51,27 @@ internal fun WeightDialog(
     onSave: (WeightDraft) -> Unit,
     onClose: () -> Unit,
 ) {
-    var draft by rememberSaved { initial }
+    val typed = rememberTyped { initial }
+    var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = draft.problems(birthDate, today)
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(title) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { WeightFields(draft, today, if (isChecked) problems else emptySet()) { draft = it } }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    isChecked = true
-                    if (problems.isEmpty()) {
-                        onSave(draft)
-                        onClose()
-                    }
-                },
-            ) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
-    )
+    AsksBeforeLeaving(typed::isChanged, onClose) { leave ->
+        LogreDialog(
+            title = title,
+            onClose = leave,
+            confirm = {
+                DialogButton(
+                    stringResource(R.string.save),
+                    onClick = {
+                        isChecked = true
+                        if (problems.isEmpty()) {
+                            onSave(draft)
+                            onClose()
+                        }
+                    },
+                )
+            },
+            dismiss = { DialogButton(stringResource(R.string.cancel), onClick = leave) },
+        ) { WeightFields(draft, today, if (isChecked) problems else emptySet()) { draft = it } }
+    }
 }

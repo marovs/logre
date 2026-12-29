@@ -3,6 +3,7 @@ package logre.domain.food
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Draft
 import logre.domain.dog.FoodMix
 import logre.domain.dog.LifeStage
 import logre.domain.dog.MealSlots
@@ -39,7 +40,9 @@ data class AmountDraft(
     val number: String = "",
     /** Counts only while the estimate is the same. */
     val confirmation: AmountConfirmation? = null,
-) : Serializable
+) : Draft {
+    override val entered get() = copy(number = number.trim(), confirmation = null)
+}
 
 enum class AmountProblem { NUMBER, TOO_LITTLE_FOOD, UNUSUAL }
 

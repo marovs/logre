@@ -25,15 +25,19 @@ import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogRecord
 import java.time.LocalDate
 
+/** The parameters it shares with [AsksBeforeLeaving] are explained there. */
 @Composable
 internal fun Form(
     title: String,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    isChanged: () -> Boolean = { false },
+    question: @Composable () -> Modifier = { Modifier },
+    meanwhile: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) {
-    BackHandler(onBack = onClose)
-    Scaffold(modifier, topBar = { TitleBar(title, onClose) }) { padding ->
+) = AsksBeforeLeaving(isChanged, onClose, question, meanwhile) { leave ->
+    BackHandler(onBack = leave)
+    Scaffold(modifier, topBar = { TitleBar(title, leave) }) { padding ->
         Column(
             Modifier
                 .fillMaxSize()

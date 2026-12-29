@@ -171,6 +171,7 @@
     <string name="edit_food">Edit food</string>
     <string name="delete_food">Delete this food</string>
     <string name="food_in_use">This food is in the plan and can\'t be deleted. Change the shares first.</string>
+    <string name="food_is_deleted">Deleted</string>
     <string name="show_deleted_foods">Show deleted foods</string>
     <string name="hide_deleted_foods">Hide deleted foods</string>
     <string name="food_name">Name of the food</string>
@@ -247,6 +248,9 @@
     <string name="bag_replaced">Both figures from the bag are replaced with yours.</string>
     <string name="cannot_save_yet">You can save once the dog has been read.</string>
     <string name="cannot_add_yet">You can save once the list of dogs has been read.</string>
+    <string name="discard_question">Discard what you have entered?</string>
+    <string name="keep_editing">Keep editing</string>
+    <string name="discard">Discard</string>
     <string name="save_anyway">Save anyway</string>
     <string name="not_set">not set</string>
     <string name="fed_as_puppy">fed as a puppy</string>

@@ -1,5 +1,6 @@
 package logre.app.food
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,7 +10,9 @@ import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.ui.CannotSaveYet
 import logre.app.ui.ChangedMeanwhile
+import logre.app.ui.Form
 import logre.app.ui.Now
+import logre.app.ui.Typed
 import logre.domain.dog.DogRecord
 
 @Composable
@@ -48,14 +51,26 @@ internal fun SaveButton(
     }
 }
 
-/** Tells when the thing this form changes is no longer as it was shown, and who changed it. */
+/** [value] is what the form changes. When it is no longer as it was shown, that is told in the form and when leaving. */
 @Composable
-internal fun ChangedMeanwhile(
+internal fun FoodPage(
+    title: String,
     form: FoodForm,
     now: Now?,
+    typed: Typed<*>,
+    onClose: () -> Unit,
     value: @Composable (DogRecord) -> String,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    val by = now?.let { form.changedBy(it.record) } ?: return
-    ChangedMeanwhile(value(now.record), by)
-    Text(stringResource(if (form.keepsOthersChanges(by)) R.string.only_yours_saved else R.string.save_again))
+    val by = now?.let { form.changedBy(it.record) }
+    val meanwhile: @Composable ColumnScope.() -> Unit = {
+        if (now != null && by != null) ChangedMeanwhile(value(now.record), by)
+    }
+    Form(title, onClose, isChanged = typed::isChanged, meanwhile = meanwhile) {
+        meanwhile()
+        if (by != null) {
+            Text(stringResource(if (form.keepsOthersChanges(by)) R.string.only_yours_saved else R.string.save_again))
+        }
+        content()
+    }
 }

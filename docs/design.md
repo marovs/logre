@@ -98,8 +98,10 @@ With meals at 07:00, 12:00 and 17:00:
 
 - A tap that says what happened saves at once, such as *Given* or *Same meal*. **Anything typed needs *Save*.**
 - Undo stands where the thing is, and stays there. It doesn't disappear after some seconds. When undo is offered, and for how long, is in `docs/data-model.md`.
-- Leaving a form where something was changed asks first: *Discard what you have entered?*
+- *Undo* is on the weight in the list, and beside the shares, the meals and the amount on *Food and meals*. A weight or a food that was deleted stays where it was, with *Restore*, for two days. After that it is under *Show deleted*. The notices on Today have the same *Undo*. Closing a notice doesn't take it away from the thing itself.
+- *Undo* takes back what somebody did. *Restore* brings back what was deleted or undone.
 - Ask *are you sure?* only when something can't be undone, such as removing a person.
+- **Leaving a form or dialog with something typed asks** *Discard what you have entered?*, with *Keep editing* and *Discard*. Back, the arrow, the back swipe, *Cancel* and a tap outside a dialog do the same. Nothing is asked when nothing differs from what was shown when it was opened. What a form says about somebody else's change meanwhile is in the question too. Deleting the food or undoing the log from its own form doesn't ask, and neither do the pages for starting and joining a household or its name. What was typed is also lost if this phone loses access.
 - *Save* is at the bottom of the form, always visible, and above the keyboard.
 
 **Why:** people [stop reading questions about routine things](https://www.nngroup.com/articles/confirmation-dialog/), and a message that disappears [doesn't give everybody enough time](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html). **Turned down:** undo in a message that goes away, and asking before every log.

@@ -1,5 +1,6 @@
 package logre.app.today
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,8 +24,9 @@ import logre.app.ui.FormProblem
 import logre.app.ui.Small
 import logre.app.ui.TimeField
 import logre.app.ui.day
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.mealName
-import logre.app.ui.rememberSaved
+import logre.app.ui.rememberTyped
 import logre.domain.meal.MealDraft
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealField
@@ -64,25 +66,31 @@ internal fun MealFields(
 ) {
     val meal = form.meal
     val key = meal.shown.meal.key
-    var draft by rememberSaved { meal.toDraft() }
+    val typed = rememberTyped { meal.toDraft() }
+    var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = if (isChecked) meal.problems(draft, now()) else emptySet()
     val latest = state?.latest(form.dogId, key)
-    Form(
-        stringResource(R.string.name_and_time, mealName(meal.shown.name), day(key.date)),
-        onClose,
-        Modifier.ignoresTapsForOthers(
-            form to latest,
-        ),
-    ) {
-        val logged = if (meal.entry == null) latest?.current.orEmpty() else emptyList()
+    val logged = if (meal.entry == null) latest?.current.orEmpty() else emptyList()
+    val stored = latest?.entries?.find { it.key == meal.entry?.key }
+    val isOther = stored != null && !stored.looksLike(meal.entry)
+    val meanwhile: @Composable ColumnScope.() -> Unit = {
         if (state != null && logged.isNotEmpty()) {
             Text(stringResource(R.string.already_logged), color = MaterialTheme.colorScheme.error)
             for (entry in logged) key(entry.key) { Text(whatHappened(state, entry)) }
         }
-        val now = latest?.entries?.find { it.key == meal.entry?.key }
-        if (state != null && now != null && !now.looksLike(meal.entry)) {
-            ChangedMeanwhile(asLogged(state, now))
+        if (state != null && stored != null && isOther) ChangedMeanwhile(asLogged(state, stored))
+    }
+    Form(
+        stringResource(R.string.name_and_time, mealName(meal.shown.name), day(key.date)),
+        onClose,
+        Modifier.ignoresTapsForOthers(form to latest),
+        isChanged = typed::isChanged,
+        question = { Modifier.ignoresTapsForOthers(latest) },
+        meanwhile = meanwhile,
+    ) {
+        meanwhile()
+        if (isOther) {
             Text(stringResource(if (meal.changesFoods(draft)) R.string.amounts_replaced else R.string.only_yours_saved))
         }
         Choice(

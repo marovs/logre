@@ -46,9 +46,14 @@ import logre.domain.food.Food
 import logre.domain.food.FoodDraft
 import logre.domain.food.FoodMixDraft
 import logre.domain.food.MealSlotsDraft
+import logre.domain.food.PlanChange
+import logre.domain.food.Undoable
 import logre.domain.food.check
+import logre.domain.food.isUndone
 import logre.domain.food.mixForFirstFood
 import logre.domain.food.savedMealSlots
+import logre.domain.food.undo
+import logre.domain.food.undoable
 import logre.domain.food.uses
 import java.io.Serializable
 import java.time.Clock
@@ -75,6 +80,7 @@ sealed interface FoodState {
         /** With what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = record,
         val under: Set<Version> = emptySet(),
+        val undoable: Undoable = Undoable(),
     ) : FoodState {
         /** Foods and meals that aren't on this phone may still be on the server, and must not be entered twice. */
         val isMissingHere: Boolean
@@ -154,6 +160,12 @@ interface FoodActions {
         deleted: Boolean,
     )
 
+    /** Takes the change of a setting back, or brings back one that was undone. */
+    fun undo(
+        dogId: String,
+        change: PlanChange,
+    )
+
     /** Somebody has read the bag again, and it says the same. Does nothing when its figures are being replaced. */
     fun confirmBag(
         dogId: String,
@@ -200,6 +212,7 @@ class FoodViewModel(
                         current = read?.current != false,
                         expected = read?.expected,
                         under = read?.under.orEmpty(),
+                        undoable = read?.value?.undoable(today, clock.instant()) ?: Undoable(),
                     )
                 }.onEach { ready -> closeIfAdded(ready.expected?.foods.orEmpty()) },
             )
@@ -292,6 +305,24 @@ class FoodViewModel(
         val value = checked(form, now) ?: return
         if (value != inForce(now)) store { dogs.addSetting(form.session, now.dog.id, value) }
         closeForm()
+    }
+
+    override fun undo(
+        dogId: String,
+        change: PlanChange,
+    ) {
+        lastChangeRefused.value = false
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
+        if (record.isUndone(change)) return
+        val now = clock.instant()
+        val (setting, undone) =
+            when (change) {
+                is PlanChange.BySetting -> change.setting to record.undo(change, clock.today(ready.session), now)
+                is PlanChange.MealsTomorrow -> change.setting to record.undo(change, now)
+                else -> return
+            }
+        if (undone == null) return tellNotSaved()
+        store { dogs.change(ready.session, dogId, setting, undone) }
     }
 
     override fun confirmBag(

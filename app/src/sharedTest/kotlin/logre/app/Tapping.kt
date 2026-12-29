@@ -44,6 +44,9 @@ class Tapping(
     /** An answer about figures that have been corrected since doesn't count, so nobody is asked to give one here. */
     private val before = shown
 
+    /** The first tap is when all taps are made at once, so only what could be undone by then is on the screen. */
+    private val undoable = (food.state.value as? FoodState.Ready)?.undoable?.changes.orEmpty()
+
     /** What was tapped, for the message when a test fails. */
     fun tap(): String {
         val number = random.nextInt(10_000)
@@ -55,7 +58,8 @@ class Tapping(
         val onScreen = shown.weights.first { it.id == weight.id }
         return when (random.nextInt(14)) {
             0, 1 -> {
-                dogs.log(id, WeightDraft(kilosText(3_000 + number % 1_500, '.'), today.minusDays(number % 3L)))
+                val draft = WeightDraft(kilosText(3_000 + number % 1_500, '.'), today.minusDays(number % 3L))
+                dogs.log(id, "logged ${clock.instant()}", draft)
                 "log"
             }
             2, 3 -> {
@@ -69,8 +73,9 @@ class Tapping(
                 "delete"
             }
             5, 6 -> {
-                val undo = dogs.notice.value?.undo
-                if (undo != null) dogs.setDeleted(id, undo, undo.deleted)
+                val saved = dogs.notice.value?.saved
+                val setting = undoable.firstOrNull()
+                if (saved != null) dogs.setDeleted(id, saved, !saved.deleted) else if (setting != null) food.undo(id, setting)
                 "undo"
             }
             7 -> {

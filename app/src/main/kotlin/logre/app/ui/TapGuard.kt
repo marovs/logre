@@ -1,6 +1,9 @@
-package logre.app.today
+package logre.app.ui
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -19,7 +22,6 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
-import logre.app.ui.SmallMenu
 
 /** How long a person may take to notice that something has changed under their finger. */
 internal val LocalMillisToReact = staticCompositionLocalOf { 700L }
@@ -75,6 +77,14 @@ internal fun GuardedCards(content: @Composable (CardList) -> Unit) {
     SideEffect { cards.isInFront(isInFront) }
     CompositionLocalProvider(LocalCardList provides cards) { content(cards) }
 }
+
+/** A column that scrolls, where [ignoresTapsForOthers] also notices that something has moved. */
+@Composable
+internal fun GuardedColumn(
+    modifier: Modifier,
+    verticalArrangement: Arrangement.Vertical,
+    content: @Composable ColumnScope.() -> Unit,
+) = GuardedCards { cards -> Column(modifier.holds(cards), verticalArrangement, content = content) }
 
 /** On what the list is seen through. It grows when something beside it goes away. */
 internal fun Modifier.shows(cards: CardList) = onSizeChanged(cards::isSeenThrough)
