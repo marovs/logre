@@ -166,44 +166,44 @@ Seconds are not measured. That needs a person and a real phone.
 
 ## How it should look
 
-**Decided by Martin on 2026-12-29:** "Yes to all recommended". The goal is a "cosy tool": warm and friendly, but easy to use. Colours mean one thing, and belong together. No pink.
+**Decided by Martin on 2026-12-29:** corners, letters, our own colours and the dog as recommended, and the palette "blueberry" on a warmer, creamier page. The goal is a "cosy tool": warm and friendly, but easy to use. Colours mean one thing, and belong together. No pink.
 
 This is what #58 (shared components) builds, and #59 (every screen) moves the app to. Screens use the components and names below, and never set a colour, text size or spacing themselves.
 
 ### Colours
 
-Our own on both phones, never from the wallpaper. The app follows the phone between light and dark.
+*Blueberry and cream*. Our own on both phones, never from the wallpaper. The app follows the phone between light and dark.
 
 | Material role | Light | Dark | For |
 |---|---|---|---|
-| `surface` | `#F8F2E5` | `#221A13` | The page, and the card of a meal that is given or skipped. Also `background` |
-| `surfaceContainerLow` | `#FEFAF3` | `#32261D` | Cards, bottom sheets |
-| `surfaceContainerLowest` | `#FFFDFA` | `#1C140F` | Not used yet |
-| `surfaceContainer` | `#F0E8D7` | `#2C2119` | The bar at the bottom, the field around *Save*, small menus |
-| `surfaceContainerHigh` | `#FCF8F0` | `#372B22` | Dialogs |
-| `surfaceContainerHighest` | `#E6DDCC` | `#46372C` | *Skipped*. Also `surfaceVariant` |
-| `surfaceDim` | `#DFD7C5` | `#221A13` | Not used yet |
-| `surfaceBright` | `#FEFAF3` | `#4E3F34` | Not used yet |
+| `surface` | `#F8EFDC` | `#291C13` | The page, and the card of a meal that is given or skipped. Also `background` |
+| `surfaceContainerLow` | `#FEFAF1` | `#39291C` | Cards, bottom sheets |
+| `surfaceContainerLowest` | `#FFFDFA` | `#21170F` | Not used yet |
+| `surfaceContainer` | `#F0E5CC` | `#342418` | The bar at the bottom, the field around *Save*, small menus |
+| `surfaceContainerHigh` | `#FEF8EB` | `#3F2D20` | Dialogs |
+| `surfaceContainerHighest` | `#E9DDC2` | `#4E392A` | *Skipped*. Also `surfaceVariant` |
+| `surfaceDim` | `#E2D6BC` | `#291C13` | Not used yet |
+| `surfaceBright` | `#FEFAF1` | `#564132` | Not used yet |
 | `onSurface` | `#2C1E17` | `#EDE3D3` | Text. Also `onBackground` |
 | `onSurfaceVariant` | `#5B493D` | `#CABBA8` | Help text, and the grams of a meal that is given |
 | `outline` | `#847060` | `#988672` | The edge of fields, outlined buttons and chips |
-| `outlineVariant` | `#D3CAB6` | `#57473A` | The edge of cards, and lines between rows |
+| `outlineVariant` | `#D7C9AB` | `#604938` | The edge of cards, and lines between rows |
 | `primary` | `#3E437F` | `#B3BBE6` | What can be tapped, and the next meal. Also `surfaceTint` |
-| `onPrimary` | `#FDFAF2` | `#191C39` | Text on it |
+| `onPrimary` | `#FFFAEE` | `#191C39` | Text on it |
 | `secondaryContainer` | `#CBD1F1` | `#404566` | Tonal buttons, the chosen chip, the chosen part in the bar. Also `primaryContainer` |
 | `onSecondaryContainer` | `#20234F` | `#DFE3F9` | Text on it. Also `onPrimaryContainer` |
 | `secondary` | `#434973` | `#BBC2E5` | The name of the chosen part in the bar |
-| `onSecondary` | `#FDFAF2` | `#1C1F39` | Text on it |
-| `tertiary` | `#724B2B` | `#DEB58E` | Logre's dog, and nothing else |
-| `onTertiary` | `#FDFAF2` | `#362517` | Text on it |
+| `onSecondary` | `#FFFAEE` | `#1C1F39` | Text on it |
+| `tertiary` | `#724B2B` | `#DEB58E` | Not used yet. A warm brown |
+| `onTertiary` | `#FFFAEE` | `#3E2613` | Text on it |
 | `tertiaryContainer` | `#F0D5BC` | `#513A27` | Not used yet |
 | `onTertiaryContainer` | `#3C2111` | `#F1E2CF` | Text on it |
 | `error` | `#992418` | `#F19173` | Red text, signs and edges on a page or card |
-| `onError` | `#FCF8EF` | `#2E100C` | Text on it |
+| `onError` | `#FEF8EA` | `#2E100C` | Text on it |
 | `errorContainer` | `#992418` | `#BD3F2D` | A red field, and the button that removes |
-| `onErrorContainer` | `#FCF8EF` | `#FDFAF2` | Text on it |
+| `onErrorContainer` | `#FEF8EA` | `#FFFAEE` | Text on it |
 | `inverseSurface` | `#3D2C23` | `#E8DCCA` | Not used yet |
-| `inverseOnSurface` | `#F7F1E6` | `#32261D` | Text on it |
+| `inverseOnSurface` | `#F9F1E0` | `#39291C` | Text on it |
 | `inversePrimary` | `#B2BAEB` | `#404683` | Not used yet |
 
 Material has more roles, and gives them its own purple when nobody sets them. Set all of them:
@@ -217,15 +217,15 @@ Material has no colours for these, so they stand beside it, in the way Google de
 | Logre's own | Light | Dark | For |
 |---|---|---|---|
 | `given` | `#445F25` | `#B1C887` | The check mark on a given meal |
-| `onGiven` | `#FDFAF2` | `#1A260E` | The check in it |
+| `onGiven` | `#FFFAEE` | `#1A260E` | The check in it |
 | `givenContainer` | `#D5E8BB` | `#344226` | The label *Given 07:05 by Bo* |
 | `onGivenContainer` | `#283913` | `#DFEAC9` | Text and sign on it |
 | `warning` | `#875814` | `#EBC070` | Yellow text and signs on a page or card |
-| `onWarning` | `#FDFAF2` | `#341F05` | Text on it |
+| `onWarning` | `#FFFAEE` | `#341F05` | Text on it |
 | `warningContainer` | `#F5D58F` | `#62441A` | A message worth checking |
 | `onWarningContainer` | `#41270D` | `#FAEAC6` | Text and sign on it |
 | `notLogged` | `#3D2C23` | `#E2D6C2` | The label *Not logged* |
-| `onNotLogged` | `#F9F5EC` | `#251A12` | Text and sign on it |
+| `onNotLogged` | `#FBF5E7` | `#2C1D11` | Text and sign on it |
 
 There are no shadows. Cards have an edge instead. While the app starts, before Compose draws, the background is `surface`, also in dark mode.
 
@@ -244,7 +244,7 @@ There are no shadows. Cards have an edge instead. While the app starts, before C
 - **Never colour alone.** For somebody who can't tell red from green, they are almost the same, so the sign and the words carry the meaning.
 - Red comes in two forms: a whole field (`errorContainer`) for lines across the screen, and an edge, sign and title (`error`) on an ordinary card for what can be answered. Never a pale red field.
 - Advice to ask the vet is red, as it is today.
-- Text has a contrast of at least 4.5 to 1, and signs and edges of controls at least 3 to 1. A card's edge may be weaker, since nothing depends on it. All 84 pairs that were measured pass, and the weakest text has 5.1.
+- Text has a contrast of at least 4.5 to 1, and signs and edges of controls at least 3 to 1. A card's edge may be weaker, since nothing depends on it. All 84 pairs that were measured pass, and the weakest text has 5.2.
 
 ### Text
 
@@ -358,7 +358,7 @@ Three meals then fit on 411 × 914 dp with 15 dp to spare, and on 360 × 914 dp 
 
 ### The dog that wags its tail
 
-Logre has a dog of its own, since the name means to wag. The drawing comes in #69 (a dog that wags its tail). Until then, loading uses Material's own spinner in `primary`, and the other places are left without a picture.
+Logre has a dog of its own, since the name means to wag. The drawing and its colours come in #69 (a dog that wags its tail). Until then, loading uses Material's own spinner in `primary`, and the other places are left without a picture.
 
 - **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet.
 - **On Today** only when the phone is up to date and there are no messages. It stands in the space that the status line keeps anyway, so nothing moves. It isn't shown when the text is larger than 1.3 times.
@@ -370,6 +370,6 @@ Logre has a dog of its own, since the name means to wag. The drawing comes in #6
 - **Colours from the wallpaper:** two phones would look like two apps, and a red wallpaper gives buttons that look like warnings.
 - **Green for what can be tapped,** as in today's icon: too close to *given*.
 - **Black, white and clear blue:** easy to read, but not cosy. **Oat and purple with pink warnings:** warm, but the pink didn't fit, and warnings stood out the least.
-- **Petrol on cream, and denim on honey:** petrol is nearer to the green, and yellow messages stand out less on a yellow page.
+- **Petrol on cream, and denim on honey:** petrol is nearer to the green, and yellow messages stand out less on a yellow page. **Blueberry on pale oat:** less warm.
 - **Rounder corners:** buttons, labels and chips all become pills. **Less round:** not cosy.
 - **The phone's own letters:** no character. **Nunito:** its letters are so tall that the grams must shrink.
