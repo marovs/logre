@@ -96,6 +96,19 @@ class FirstStartTest {
         }
 
     @Test
+    fun finishingUnderAnotherNameUsesTheNewName() =
+        test {
+            val phone = phones.start()
+            val settings = newSettings()
+            val first = FirestoreSessions(phone.auth, phone.firestore, settings, clock).found("Ann")
+            settings.edit { it.remove(booleanPreferencesKey("founded")) }
+
+            assertEquals(first, FirestoreSessions(phone.auth, phone.firestore, settings, clock).found("Anna"))
+            val members = FirestoreMemberRepository(phone.firestore, clock).observe(first).first { it.current }
+            assertEquals("Anna", members.value.single().name)
+        }
+
+    @Test
     fun leavingTheScreenWhileTheServerIsSlowDoesNotFoundAgain() =
         test {
             val port = deadPort()

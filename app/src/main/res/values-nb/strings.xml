@@ -331,6 +331,7 @@
     <string name="check_adult_weight">Noen bør sjekke den forventede voksenvekten. Åpne hunden for å gjøre det.</string>
     <string name="no_storage">Logre får ikke lagret noe på telefonen. Den er trolig full. Frigjør litt plass og prøv igjen.</string>
     <string name="access_lost_help">Noen kan ha fjernet den. Be en i husstanden om å lage en ny invitasjon. Det som er lagret i husstanden, er ikke borte.</string>
+    <string name="access_lost_alone">Hvis ingen andre var med i husstanden, kan den ikke åpnes igjen. Vil du starte en egen, må du slette appens data i telefoninnstillingene og åpne Logre på nytt. Det som ikke er sendt, går da tapt.</string>
     <string name="have_invite">Jeg har en invitasjon</string>
     <string name="welcome">Velkommen til Logre</string>
     <string name="welcome_help">En husstand deler hunder, måltider og logger. Alle ser det samme på hver sin telefon.</string>
@@ -350,6 +351,7 @@
     <string name="join_expired">Invitasjonen har gått ut. Be om en ny.</string>
     <string name="join_not_valid">Invitasjonen virker ikke lenger. Be om en ny fra en som fortsatt er med i husstanden.</string>
     <string name="join_has_household">Telefonen har allerede en husstand, så invitasjonen ble ikke brukt. Gå tilbake for å se husstanden.</string>
+    <string name="join_no_connection">Logre når ikke serveren. Prøv igjen med den samme koden. Den virker også hvis du kom inn på første forsøk.</string>
     <string name="join_unreadable">Du er med, men denne versjonen av Logre kan ikke lese husstanden. Oppdater appen og skriv inn den samme koden igjen.</string>
     <string name="household">Husstand</string>
     <string name="members">Hvem er med</string>
@@ -369,7 +371,8 @@
     <string name="make_invite">Lag en invitasjon</string>
     <string name="invite_warning">Gi koden bare til den som skal bli med. Den virker én gang.</string>
     <string name="invite_how">På den andre telefonen: åpne Logre, velg Bli med i en husstand og skriv inn koden. QR-koden inneholder den samme teksten.</string>
-    <string name="invite_until">Gjelder til %1$s, %2$s</string>
+    <string name="invite_has_household">Har den telefonen allerede en husstand? Åpne Husstand der og se under «Feil husstand?».</string>
+    <string name="invite_until">Gjelder til %1$s, %2$s, også om du skjuler koden</string>
     <string name="copy_code">Kopier koden</string>
     <string name="hide_code">Skjul koden</string>
     <string name="qr_code">QR-kode med invitasjonskoden</string>
@@ -377,8 +380,12 @@
     <string name="new_phone">Ny telefon?</string>
     <string name="new_phone_yours">Til deg selv: Lag en invitasjon her, bli med fra den nye telefonen, og fjern den gamle derfra.</string>
     <string name="new_phone_others">Til en annen: Velg Bytt telefon ved navnet.</string>
+    <string name="wrong_household">Feil husstand?</string>
+    <string name="wrong_household_help">Skal denne telefonen være med i en annen husstand, må du slette appens data i telefoninnstillingene og åpne Logre på nytt. Det som ikke er sendt, går da tapt. For å komme inn igjen her trenger du en invitasjon. Er du alene i husstanden, kan ingen åpne den igjen.</string>
     <string name="household_no_connection">Logre når ikke serveren. Se på listen når du har nett igjen, og prøv på nytt hvis ingenting er endret.</string>
+    <string name="replace_no_connection">Logre når ikke serveren. Se på listen når du har nett igjen. Lag en ny invitasjon hvis personen er borte fra listen. Hvis ikke, prøver du på nytt.</string>
     <string name="household_refused">Serveren sa nei. Sjekk at dato og klokkeslett på telefonen stemmer, og prøv igjen.</string>
+    <string name="household_incomplete">Denne versjonen av Logre kan ikke lese alle i husstanden, så noen med tilgang kan mangle her. Oppdater appen for å se alle.</string>
     <plurals name="weeks">
         <item quantity="one">%1$d uke</item>
         <item quantity="other">%1$d uker</item>

@@ -53,6 +53,7 @@ internal fun InviteCard(
     )
     QrCode(invite.code)
     Text(stringResource(R.string.invite_how))
+    Text(stringResource(R.string.invite_has_household))
     Small(stringResource(R.string.invite_until, day(until.toLocalDate()), time(until.toLocalTime())))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { context.copy(invite.code) }) { Text(stringResource(R.string.copy_code)) }

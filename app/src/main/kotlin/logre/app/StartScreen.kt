@@ -175,6 +175,7 @@ internal fun LostAccess(
 ) {
     Text(stringResource(R.string.access_lost))
     Text(stringResource(R.string.access_lost_help))
+    Text(stringResource(R.string.access_lost_alone))
     Button(onClick = onJoin) { Text(stringResource(R.string.have_invite)) }
     OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
 }

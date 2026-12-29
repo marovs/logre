@@ -1,5 +1,6 @@
 package logre.app
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -49,6 +50,8 @@ sealed interface HouseholdState {
         val joined: Member?,
         val sent: Boolean,
         val current: Boolean,
+        /** Somebody may be missing, because this version of the app can't read them. */
+        val incomplete: Boolean,
     ) : HouseholdState {
         val zone: ZoneId get() = session.timeZone
     }
@@ -151,6 +154,7 @@ class HouseholdViewModel(
             joined = joined,
             sent = read.sent,
             current = read.current,
+            incomplete = read.incomplete,
         )
     }
 
@@ -171,7 +175,10 @@ class HouseholdViewModel(
         }
     }
 
-    override fun makeInvite() = online { session -> newInvite.value = members.invite(session) }
+    override fun makeInvite() =
+        online(R.string.household_no_connection) { session ->
+            newInvite.value = members.invite(session)
+        }
 
     override fun closeInvite() {
         newInvite.value = null
@@ -188,7 +195,9 @@ class HouseholdViewModel(
         val removal = openRemoval.value ?: return
         openRemoval.value = null
         if (!isSure) return
-        online { session ->
+        val noConnection =
+            if (removal.replacesPhone) R.string.replace_no_connection else R.string.household_no_connection
+        online(noConnection) { session ->
             if (removal.replacesPhone) {
                 newInvite.value = members.invite(session, replacing = removal.uid)
             } else {
@@ -198,7 +207,10 @@ class HouseholdViewModel(
     }
 
     /** One at a time, and only with a connection. The rest of the screen can be used meanwhile. */
-    private fun online(block: suspend (Session) -> Unit) {
+    private fun online(
+        @StringRes noConnection: Int,
+        block: suspend (Session) -> Unit,
+    ) {
         val session = (state.value as? HouseholdState.Ready)?.session ?: return
         if (working.value) return
         working.value = true
@@ -207,7 +219,7 @@ class HouseholdViewModel(
             try {
                 block(session)
             } catch (_: NoConnectionException) {
-                lastProblem.value = R.string.household_no_connection
+                lastProblem.value = noConnection
             } catch (_: RefusedException) {
                 lastProblem.value = R.string.household_refused
             } finally {

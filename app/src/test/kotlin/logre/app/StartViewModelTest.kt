@@ -73,13 +73,33 @@ class StartViewModelTest {
         }
 
     @Test
-    fun `an unfinished household is finished with the same name`() =
+    fun `a founding that was given up is offered at the next start, but never finished without a tap`() =
         runTest {
-            val households = FakeHouseholds(SavedHousehold.Unfinished("Ann"))
+            val households = FakeHouseholds()
+            households.server = CompletableDeferred()
+            val before = StartViewModel(households, saved)
+            before.open(StartStep.FOUND)
+            before.found("Ann")
+            households.stored.value = SavedHousehold.Unfinished("Ann")
+            before.close()
+            households.asked.clear()
+
+            val viewModel = StartViewModel(households, SavedStateHandle())
+            assertEquals(StartStep.FOUND, viewModel.step.value)
+            assertFalse(viewModel.isWorking.value)
+            assertEquals(emptyList(), households.asked)
+            viewModel.close()
+            viewModel.open(StartStep.JOIN)
+            assertEquals(emptyList(), households.asked)
+        }
+
+    @Test
+    fun `founding without a connection says that it needs one`() =
+        runTest {
+            val households = FakeHouseholds()
             households.fails = NoConnectionException()
             val viewModel = StartViewModel(households, saved)
-            assertEquals(listOf("found Ann"), households.asked)
-            assertEquals(StartStep.FOUND, viewModel.step.value)
+            viewModel.found("Ann")
             assertEquals(R.string.cannot_start, viewModel.problem.value)
         }
 
@@ -155,7 +175,7 @@ class StartViewModelTest {
             viewModel.open(StartStep.JOIN)
             households.fails = NoConnectionException()
             viewModel.join(code, "Bo")
-            assertEquals(R.string.cannot_start, viewModel.problem.value)
+            assertEquals(R.string.join_no_connection, viewModel.problem.value)
             households.stored.value = households.present()
             assertNull(viewModel.step.value)
             assertNull(viewModel.problem.value)

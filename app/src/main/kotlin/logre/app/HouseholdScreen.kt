@@ -72,6 +72,9 @@ fun HouseholdContent(
                 if (removal != null) RemovalDialog(removal, state, actions::answer)
                 if (!state.sent) Small(stringResource(R.string.not_synced))
                 if (!state.current) Small(stringResource(R.string.dog_not_current))
+                if (state.incomplete) {
+                    Text(stringResource(R.string.household_incomplete), color = MaterialTheme.colorScheme.error)
+                }
                 if (problem != null) Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
                 if (isWorking) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 Section(stringResource(R.string.members)) { Members(state, isWorking, actions) }
@@ -79,6 +82,9 @@ fun HouseholdContent(
                 Section(stringResource(R.string.new_phone)) {
                     Text(stringResource(R.string.new_phone_yours))
                     Text(stringResource(R.string.new_phone_others))
+                }
+                Section(stringResource(R.string.wrong_household)) {
+                    Text(stringResource(R.string.wrong_household_help))
                 }
             }
         }

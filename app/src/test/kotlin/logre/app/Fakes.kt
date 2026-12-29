@@ -255,11 +255,12 @@ class FakeMembers(
     val stored = MutableStateFlow(members)
     var invites = 0
         private set
+    var isIncomplete = false
     var fails: Exception? = null
     var server = CompletableDeferred(Unit)
 
     override fun observe(session: Session) =
-        stored.map { Observed(it, sent = true, current = true, incomplete = false) }
+        stored.map { Observed(it, sent = true, current = true, incomplete = isIncomplete) }
 
     override suspend fun rename(
         session: Session,

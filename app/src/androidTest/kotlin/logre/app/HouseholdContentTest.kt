@@ -51,6 +51,7 @@ class HouseholdContentTest {
             joined = null,
             sent = true,
             current = true,
+            incomplete = false,
         )
     private val calls = mutableListOf<String>()
 
@@ -163,6 +164,20 @@ class HouseholdContentTest {
     }
 
     @Test
+    fun aListThatMayLackSomeoneSaysSo() {
+        assertShown(text(R.string.household_incomplete), 0)
+        state = ready.copy(incomplete = true)
+        assertShown(text(R.string.household_incomplete))
+    }
+
+    @Test
+    fun aPhoneInTheWrongHouseholdIsToldWhatToDo() {
+        assertShown(text(R.string.wrong_household_help))
+        state = ready.copy(invite = invite)
+        assertShown(text(R.string.invite_has_household))
+    }
+
+    @Test
     fun onlyOneThingHappensAtATime() {
         isWorking = true
         for (button in listOf(R.string.remove_member, R.string.replace_phone, R.string.make_invite)) {
@@ -176,6 +191,7 @@ class HouseholdContentTest {
         assertShown(text(R.string.access_lost))
         tap(R.string.have_invite)
         assertEquals(listOf("join"), calls)
+        assertShown(text(R.string.access_lost_alone))
         state = HouseholdState.NoStorage
         assertShown(text(R.string.access_lost), 0)
         assertShown(text(R.string.no_storage))

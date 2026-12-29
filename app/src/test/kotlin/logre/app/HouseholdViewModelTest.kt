@@ -58,6 +58,14 @@ class HouseholdViewModelTest {
         }
 
     @Test
+    fun `the list says when somebody in it can't be read`() =
+        runTest {
+            assertFalse(open().ready().incomplete)
+            members.isIncomplete = true
+            assertTrue(open().ready().incomplete)
+        }
+
+    @Test
     fun `a full phone, lost access and a missing connection are told apart`() =
         runTest {
             sessions.fails = StorageException(IOException())
@@ -159,6 +167,10 @@ class HouseholdViewModelTest {
             viewModel.makeInvite()
             runCurrent()
             assertEquals(R.string.household_no_connection, viewModel.problem.value)
+            viewModel.ask(bo, replacesPhone = true)
+            viewModel.answer(isSure = true)
+            runCurrent()
+            assertEquals(R.string.replace_no_connection, viewModel.problem.value)
             members.fails = RefusedException()
             viewModel.ask(bo, replacesPhone = true)
             viewModel.answer(isSure = true)

@@ -2,16 +2,19 @@ package logre.app
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import logre.domain.InviteCode
 import logre.domain.JoinProblem
@@ -106,6 +109,19 @@ class JoinTest {
         }
 
     @Test
+    fun anInviteFromBeforeItsMakerWasRemovedStaysClosedWhenTheyComeBack() =
+        test {
+            val bo = phones.start()
+            val eve = phones.start()
+            bo.sessions().join(invite(), "Bo")
+            val old = invite(by = bo)
+            FirestoreMemberRepository(ann.firestore, clock).remove(home, bo.uid)
+            bo.sessions().join(invite(), "Bo")
+            assertEquals(JoinProblem.NOT_VALID, problemOf { eve.sessions().join(old, "Eve") })
+            assertEquals(home.householdId, eve.sessions().join(invite(by = bo), "Eve").householdId)
+        }
+
+    @Test
     fun ofTwoPhonesRacingForOneInviteExactlyOneGetsIn() =
         test {
             val code = invite()
@@ -196,6 +212,30 @@ class JoinTest {
             assertEquals(home.householdId, sessions.open().householdId)
             assertEquals(home.householdId, bo.sessions(settings).open().householdId)
             assertFalse(isUnused(code))
+        }
+
+    /** The app is stopped after the server has stored the household, and is opened again with nothing on the screen. */
+    @Test
+    fun aFoundingThatReachedTheServerAfterItWasGivenUpIsNotTakenIntoUse() =
+        test {
+            val port = deadPort()
+            val bo = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val settings = newSettings()
+            Relay(port, Backend.FIRESTORE_PORT, held = true).use { relay ->
+                val founding = launch(Dispatchers.IO) { bo.sessions(settings).found("Bo") }
+                assertTrue(relay.reached.await(10, TimeUnit.SECONDS))
+                founding.cancelAndJoin()
+                relay.release()
+                while (Admin.countHouseholdsFoundedBy(bo.uid) == 0) delay(100)
+
+                val sessions = bo.sessions(settings)
+                val viewModel = withContext(Dispatchers.Main) { StartViewModel(sessions, SavedStateHandle()) }
+                assertEquals(StartStep.FOUND, viewModel.step.first { it != null })
+                delay(1.seconds)
+                assertFalse(viewModel.isWorking.value)
+                assertEquals(SavedHousehold.Unfinished("Bo"), sessions.saved.first())
+                assertEquals(home.householdId, sessions.join(invite(), "Bo").householdId)
+            }
         }
 
     @Test

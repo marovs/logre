@@ -68,7 +68,7 @@ class StartViewModel(
 
     init {
         val read = state.filterIsInstance<StartState.Read>().map { it.household }
-        viewModelScope.launch { finish(read.first()) }
+        viewModelScope.launch { offerToFinish(read.first()) }
         viewModelScope.launch {
             read
                 .map { (it as? SavedHousehold.Present)?.joinedAt }
@@ -78,11 +78,10 @@ class StartViewModel(
         }
     }
 
-    private fun finish(household: SavedHousehold) {
-        val name = (household as? SavedHousehold.Unfinished)?.name ?: return
-        if (openStep.value == StartStep.JOIN) return
-        open(StartStep.FOUND)
-        found(name)
+    /** Never founds without a tap, because the person may have given it up. */
+    private fun offerToFinish(household: SavedHousehold) {
+        val isNamed = (household as? SavedHousehold.Unfinished)?.name != null
+        if (isNamed && openStep.value == null) openStep.value = StartStep.FOUND
     }
 
     fun readAgain() {
@@ -99,14 +98,17 @@ class StartViewModel(
 
     fun close() = open(null)
 
-    fun found(name: String) = run { households.found(name) }
+    fun found(name: String) = run(R.string.cannot_start) { households.found(name) }
 
     fun join(
         code: InviteCode,
         name: String,
-    ) = run { households.join(code, name) }
+    ) = run(R.string.join_no_connection) { households.join(code, name) }
 
-    private fun run(block: suspend () -> Unit) {
+    private fun run(
+        @StringRes noConnection: Int,
+        block: suspend () -> Unit,
+    ) {
         if (running.value != null) return
         lastProblem.value = null
         val job =
@@ -114,7 +116,7 @@ class StartViewModel(
                 try {
                     block()
                 } catch (_: NoConnectionException) {
-                    lastProblem.value = R.string.cannot_start
+                    lastProblem.value = noConnection
                 } catch (_: StorageException) {
                     lastProblem.value = R.string.no_storage
                 } catch (_: AccessLostException) {

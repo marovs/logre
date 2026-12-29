@@ -150,6 +150,7 @@ class FirestoreSessions(
             found(session, name)
         } catch (e: FirebaseFirestoreException) {
             if (e.code != PERMISSION_DENIED || !isActiveMember(session)) throw e
+            found(session, name)
         }
     }
 
@@ -158,7 +159,10 @@ class FirestoreSessions(
         return member.get(Source.SERVER).await().getString("status") == "active"
     }
 
-    /** A transaction, because an ordinary write would wait in the queue instead of failing without a connection. */
+    /**
+     * A transaction, because an ordinary write would wait in the queue instead of failing without a connection. An
+     * earlier attempt may have got there under another name.
+     */
     private suspend fun found(
         session: Session,
         name: String,
@@ -171,7 +175,11 @@ class FirestoreSessions(
         val member = household.collection("members").document(uid)
         firestore
             .runTransaction { transaction ->
-                if (!transaction.get(member).exists()) {
+                val known = transaction.get(member)
+                if (known.getString("status") == "active" && known.getString("name") != name) {
+                    transaction.update(member, "name", name)
+                }
+                if (!known.exists()) {
                     transaction.set(
                         household,
                         stamps + versions + mapOf("name" to "Logre", "timeZone" to session.timeZone.id),
