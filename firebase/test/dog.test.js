@@ -175,7 +175,7 @@ test("invalid notes of what was used before are refused", async () => {
   }
   await refused(Array(6).fill(used("ann")));
   await refused("3900");
-  await refused({ grams: 3900 });
+  for (const other of [{ grams: 3900 }, {}, ""]) await refused(other);
 });
 
 test("a setting can be deleted and restored, but not edited or removed", async () => {

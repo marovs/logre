@@ -161,6 +161,7 @@ const holes = [
   without("decision time", " && d.at is timestamp"),
   without("invalid lists of what was used before", "&& optional('usedBefore', usedBeforeOk(usedBefore))"),
   ["changes that leave what was used before alone", "list == before\n", "false\n", "too strict"],
+  ["what was used before that isn't a list", "list is list && ", ""],
   ["too many weights used before", "list.size() <= 5", "true"],
   ["unknown fields in what was used before", "list[i].keys().hasOnly(['grams', 'by', 'at'])", "true"],
   without("grams used before", "&& (!('grams' in list[i]) || whole(list[i].grams, 50, 120000))"),
