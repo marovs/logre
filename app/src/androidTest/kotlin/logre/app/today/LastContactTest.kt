@@ -96,7 +96,7 @@ class LastContactTest {
                 clock = clock,
                 saved = SavedStateHandle(),
             )
-        return Opened(viewModel, launch(Dispatchers.Default) { viewModel.state.collect {} })
+        return Opened(phones.closeAfterTest(viewModel), launch(Dispatchers.Default) { viewModel.state.collect {} })
     }
 
     @Before
