@@ -150,6 +150,58 @@ class DogSavedTwiceTest {
         }
 
     @Test
+    fun `the message goes away when a weight is corrected to what it already is, noted or not`() =
+        runTest {
+            for (isNoted in listOf(true, false)) {
+                dogs.records.value = listOf(fedPuppy("Ada", today))
+                val viewModel = open()
+                val draft = WeightDraft("3.6", first().day(session.timeZone))
+                if (!isNoted) hold()
+                viewModel.correct("Ada", first(), emptySet(), draft)
+                runCurrent()
+                assertEquals(
+                    3_600,
+                    viewModel.notice.value
+                        ?.usedAfter
+                        ?.grams,
+                    "$isNoted",
+                )
+                val (weight, under) = viewModel.ready().run { assertNotNull(expected).weights.first() to under }
+                viewModel.correct("Ada", weight, under, draft)
+                assertNull(viewModel.notice.value, "$isNoted")
+                noted()
+                assertEquals(3_600, first().grams)
+            }
+        }
+
+    @Test
+    fun `a double tap leaves the message`() =
+        runTest {
+            val viewModel = open()
+            val weight = first()
+            hold()
+
+            fun assertLeft(tap: () -> Unit) {
+                tap()
+                val notice = assertNotNull(viewModel.notice.value)
+                tap()
+                assertEquals(notice, viewModel.notice.value)
+                viewModel.closeNotice()
+            }
+            assertLeft { viewModel.decide("Ada", weight, use = false) }
+            assertLeft {
+                viewModel.correct(
+                    "Ada",
+                    weight,
+                    emptySet(),
+                    WeightDraft("3.6", weight.day(session.timeZone)),
+                )
+            }
+            assertLeft { viewModel.setDeleted("Ada", weight, deleted = true) }
+            noted()
+        }
+
+    @Test
     fun `a new weight can be undone at once`() =
         runTest {
             val viewModel = open()

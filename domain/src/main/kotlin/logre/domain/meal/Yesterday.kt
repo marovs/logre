@@ -15,6 +15,16 @@ fun isNight(
     householdZone: ZoneId,
 ): Boolean = now.atZone(householdZone).toLocalTime() < NIGHT_ENDS
 
+/** Whether a meal from [date] can be given with one tap. Later than that, somebody has to say when it was. */
+fun canBeGiven(
+    date: LocalDate,
+    now: Instant,
+    householdZone: ZoneId,
+): Boolean {
+    val today = now.atZone(householdZone).toLocalDate()
+    return date == today || (isNight(now, householdZone) && date == today.minusDays(1))
+}
+
 /** When the night after [date] ends, and with it the time when that day's meals can be given. */
 internal fun nightAfter(
     date: LocalDate,
