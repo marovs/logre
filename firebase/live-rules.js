@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const inRepo = readFileSync(new URL("firestore.rules", import.meta.url), "utf8");
+const folder = fileURLToPath(new URL(".", import.meta.url));
+const inRepo = readFileSync(join(folder, "firestore.rules"), "utf8");
 
 class Stopped extends Error {}
 
@@ -12,6 +14,23 @@ export function checkProject(project) {
   if (!project) throw new Stopped("Add the project ID, such as: npm run rules:check -- my-project-1a2b3");
   if (project.startsWith("demo-")) throw new Stopped(`${project} only exists in the emulator on this computer.`);
   if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(project)) throw new Stopped(`"${project}" isn't a project ID.`);
+}
+
+/** Rules from a branch, or an old copy of main, could let too much through or refuse what the phones send. */
+export function checkIsMain(folder) {
+  const git = (...args) => spawnSync("git", args, { cwd: folder, encoding: "utf8", timeout: 60_000 });
+  if (git("fetch", "--quiet", "origin", "main").status !== 0) {
+    throw new Stopped("No contact with GitHub, so these may not be the newest rules. Nothing was sent. Try again later.");
+  }
+  for (const name of ["firestore.rules", "firebase.json"]) {
+    const main = git("show", `FETCH_HEAD:./${name}`);
+    if (main.status !== 0 || main.stdout !== readFileSync(join(folder, name), "utf8")) {
+      throw new Stopped(
+        `${name} isn't the same as in main on GitHub. Nothing was sent. ` +
+          "Run this first: git switch main && git pull. If it still differs, the file was changed here: git status shows it.",
+      );
+    }
+  }
 }
 
 /** firebase deploy makes a missing database itself, in the USA, and a database can never be moved. */
@@ -67,15 +86,15 @@ async function signedIn() {
 }
 
 function deployWithCli(project) {
-  const cli = fileURLToPath(new URL("node_modules/firebase-tools/lib/bin/firebase.js", import.meta.url));
+  const cli = join(folder, "node_modules/firebase-tools/lib/bin/firebase.js");
   const args = [cli, "deploy", "--only", "firestore:rules", "--project", project];
-  const cwd = fileURLToPath(new URL(".", import.meta.url));
-  return spawnSync(process.execPath, args, { cwd, stdio: "inherit" }).status === 0;
+  return spawnSync(process.execPath, args, { cwd: folder, stdio: "inherit" }).status === 0;
 }
 
 async function main([command, project, ...rest]) {
   if (!["check", "deploy"].includes(command) || rest.length > 0) throw new Stopped("Give one project ID, and nothing else.");
   checkProject(project);
+  if (command === "deploy") checkIsMain(folder);
   const read = await signedIn();
   if (command === "deploy") await deployRules(project, read, deployWithCli);
   else await checkRules(project, read);

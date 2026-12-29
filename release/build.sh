@@ -46,7 +46,7 @@ npm run --silent --prefix firebase rules:check -- "$project" || stop "The rules 
 read -rsp "Password for the signing key (nothing shows while you type): " password < /dev/tty
 echo
 [[ -n $password ]] || stop "The password for the signing key is missing"
-keytool -list -keystore "$key" <<< "$password" &> /dev/null || stop "That isn't the password for $key"
+printf '%s\n' "$password" | keytool -list -keystore "$key" &> /dev/null || stop "That isn't the password for $key"
 
 echo "Building. This takes a few minutes."
 ./gradlew --quiet --console=plain :app:assembleRelease
@@ -55,7 +55,7 @@ python3 release/check_apk.py "$apk" "$services" gradle.properties "$tools/aapt2"
 
 new=$built/new.apk
 trap 'rm -f "$new"' EXIT
-"$tools/apksigner" sign --ks "$key" --ks-pass stdin --v4-signing-enabled false --out "$new" "$apk" <<< "$password" \
+printf '%s\n' "$password" | "$tools/apksigner" sign --ks "$key" --ks-pass stdin --v4-signing-enabled false --out "$new" "$apk" \
   &> "$built/signing.log" || stop "Signing failed. The reason is in $built/signing.log"
 unset password
 signer() { "$tools/apksigner" verify --print-certs "$1" 2> /dev/null | sed -n 's/^.*certificate SHA-256 digest: //p'; }

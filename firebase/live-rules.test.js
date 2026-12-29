@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkProject, deployRules } from "./live-rules.js";
+import { checkIsMain, checkProject, deployRules } from "./live-rules.js";
 
 const PROJECT = "made-up-project";
 const DATABASE = `/v1/projects/${PROJECT}/databases/(default)`;
@@ -93,9 +93,8 @@ test("a project that isn't real is refused before anything is sent", async () =>
 });
 
 test("nothing is deployed to a project without a database, because that would make one in the USA", async () => {
-  const { code, text } = await run("deploy", PROJECT);
-  assert.equal(code, 1);
-  assert.match(text, /no database/);
+  const deploy = () => assert.fail("It was deployed");
+  await assert.rejects(deployRules(PROJECT, async () => undefined, deploy), /no database/);
 });
 
 test("a deploy is checked afterwards", async () => {
@@ -105,4 +104,38 @@ test("a deploy is checked afterwards", async () => {
   await deployRules(PROJECT, read, sends(rules));
   await assert.rejects(deployRules(PROJECT, read, sends("other")), /NOT the same/);
   await assert.rejects(deployRules(PROJECT, read, () => false), /were not sent/);
+});
+
+test("only the rules that are in main on GitHub now are sent", () => {
+  const root = mkdtempSync(join(tmpdir(), "logre-main-"));
+  const git = (where, ...args) => execFileSync("git", ["-C", join(root, where), ...args], { stdio: "pipe" });
+  const write = (where, name, text) => writeFileSync(join(root, where, "firebase", name), text);
+  const save = () => git("github", "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-qam", "x");
+  try {
+    mkdirSync(join(root, "github/firebase"), { recursive: true });
+    git("github", "init", "-q", "-b", "main");
+    for (const name of ["firestore.rules", "firebase.json"]) write("github", name, "one");
+    git("github", "add", ".");
+    save();
+    git(".", "clone", "-q", "github", "here");
+    const here = join(root, "here/firebase");
+
+    checkIsMain(here);
+    for (const name of ["firestore.rules", "firebase.json"]) {
+      write("here", name, "changed");
+      assert.throws(() => checkIsMain(here), new RegExp(`${name} isn't the same`));
+      write("here", name, "one");
+    }
+
+    write("github", "firestore.rules", "newer");
+    save();
+    assert.throws(() => checkIsMain(here), /isn't the same as in main/);
+    git("here", "pull", "-q");
+    checkIsMain(here);
+
+    git("here", "remote", "set-url", "origin", join(root, "nowhere"));
+    assert.throws(() => checkIsMain(here), /No contact with GitHub/);
+  } finally {
+    rmSync(root, { recursive: true });
+  }
 });

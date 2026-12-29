@@ -46,7 +46,7 @@ Two things live outside the repo, in `~/logre-release`, and must never be commit
    cd firebase && npm run rules:deploy -- <project-id>
    ```
 
-   It stops if the project has no database, because Firebase's own command would then make one in the USA, for good. `npm run rules:check -- <project-id>` compares without changing anything. New rules can take some minutes to work.
+   It only sends the rules that are in `main` on GitHub now. It also stops if the project has no database, because Firebase's own command would then make one in the USA, for good. `npm run rules:check -- <project-id>` compares without changing anything. New rules can take some minutes to work.
 
 2. Build. It asks for the key's password, and says what is missing if something is.
 
