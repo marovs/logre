@@ -1,6 +1,7 @@
 package logre.app
 
 import android.content.Context
+import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
@@ -130,7 +131,17 @@ internal class LeavingTest(
     private fun start() {
         dog = DogViewModel(FakeSessions(session), dogs, clock, saved[0])
         food = FoodViewModel(FakeSessions(session), dogs, clock, saved[1])
-        day = TodayViewModel(FakeSessions(session), dogs, meals, FakeMembers(), FakeClosedNotices(), clock, saved[2])
+        day =
+            TodayViewModel(
+                FakeSessions(session),
+                dogs,
+                meals,
+                FakeMembers(),
+                FakeClosedNotices(),
+                FakeContacts(clock, SystemClock::uptimeMillis).follow(),
+                clock,
+                saved[2],
+            )
     }
 
     @Composable
