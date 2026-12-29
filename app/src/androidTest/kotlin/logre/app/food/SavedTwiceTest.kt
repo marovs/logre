@@ -375,6 +375,21 @@ class SavedTwiceTest {
     }
 
     @Test
+    fun aChangeThatCouldNotBeNotedIsStoredByTheFormThatStillShowsIt() {
+        open()
+        disk.hold()
+        save(FoodForm.Kind.FOOD, "dry") {
+            save(checkNotNull(it.food).toDraft('.').copy(name = "First", energy = "4200"))
+        }
+        val draft = openFood { it.expected?.dry()?.name == "First" }
+        disk.fail()
+        waitingFor("the note to fail") { ready { it.sent && it.expected == it.record } }
+        assertEquals(ChangedBy.NOBODY, openedChangedBy())
+        saveAnyway(draft.copy(energy = "4100"))
+        assertEquals("First" to 4_100, storedNow().dry().run { name to kcalPerKg })
+    }
+
+    @Test
     fun aNotedChangeThatTheServerRefusesIsStoredByTheFormThatStillShowsIt() {
         open()
         waitingFor("no network") { phone.firestore.disableNetwork().await() }
