@@ -30,17 +30,20 @@ internal fun DogRecord.foodJustBefore(
     today: LocalDate,
     isUncertain: (Setting) -> Boolean = { it.isRestored },
 ): EarlierFood? {
-    if (foods.any { it.updatedAt >= moment && it.updatedAt != it.createdAt }) return null
+    val corrected = foods.filter { it.updatedAt >= moment && it.isCorrected }
     val weighed = weightsJustBefore(moment, isUncertain)
     val possible =
         settings.possiblyJustBefore(moment, isUncertain).map { settings ->
             val then = copy(settings = settings)
+            if (corrected.any { then.uses(it.id) }) return null
             val needsWeight = then.amount !is Amount.Pinned && then.lifeStage !is LifeStage.Adult
             if (needsWeight && weighed == null) return null
             (weighed ?: this).copy(settings = settings).foodOn(today)
         }
     return possible.distinct().singleOrNull()
 }
+
+internal val Food.isCorrected get() = updatedAt != createdAt
 
 internal val Setting.isRestored get() = deletedAt == null && updatedAt != createdAt
 

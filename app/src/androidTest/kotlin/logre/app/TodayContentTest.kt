@@ -487,9 +487,18 @@ class TodayContentTest {
         state = ready().run { copy(shown = shown!!.copy(changes = listOf(PlanChange.SettingChanged(setting)))) }
         assertShown(text(R.string.a_setting_changed))
         assertShown(text(R.string.food_before_unknown))
+        assertShown(text(R.string.check_amounts))
         assertShown(text(R.string.changed_by, "Bo"))
         assertShown(text(R.string.food_changed), 0)
         assertShown(text(R.string.undo), 0)
+        val stopped = ready(puppy.copy(weights = emptyList()))
+        state = stopped.copy(shown = stopped.shown!!.copy(changes = listOf(PlanChange.SettingChanged(setting))))
+        assertShown(text(R.string.food_before_unknown))
+        assertShown(text(R.string.check_amounts), 0)
+        val unsure = PlanChange.BySetting(setting, null, null, isFoodChanged = false)
+        state = ready().run { copy(shown = shown!!.copy(changes = listOf(unsure))) }
+        assertShown(text(R.string.a_setting_changed))
+        assertShown(text(R.string.food_changed), 0)
     }
 
     private val justNow = today.atTime(9, 0).toInstant(ZoneOffset.UTC)

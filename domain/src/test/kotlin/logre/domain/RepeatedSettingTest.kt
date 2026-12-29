@@ -141,6 +141,11 @@ class RepeatedSettingTest {
         val again = both.saves(less, 2, "bo").saves(TreatShare(10), 2, "bo")
         for (record in listOf(both, again)) {
             assertEquals(listOf("ann", "ann"), record.told().map { it.by })
+            if (record ==
+                again
+            ) {
+                assertEquals(setOf(puppy.food()), record.told().map { (it as PlanChange.BySetting).before }.toSet())
+            }
             assertEquals(puppy.food(), record.line())
         }
     }
@@ -152,6 +157,9 @@ class RepeatedSettingTest {
         val kept = weighed.saves(range, 2, "bo")
         assertEquals(weighed.told().map { it.id }, kept.told().map { it.id })
         assertEquals(listOf("ann", "ann"), kept.told().map { it.by })
+        val change = kept.told().filterIsInstance<PlanChange.BySetting>().single()
+        assertEquals(puppy.food(), change.before)
+        assertEquals(kept.food(), change.after)
         assertEquals(puppy.food(), kept.line())
     }
 
@@ -223,5 +231,85 @@ class RepeatedSettingTest {
         assertEquals("ann", change.by)
         assertNull(twice.undo(change, now))
         assertTrue(puppy.saves(threeMeals, 1, "bo").told().isEmpty())
+    }
+
+    private fun DogRecord.kcal() = assertIs<DayPlan.Calculated>(plan(today)).dailyKcal.roundToInt()
+
+    private fun DogRecord.edits(
+        id: String,
+        hours: Long,
+        change: (Food) -> Food,
+    ) = copy(
+        foods =
+            foods.map {
+                if (it.id ==
+                    id
+                ) {
+                    change(it).copy(updatedAt = hoursAgo(hours), updatedBy = "bo")
+                } else {
+                    it
+                }
+            },
+    )
+
+    @Test
+    fun `nothing is told about when an amount was fixed at what the dog got all along`() {
+        val fixed = Amount.Pinned(puppy.kcal())
+        val once = puppy.saves(fixed, 9, "ann")
+        val deleted = once.does(once.weights.single().copy(deleted = true), hoursAgo(6))
+        val twice = deleted.saves(fixed, 2, "bo")
+        for (record in listOf(once, deleted, twice)) {
+            assertEquals(puppy.food(), record.food())
+            assertEquals(emptyList(), record.told())
+        }
+    }
+
+    @Test
+    fun `an amount fixed twice at what the dog got before isn't told about when only the mix was away for a while`() {
+        val fixed = Amount.Pinned(puppy.kcal())
+        val away = puppy.saves(fixed, 9, "ann").saves(FoodMix(listOf(FoodPart("dry", 100))), 8, "bo")
+        val back = away.saves(puppy.foodMix!!, 7, "bo")
+        val record = back.does(back.weights.single().copy(deleted = true), hoursAgo(6)).saves(fixed, 2, "bo")
+        assertEquals(puppy.food(), record.food())
+        val told = record.told().filterIsInstance<PlanChange.BySetting>()
+        assertTrue(told.none { it.before == record.food() }, "$told")
+    }
+
+    @Test
+    fun `changing a food that isn't in the mix hides nothing`() {
+        val start = puppy.copy(foods = puppy.foods + food("other", 3_000))
+        val weighed = start.does(weight(4_200, hoursAgo(9)), hoursAgo(9))
+        val edits =
+            listOf<
+                (
+                    Food,
+                ) -> Food,
+            >({ it.copy(name = "New") }, { it.copy(kcalPerKg = 3_100) }, { it.copy(deleted = true) })
+        for (edit in edits) {
+            val pinned = weighed.edits("other", 6, edit).saves(Amount.Pinned(weighed.kcal()), 2, "bo")
+            assertEquals(weighed.food(), pinned.food())
+            val change = assertIs<PlanChange.ByWeight>(pinned.told().single())
+            assertEquals(start.food(), change.before)
+        }
+    }
+
+    @Test
+    fun `the line is left out when a food in the mix was corrected before the first change it could start from`() {
+        val corrected = puppy.edits("dry", 9) { it.copy(kcalPerKg = 3_600) }
+        val later = corrected.saves(TreatShare(10), 5, "ann").saves(less, 2, "bo")
+        assertEquals(3, later.told().size)
+        assertNull(later.line())
+        assertEquals(corrected.food(), later.foodsBefore(later.told().take(2), today, now))
+    }
+
+    @Test
+    fun `a repeated setting says nothing about the food before when that isn't stored`() {
+        val range = AdultWeight(9_000, 10_000)
+        val ranged = puppy.saves(range, 9, "ann")
+        val corrected = ranged.does(ranged.weights.single().copy(grams = 3_900), hoursAgo(5))
+        val kept = corrected.saves(range, 2, "bo")
+        val change = kept.told().single { it.at == hoursAgo(9) }
+        assertIs<PlanChange.SettingChanged>(change)
+        assertEquals("ann", change.by)
     }
 }

@@ -81,6 +81,7 @@ private fun Change(
             is PlanChange.MealsTomorrow -> R.string.meals_changed
             is PlanChange.WeightChanged -> R.string.a_weight_changed
             is PlanChange.SettingChanged -> R.string.a_setting_changed
+            is PlanChange.BySetting -> if (change.isFoodChanged) R.string.food_changed else R.string.a_setting_changed
             else -> R.string.food_changed
         }
     Notice(stringResource(title)) {
@@ -123,6 +124,7 @@ private fun Change(
                 canUndo = false
                 Text(described(change.setting))
                 Text(stringResource(R.string.food_before_unknown))
+                if (shown.plan is DayPlan.Calculated) Text(stringResource(R.string.check_amounts))
             }
             is PlanChange.FoodCorrected -> {
                 isUndone = false

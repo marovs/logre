@@ -59,6 +59,17 @@ class PlanHistoryTest {
         val record = last.record
         val now = last.at + Duration.ofMinutes(nextLong(1, 60 * 16))
         val by = listOf("ann", "bo").random(this)
+        if (nextInt(8) == 0) {
+            val old = record.foods.random(this)
+            val changed =
+                when (nextInt(4)) {
+                    0 -> old.copy(name = "New $n")
+                    1 -> old.copy(deleted = !old.deleted)
+                    else -> old.copy(kcalPerKg = old.kcalPerKg + 200)
+                }.copy(updatedAt = now, updatedBy = by)
+            val next = record.copy(foods = record.foods.map { if (it.id == old.id) changed else it })
+            return Step(now, next, by, "${last.text}\n$now $by $changed -> ${next.food()?.map { it.grams }}")
+        }
         if (nextInt(3) == 0) {
             val old = record.weights.random(this)
             val changed =
@@ -98,7 +109,7 @@ class PlanHistoryTest {
     private fun history(seed: Int): List<Step> {
         val random = Random(seed)
         val first = weight(3_700, dayOld(80), id = "w0").copy(usedBefore = emptyList())
-        val start = fedPuppy().copy(weights = listOf(first))
+        val start = fedPuppy().let { it.copy(weights = listOf(first), foods = it.foods + food("other", 3_000)) }
         val steps = mutableListOf(Step(dayOld(90), start, null, "$seed ${start.food()?.map { it.grams }}"))
         for (n in 1..10) random.next(steps.last(), n)?.let { steps += it }
         return steps
@@ -178,6 +189,44 @@ class PlanHistoryTest {
     }
 
     @Test
+    fun `the food before a change is what the dog got just before it, or at least once in those two days`() {
+        val exact = AtomicInteger()
+        val earlier = AtomicInteger()
+        everyMoment { steps ->
+            val now = steps.last()
+            for (change in now.told()) {
+                val before =
+                    when (change) {
+                        is PlanChange.BySetting -> if (change.isKeptByLater) change.before else continue
+                        is PlanChange.ByWeight -> if (change.isKeptByLater) change.before else continue
+                        else -> continue
+                    }
+                assertTrue(before != now.record.food(), "${now.text}\n$change")
+                val index = steps.indexOfFirst { it.at == change.at }
+                if (steps[index - 1].record.food() == before) {
+                    exact.incrementAndGet()
+                    continue
+                }
+                earlier.incrementAndGet()
+                val given = steps.subList(steps.indexOf(steps.twoDaysAgo()), index).map { it.record.food() }
+                assertTrue(before in given, "${now.text}\n$change")
+            }
+        }
+        assertTrue(exact.get() > 100 && earlier.get() * 20 < exact.get(), "$exact $earlier")
+    }
+
+    @Test
+    fun `no notice says that the food has changed when it never did`() =
+        everyMoment { steps ->
+            val now = steps.last()
+            val since = steps.drop(steps.indexOf(steps.twoDaysAgo()))
+            if (since.any { it.record.food() != now.record.food() }) return@everyMoment
+            for (change in now.told()) {
+                assertTrue(change !is PlanChange.BySetting || !change.isFoodChanged, "${now.text}\n$change")
+            }
+        }
+
+    @Test
     fun `undo is offered only when it gives the food in the notice`() {
         val undone = AtomicInteger()
         everyMoment { steps ->
@@ -226,7 +275,9 @@ class PlanHistoryTest {
     }
 
     private fun Step.hasOnlySettingsAfter(steps: List<Step>) =
-        steps.timesTakenBack() == 0 && record.weights == steps.last().record.weights
+        steps.timesTakenBack() == 0 &&
+            record.weights == steps.last().record.weights &&
+            record.foods == steps.last().record.foods
 
     private companion object {
         const val SEEDS = 500

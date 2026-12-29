@@ -294,7 +294,8 @@
     <string name="no_amounts_without_change">Uten denne endringen kan ingen mengder regnes ut.</string>
     <string name="no_amounts_before_change">Før denne endringen ble ingen mengder regnet ut.</string>
     <string name="a_setting_changed">En innstilling er endret</string>
-    <string name="food_before_unknown">Det er ikke kjent hva hunden fikk før. Sjekk at mengdene ser riktige ut.</string>
+    <string name="food_before_unknown">Det er ikke kjent hva hunden fikk før.</string>
+    <string name="check_amounts">Sjekk at mengdene ser riktige ut.</string>
     <string name="per_day_with_weight_before">Per dag med %1$s, som ble brukt før: %2$s</string>
     <string name="no_weight_used_before">Ingen vekt ble brukt før dette.</string>
     <string name="no_amounts_with_weight_before">Med %1$s, som ble brukt før, kan ingen mengder regnes ut.</string>
