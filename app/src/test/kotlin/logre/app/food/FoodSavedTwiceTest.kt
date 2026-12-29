@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import logre.app.FakeContacts
 import logre.app.FakeDogs
 import logre.app.FakeSessions
 import logre.app.TestClock
@@ -67,7 +68,7 @@ class FoodSavedTwiceTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        FoodViewModel(FakeSessions(session), dogs, clock, saved).also { viewModel ->
+        FoodViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }

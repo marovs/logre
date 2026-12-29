@@ -125,9 +125,10 @@ Toilet, sleep and treats each get a button that also says how it stands: *Toilet
 
 ## 6. Not up to date: a clear field with the time
 
-- The line under *Last fed* always says how it stands: *Up to date*, or *Not up to date since 14:02. Others may have fed the dog.* Then the whole field is marked, and the line above says *Last known: fed 12:10 by you*.
-- When the app has just opened, the server hasn't answered yet. It then says that it is checking, and the time of last contact. It isn't marked until a few seconds have passed, or it would flash at every start.
-- It also says when a log on this phone hasn't been sent.
+- The line under *Last fed* always says how it stands: *Up to date*, or *Not up to date since 14:02. Others may have fed the dog.* Then the whole field is marked, and the line above says *Last known: fed 12:10 by you*. The day is there when it isn't today. Without a time it says *Never up to date on this phone*, or that the last contact is unknown.
+- The pages for the dog and the food have the same line at the top. There, others may have *changed something*.
+- When the app has just opened, the server hasn't answered yet. It then says that it is checking, and the time of last contact when it is known. It isn't marked until a few seconds have passed, or it would flash at every start.
+- It also says when a log on this phone hasn't been sent. Then, and with text above 1.5, there is only room for one sentence: *Others may have fed the dog since 14:02. Not sent.* With text above 1.5 another day than today is without the time. A line more would push *Given* off a small phone.
 - The space is always kept, so nothing moves. *Given* still takes one tap.
 
 **Why:** a meal can look as if nobody gave it, and that must be seen before the food is in the bowl. **Turned down:** small grey text, as it was. Asking before every log offline (it comes too late, and people stop reading it).

@@ -4,9 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -22,22 +20,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
+import logre.app.ui.ContactLine
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
-import logre.app.ui.GuardedColumn
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreCard
 import logre.app.ui.LostAccess
 import logre.app.ui.Message
 import logre.app.ui.MessageKind
 import logre.app.ui.NoDogYet
+import logre.app.ui.PageWithContact
 import logre.app.ui.Small
-import logre.app.ui.SyncLines
 import logre.app.ui.TitleBar
 import logre.app.ui.age
 import logre.app.ui.day
 import logre.app.ui.kilos
 import logre.app.ui.rememberPageScroll
+import logre.domain.contact.Contact
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.DogRecord
@@ -88,19 +87,13 @@ fun DogContent(
     val shown = (state as? DogState.Ready)?.shown
     val ready = state as? DogState.Ready
     val asks = shown?.review?.question != null || kept != null || ready?.adultWeightQuestions?.isNotEmpty() == true
-    val scroll =
-        rememberPageScroll(
-            warns = refused || ready?.incomplete == true || ready?.missingSettings != null || asks,
-            isOld = ready?.current == false,
-        )
+    val isUnsure = ready?.incomplete == true || ready?.contact is Contact.NotUpToDate
+    val scroll = rememberPageScroll(warns = refused || isUnsure || ready?.missingSettings != null || asks)
     Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack = null) }) { padding ->
-        GuardedColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(scroll)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        PageWithContact(
+            Modifier.padding(padding),
+            scroll,
+            line = { if (state is DogState.Ready) Line(state) },
         ) {
             if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)
             when (state) {
@@ -139,9 +132,11 @@ fun DogContent(
 }
 
 @Composable
+private fun Line(state: DogState.Ready) = ContactLine(state.contact, state.sent, state.today, state.session.timeZone)
+
+@Composable
 private fun Trust(state: DogState.Ready) {
     if (state.incomplete) Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
-    SyncLines(state.sent, state.current)
 }
 
 @Composable

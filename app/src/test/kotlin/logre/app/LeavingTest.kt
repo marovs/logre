@@ -129,8 +129,8 @@ internal class LeavingTest(
     }
 
     private fun start() {
-        dog = DogViewModel(FakeSessions(session), dogs, clock, saved[0])
-        food = FoodViewModel(FakeSessions(session), dogs, clock, saved[1])
+        dog = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, saved[0])
+        food = FoodViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, saved[1])
         day =
             TodayViewModel(
                 FakeSessions(session),

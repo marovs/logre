@@ -96,7 +96,7 @@ class SavedTwiceTest {
                     override suspend fun open() = session
                 }
             withContext(Dispatchers.Main) {
-                viewModel = FoodViewModel(sessions, phone.dogs(clock), clock, SavedStateHandle())
+                viewModel = FoodViewModel(sessions, phone.dogs(clock), phone.follower(clock), clock, SavedStateHandle())
             }
             scope.launch { viewModel.state.collect {} }
             ready { it.sent && it.record?.foods?.size == record.foods.size }
@@ -460,8 +460,8 @@ class SavedTwiceTest {
             }
         }
         val saved = { SavedStateHandle(mapOf("dog" to dogId)) }
-        val dogs = onMain { DogViewModel(sessions, phone.dogs(time), time, saved()) }
-        val food = onMain { FoodViewModel(sessions, phone.dogs(time), time, saved()) }
+        val dogs = onMain { DogViewModel(sessions, phone.dogs(time), phone.follower(time), time, saved()) }
+        val food = onMain { FoodViewModel(sessions, phone.dogs(time), phone.follower(time), time, saved()) }
         val watching = listOf(scope.launch { dogs.state.collect {} }, scope.launch { food.state.collect {} })
 
         fun settled() {

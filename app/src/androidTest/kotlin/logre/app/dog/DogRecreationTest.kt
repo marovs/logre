@@ -97,7 +97,7 @@ class DogRecreationTest {
                 override suspend fun open() = session
             }
         val repository = phone.dogs(AppClock())
-        return DogViewModel(sessions, repository, AppClock(), saved)
+        return DogViewModel(sessions, repository, phone.follower(), AppClock(), saved)
     }
 
     @Before
@@ -247,7 +247,7 @@ class DogRecreationTest {
             phone.firestore.disableNetwork().await()
         }
         open()
-        waitFor(text(R.string.dog_not_current))
+        waitFor(text(R.string.others_may_have_changed))
         compose.waitForIdle()
         compose.onAllNodesWithText(text(R.string.settings_missing)).assertCountEquals(0)
         compose.onAllNodesWithText(text(R.string.edit_dog, "Ada")).assertCountEquals(0)

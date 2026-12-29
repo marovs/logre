@@ -63,7 +63,7 @@ class Phone(
 
     fun meals(clock: Clock = AppClock()) = FirestoreMealRepository(firestore, clock, writes)
 
-    fun contactsOfToday(clock: Clock = AppClock()): Contacts {
+    fun follower(clock: Clock = AppClock()): Contacts {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         return Contacts(contacts, PhoneTime(clock, context.contentResolver)::now)
     }

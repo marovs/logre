@@ -2,12 +2,9 @@ package logre.app.food
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -26,14 +23,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
+import logre.app.ui.ContactLine
 import logre.app.ui.Failed
-import logre.app.ui.GuardedColumn
 import logre.app.ui.LoadingPage
 import logre.app.ui.LostAccess
 import logre.app.ui.NotCalculated
+import logre.app.ui.PageWithContact
 import logre.app.ui.Section
 import logre.app.ui.Small
-import logre.app.ui.SyncLines
 import logre.app.ui.TitleBar
 import logre.app.ui.UndoButton
 import logre.app.ui.WhyThisMuch
@@ -47,6 +44,7 @@ import logre.app.ui.mealName
 import logre.app.ui.perDay
 import logre.app.ui.rememberPageScroll
 import logre.app.ui.time
+import logre.domain.contact.Contact
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
@@ -89,18 +87,12 @@ fun FoodContent(
     onBack: () -> Unit,
 ) = Scaffold(topBar = { TitleBar(stringResource(R.string.food_and_meals), onBack) }) { padding ->
     val ready = state as? FoodState.Ready
-    val scroll =
-        rememberPageScroll(
-            warns = refused || ready?.record?.hasUnreadable == true,
-            isOld = ready?.current == false,
-        )
-    GuardedColumn(
-        Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(scroll)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    val isUnsure = ready?.record?.hasUnreadable == true || ready?.contact is Contact.NotUpToDate
+    val scroll = rememberPageScroll(warns = refused || isUnsure)
+    PageWithContact(
+        Modifier.padding(padding),
+        scroll,
+        line = { if (state is FoodState.Ready) Line(state) },
     ) {
         if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)
         when (state) {
@@ -120,7 +112,6 @@ fun FoodContent(
                 )
             is FoodState.Ready -> {
                 val record = state.record
-                SyncLines(state.sent, state.current)
                 when {
                     record == null -> LoadingPage()
                     record.hasUnreadable ->
@@ -132,6 +123,9 @@ fun FoodContent(
         }
     }
 }
+
+@Composable
+private fun Line(state: FoodState.Ready) = ContactLine(state.contact, state.sent, state.today, state.session.timeZone)
 
 @Composable
 private fun Feeding(

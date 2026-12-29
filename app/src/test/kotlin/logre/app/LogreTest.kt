@@ -105,8 +105,8 @@ class LogreTest {
         val contacts = FakeContacts(clock, SystemClock::uptimeMillis).follow()
         val closed = FakeClosedNotices()
         today = TodayViewModel(sessions, stored, meals, members, closed, contacts, clock, saved[0])
-        dogs = DogViewModel(sessions, stored, clock, saved[1])
-        food = FoodViewModel(sessions, stored, clock, saved[2])
+        dogs = DogViewModel(sessions, stored, contacts, clock, saved[1])
+        food = FoodViewModel(sessions, stored, contacts, clock, saved[2])
         household = HouseholdViewModel(sessions, members, clock, saved[3])
     }
 
@@ -524,9 +524,18 @@ class LogreTest {
     private fun assertSeen(
         @StringRes warning: Int,
     ) {
-        waitFor { compose.onAllNodes(hasText(text(warning))).fetchSemanticsNodes().isNotEmpty() }
+        val shown = hasText(text(warning), substring = true)
+        waitFor { compose.onAllNodes(shown).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
-        compose.onNodeWithText(text(warning)).assertIsDisplayed()
+        compose.onNode(shown).assertIsDisplayed()
+    }
+
+    private fun waitForContactToBeMissed(contact: () -> Contact?) {
+        repeat(10) {
+            clock.now = clock.now.plusSeconds(1)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        }
+        waitFor { contact() is Contact.NotUpToDate }
     }
 
     @Test
@@ -557,16 +566,23 @@ class LogreTest {
         choose(Part.HOUSEHOLD)
         compose.onNodeWithText(text(R.string.wrong_household)).performScrollTo()
         choose(Part.DOG)
-        compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
+        tap(text(R.string.food_and_meals))
+        waitFor { shownFood() != null }
+        compose.onNodeWithText(text(R.string.change_meals)).performScrollTo()
         stored.isCurrent.value = false
         members.isCurrent.value = false
-        waitFor { (dogs.state.value as? DogState.Ready)?.current == false }
+        waitForContactToBeMissed { (food.state.value as? FoodState.Ready)?.contact }
         choose(Part.HOUSEHOLD)
         waitFor { (household.state.value as? HouseholdState.Ready)?.current == false }
         choose(Part.DOG)
-        assertSeen(R.string.dog_not_current)
+        assertSeen(R.string.others_may_have_changed)
+        arrow()
+        compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
+        waitForContactToBeMissed { (dogs.state.value as? DogState.Ready)?.contact }
         choose(Part.HOUSEHOLD)
         assertSeen(R.string.dog_not_current)
+        choose(Part.DOG)
+        assertSeen(R.string.others_may_have_changed)
     }
 
     /** The meals can look as if nobody gave them, so it must be seen that the phone doesn't know. */
@@ -580,12 +596,7 @@ class LogreTest {
         choose(Part.TODAY)
         assertEquals(scrolled, placeOf(text(R.string.food_and_meals)))
         meals.isCurrent.value = false
-        waitFor { (today.state.value as? TodayState.Ready)?.current == false }
-        repeat(10) {
-            clock.now = clock.now.plusSeconds(1)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-        }
-        waitFor { (today.state.value as? TodayState.Ready)?.contact is Contact.NotUpToDate }
+        waitForContactToBeMissed { (today.state.value as? TodayState.Ready)?.contact }
         choose(Part.HOUSEHOLD)
         choose(Part.TODAY)
         compose.onNodeWithText(text(R.string.no_messages)).assertIsDisplayed()
