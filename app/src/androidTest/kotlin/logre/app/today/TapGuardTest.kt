@@ -2,7 +2,6 @@ package logre.app.today
 
 import android.content.Context
 import android.os.SystemClock
-import android.view.InputDevice
 import android.view.MotionEvent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
@@ -27,11 +26,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.toSize
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import logre.app.R
 import logre.app.Samples
 import logre.app.data.Unsaved
 import logre.app.recordingActions
+import logre.app.touch
 import logre.app.ui.LocalMillisToReact
 import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
@@ -121,22 +120,6 @@ class TapGuardTest {
         @StringRes button: Int,
     ) = compose.onAllNodes(hasText(text(button)))
 
-    /** Events from the test rule carry its own clock, so only a real touch meets the guard. */
-    private fun touch(
-        point: Offset,
-        at: Long,
-        vararg actions: Int = intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP),
-    ) {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        for (action in actions) {
-            val event = MotionEvent.obtain(at, at, action, point.x, point.y, 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            instrumentation.sendPointerSync(event)
-            event.recycle()
-        }
-        compose.waitForIdle()
-    }
-
     private fun place(
         @StringRes button: Int,
         index: Int = 0,
@@ -169,7 +152,7 @@ class TapGuardTest {
         at: Long,
     ) {
         compose.waitForIdle()
-        touch(place(button, index), at)
+        compose.touch(place(button, index), at)
     }
 
     /** The same tap does nothing just after the [change], and what it says when the person has had time to look. */
@@ -302,7 +285,7 @@ class TapGuardTest {
             for (by in listOf("ann", "bo")) {
                 state = logged(given("a", by))
                 compose.waitForIdle()
-                touch(given, SystemClock.uptimeMillis())
+                compose.touch(given, SystemClock.uptimeMillis())
                 assertEquals("$by, text $scale", emptyList<String>(), calls)
             }
         }
@@ -490,12 +473,12 @@ class TapGuardTest {
         show()
         val yes = place(R.string.yes_use_it)
         val at = SystemClock.uptimeMillis()
-        touch(yes, at, MotionEvent.ACTION_DOWN)
+        compose.touch(yes, at, MotionEvent.ACTION_DOWN)
         state = asking(3_250)
         compose.waitForIdle()
-        touch(yes, at, MotionEvent.ACTION_UP)
+        compose.touch(yes, at, MotionEvent.ACTION_UP)
         assertEquals(emptyList<String>(), calls)
-        touch(yes, SystemClock.uptimeMillis())
+        compose.touch(yes, SystemClock.uptimeMillis())
         assertEquals(listOf("answer"), calls)
     }
 
@@ -517,11 +500,11 @@ class TapGuardTest {
             val now = SystemClock.uptimeMillis()
             millisToReact = now - before
             compose.waitForIdle()
-            touch(there, now)
+            compose.touch(there, now)
             assertEquals(emptyList<String>(), calls)
             millisToReact = 0
             compose.waitForIdle()
-            touch(there, SystemClock.uptimeMillis())
+            compose.touch(there, SystemClock.uptimeMillis())
             assertEquals(listOf("answer"), calls)
             calls.clear()
         }

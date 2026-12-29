@@ -105,6 +105,7 @@ With meals at 07:00, 12:00 and 17:00:
 - Ask *are you sure?* only when something can't be undone, such as removing a person.
 - **Leaving a form or dialog with something typed asks** *Discard what you have entered?*, with *Keep editing* and *Discard*. Back, the arrow, the back swipe, *Cancel* and a tap outside a dialog do the same. Nothing is asked when nothing differs from what was shown when it was opened. What a form says about somebody else's change meanwhile is in the question too. Deleting the food or undoing the log from its own form doesn't ask, and neither do the pages for starting and joining a household or its name. What was typed is also lost if this phone loses access.
 - *Save* is at the bottom of the form, always visible, and above the keyboard. What stops it from being saved stands at the top, and the form moves there. Beside *Save* it would take the room from the field.
+- *Save* therefore moves when the keyboard comes or goes. For 0.7 seconds after that, buttons, choices and rows in the form ignore taps. *Save* does so only after it has come up over something else. After it has gone down, a tap on it counts at once. Text fields never wait.
 
 **Why:** people [stop reading questions about routine things](https://www.nngroup.com/articles/confirmation-dialog/), and a message that disappears [doesn't give everybody enough time](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html). **Turned down:** undo in a message that goes away, and asking before every log.
 

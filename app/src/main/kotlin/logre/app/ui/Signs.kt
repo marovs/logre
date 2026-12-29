@@ -52,7 +52,7 @@ internal fun LogreIconButton(
     words: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-) = IconButton(onClick, modifier) { Icon(painterResource(icon), words) }
+) = IconButton(onClick, modifier.ignoresTapsWhenKeyboardMoves()) { Icon(painterResource(icon), words) }
 
 internal enum class LabelKind { GIVEN, NOT_LOGGED, SKIPPED }
 

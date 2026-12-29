@@ -200,6 +200,7 @@ internal fun FormPage(
     val scope = rememberCoroutineScope()
     val scroll = rememberPageScroll()
     val isWrong by rememberUpdatedState(problem != null || mistake != null)
+    val moves = remember { KeyboardMoves() }
     LaunchedEffect(problem, obstacle != null) {
         if (problem != null || obstacle != null) scroll.state.scrollTo(0)
     }
@@ -224,7 +225,8 @@ internal fun FormPage(
                         .navigationBarsPadding()
                         .imePadding()
                         .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.m)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .movesWithKeyboard(moves),
                     ButtonKind.FILLED,
                     isLarge = true,
                     isEnabled = isSaveEnabled,
@@ -233,7 +235,7 @@ internal fun FormPage(
             }
         },
     ) { padding ->
-        CompositionLocalProvider(LocalMistakes provides mistakes) {
+        CompositionLocalProvider(LocalMistakes provides mistakes, LocalKeyboardMoves provides moves) {
             PageContent(Modifier.padding(padding), scroll) {
                 for (said in listOfNotNull(problem, mistake)) {
                     Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(said) }

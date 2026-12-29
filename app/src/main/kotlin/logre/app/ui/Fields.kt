@@ -173,7 +173,7 @@ internal fun Chip(
                 style = MaterialTheme.typography.labelLarge,
             )
         },
-        modifier = modifier,
+        modifier = modifier.ignoresTapsWhenKeyboardMoves(),
         enabled = isEnabled,
         leadingIcon = if (isChosen) ({ Sign(R.drawable.ic_check) }) else null,
         shape = LogreTheme.corners.field,
@@ -215,6 +215,7 @@ internal fun PickerField(
             Modifier
                 .matchParentSize()
                 .clip(LogreTheme.corners.field)
+                .ignoresTapsWhenKeyboardMoves()
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics {
                     text = AnnotatedString(words)
@@ -306,6 +307,7 @@ internal fun Confirmation(
 ) = Row(
     Modifier
         .fillMaxWidth()
+        .ignoresTapsWhenKeyboardMoves()
         .toggleable(isConfirmed, role = Role.Checkbox, onValueChange = onChange)
         .padding(vertical = LogreTheme.spacing.m),
     horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
