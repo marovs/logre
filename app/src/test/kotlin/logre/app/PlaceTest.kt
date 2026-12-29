@@ -51,6 +51,14 @@ class PlaceTest {
     }
 
     @Test
+    fun `a second tap on another part does not close the food`() {
+        for (other in listOf(Part.TODAY, Part.HOUSEHOLD)) {
+            val twice = dog.openFood().choose(other).choose(other)
+            assertEquals(Page.FOOD, twice.choose(Part.DOG).page)
+        }
+    }
+
+    @Test
     fun `a tap on the part that is shown goes to its first page`() {
         assertEquals(dog, today.openFood().choose(Part.DOG))
         assertEquals(dog, dog.choose(Part.DOG))

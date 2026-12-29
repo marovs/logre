@@ -21,7 +21,7 @@ internal data class Place(
             }
 
     /** A tap in the bar. The part is as it was left, but a tap on the one that is shown goes to its first page. */
-    fun choose(chosen: Part) = Place(chosen, foodFrom?.takeIf { chosen != part }?.let { Part.DOG })
+    fun choose(chosen: Part) = Place(chosen, foodFrom?.takeIf { chosen != part || part != Part.DOG }?.let { Part.DOG })
 
     fun openFood() = Place(Part.DOG, foodFrom = part)
 
