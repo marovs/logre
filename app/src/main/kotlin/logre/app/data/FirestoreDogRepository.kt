@@ -42,14 +42,11 @@ class FirestoreDogRepository(
     ) = dogs(session).document(dogId).collection("foods")
 
     override fun observeDogs(session: Session): Flow<Observed<List<Dog>>> =
-        dogs(session).observe(read = ::dogFrom).untilConfirmed(session).map { read ->
-            Observed(
-                value = read.value.filterNot { it.deleted }.sortedWith(compareBy({ it.createdAt }, { it.id })),
-                sent = read.sent,
-                current = read.current,
-                incomplete = read.incomplete,
-            )
+        dogs(session).observe(writes.unsettled, read = ::dogFrom).untilConfirmed(session).map { read ->
+            read.copy(value = read.value.listed(), expected = read.expected.listed())
         }
+
+    private fun List<Dog>.listed() = filterNot { it.deleted }.sortedWith(compareBy({ it.createdAt }, { it.id }))
 
     override fun observeRecord(
         session: Session,
