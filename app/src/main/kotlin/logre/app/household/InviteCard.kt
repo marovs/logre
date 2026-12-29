@@ -5,8 +5,6 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.PersistableBundle
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
@@ -16,6 +14,7 @@ import logre.app.data.NewInvite
 import logre.app.ui.ButtonKind
 import logre.app.ui.ButtonRow
 import logre.app.ui.HiddenAmongRecentApps
+import logre.app.ui.LargeCode
 import logre.app.ui.LogreButton
 import logre.app.ui.QrCode
 import logre.app.ui.Small
@@ -34,12 +33,7 @@ internal fun InviteCard(
     val until = invite.expiresAt.atZone(zone)
     HiddenAmongRecentApps()
     Text(stringResource(R.string.invite_warning))
-    Text(
-        invite.code.grouped,
-        autoSize = TextAutoSize.StepBased(maxFontSize = MaterialTheme.typography.headlineMedium.fontSize),
-        maxLines = 1,
-        style = MaterialTheme.typography.headlineMedium,
-    )
+    LargeCode(invite.code)
     QrCode(invite.code)
     Text(stringResource(R.string.invite_how))
     Text(stringResource(R.string.invite_has_household))

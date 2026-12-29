@@ -69,11 +69,13 @@ internal fun FoodPage(
         obstacle = obstacle.takeIf { now == null },
         meanwhile = meanwhile,
     ) {
-        if (by != null) {
+        if (now != null && by != null) {
             MayStopSaving(form.isWarned && !isWrong) {
                 meanwhile()
                 Text(
-                    stringResource(if (form.keepsOthersChanges(by)) R.string.only_yours_saved else R.string.save_again),
+                    stringResource(
+                        if (form.keepsWhatIsStored(now.record)) R.string.only_yours_saved else R.string.save_again,
+                    ),
                 )
             }
         }

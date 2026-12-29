@@ -67,6 +67,7 @@ class TapGuardTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val fedAt = today.atTime(17, 5).toInstant(ZoneOffset.UTC)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val calls = mutableListOf<String>()
     private val actions = recordingActions { calls += it }
@@ -176,7 +177,7 @@ class TapGuardTest {
     private fun given(
         slotId: String,
         vararg people: String,
-    ) = Meal(MealKey(today, slotId), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index) })
+    ) = Meal(MealKey(today, slotId), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index, fedAt) })
 
     private fun logged(vararg meals: Meal) = Samples.ready(puppy, today, meals.toList())
 
@@ -212,7 +213,7 @@ class TapGuardTest {
         state = logged(mine)
         show()
         assertTooSoon("answer a", R.string.same_meal) {
-            state = logged(mine.copy(entries = mine.entries + Samples.given("bo", 61)))
+            state = logged(mine.copy(entries = mine.entries + Samples.given("bo", 61, fedAt)))
         }
     }
 
@@ -227,8 +228,8 @@ class TapGuardTest {
     @Test
     fun twoLogsThatChangePlacesWhenATimeIsCorrected() {
         val at = Instant.parse("2026-12-28T07:05:00Z")
-        val mine = Samples.given("ann", 60).copy(at = at)
-        val other = Samples.given("bo", 61).copy(at = at.plusSeconds(60))
+        val mine = Samples.given("ann", 60, at)
+        val other = Samples.given("bo", 61, at.plusSeconds(60))
 
         fun both(other: MealEntry) = logged(Meal(MealKey(today, "a"), listOf(mine, other)))
         state = both(other)
@@ -256,14 +257,14 @@ class TapGuardTest {
         state = logged(breakfast)
         show()
         assertTooSoon("given b", R.string.mark_given) {
-            state = logged(breakfast.copy(entries = breakfast.entries + Samples.given("ann", 61)))
+            state = logged(breakfast.copy(entries = breakfast.entries + Samples.given("ann", 61, fedAt)))
         }
     }
 
     /** What the menu can restore depends on the logs of others. */
     @Test
     fun aMenuThatChangesWhileItIsOpen() {
-        val mine = Samples.given("ann", 60).copy(deleted = true)
+        val mine = Samples.given("ann", 60, fedAt).copy(deleted = true)
         val breakfast = given("a", "bo").run { copy(entries = entries + mine) }
         state = logged(breakfast)
         show()
@@ -338,7 +339,7 @@ class TapGuardTest {
     /** The second half of a double tap must not say yes to a warning that nobody has read. */
     @Test
     fun theFormWhenItWarnsInsteadOfSaving() {
-        val entry = Samples.given("bo", 61)
+        val entry = Samples.given("bo", 61, fedAt)
         state = logged(Meal(MealKey(today, "a"), listOf(entry)))
         form = openForm()
         show()

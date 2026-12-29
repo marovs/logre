@@ -41,7 +41,7 @@ class TwoPhonesTest {
     private suspend fun Phone.log(
         session: Session,
         grams: Int = 60,
-    ) = meals().log(session, "dog", dinner, Samples.given(session.uid, grams, clock))
+    ) = meals().log(session, "dog", dinner, Samples.given(session.uid, grams, clock.instant()))
 
     private fun Phone.dinners(session: Session) =
         meals().observe(session, "dog", dinner.date).map { read ->

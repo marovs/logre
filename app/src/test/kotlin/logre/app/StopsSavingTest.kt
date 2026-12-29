@@ -205,7 +205,7 @@ class StopsSavingTest {
 
     @Test
     fun aLogThatSomebodyElseHasCorrected() {
-        val entry = Samples.given("ann", 60)
+        val entry = Samples.given("ann", 60, noon)
         val corrected = entry.copy(foods = entry.foods.map { it.copy(grams = 80) })
         val day = Samples.ready(ada, today, listOf(Meal(MealKey(today, "a"), listOf(corrected))))
         val meal = ada.mealToLog(checkNotNull(Samples.ready(ada, today).shown).meals.first(), entry, "ann", noon)
@@ -227,7 +227,7 @@ class StopsSavingTest {
 
     @Test
     fun aMealThatSomebodyElseHasLogged() {
-        val entry = Samples.given("bo", 60)
+        val entry = Samples.given("bo", 60, noon)
         val day = Samples.ready(ada, today)
         val logged = Samples.ready(ada, today, listOf(Meal(MealKey(today, "a"), listOf(entry))))
         val meal = ada.mealToLog(checkNotNull(day.shown).meals.first(), entry = null, by = "ann", now = noon)

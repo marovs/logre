@@ -40,7 +40,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.asItCame
 import logre.domain.dog.foodChangedBy
 import logre.domain.dog.settingChangedBy
@@ -82,7 +82,7 @@ sealed interface FoodState {
         val contact: Contact,
         /** With what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = record,
-        val under: Set<Version> = emptySet(),
+        val under: Set<Versioned> = emptySet(),
         val undoable: Undoable = Undoable(),
     ) : FoodState {
         val current: Boolean get() = contact == Contact.UpToDate
@@ -108,7 +108,7 @@ data class FoodForm(
     /** Null for a new food, and when the form is about something else. */
     val food: Food? = null,
     /** What this person's own changes were built on, and are back at if they are never stored. */
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
     /** The newest that the person has been told about. */
     val seen: DogRecord = before,
     /** Becomes the ID of a new food, so that the same form can't add two. */
@@ -122,7 +122,7 @@ data class FoodForm(
     /** What this form changes, as it is in [record]. */
     fun edited(record: DogRecord): Any? =
         when (kind) {
-            Kind.FOOD -> record.foods.find { it.id == food?.id }?.copy(updatedAt = Instant.EPOCH, updatedBy = null)
+            Kind.FOOD -> record.foods.find { it.id == food?.id }?.unstamped()
             Kind.SHARES -> record.foodMix
             Kind.MEALS -> record.savedMealSlots
             Kind.AMOUNT -> record.amount
@@ -139,8 +139,10 @@ data class FoodForm(
         }
     }
 
-    /** Only a food is stored field by field. */
-    fun keepsOthersChanges(by: ChangedBy): Boolean = kind == Kind.FOOD && by != ChangedBy.NOBODY
+    private fun Food.unstamped() = copy(updatedAt = Instant.EPOCH, updatedBy = null)
+
+    /** Only a food is stored field by field, and what the person sees of a lost change is stored too. */
+    fun keepsWhatIsStored(now: DogRecord): Boolean = kind == Kind.FOOD && foodBefore(now)?.unstamped() != edited(now)
 
     /** The food that what was typed is compared with. */
     fun foodBefore(now: DogRecord): Food? {

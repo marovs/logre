@@ -4,6 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -18,6 +21,13 @@ import logre.app.R
 import logre.domain.household.InviteCode
 import logre.domain.household.qrCode
 import kotlin.math.floor
+
+/** On one line, and smaller when it doesn't fit. */
+@Composable
+internal fun LargeCode(code: InviteCode) {
+    val style = MaterialTheme.typography.headlineMedium
+    Text(code.grouped, autoSize = TextAutoSize.StepBased(maxFontSize = style.fontSize), maxLines = 1, style = style)
+}
 
 /** Dark on white also when the app is dark, with the empty edge that readers need. */
 @Composable

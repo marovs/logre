@@ -1,8 +1,11 @@
 package logre.app.ui
 
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -89,12 +92,16 @@ internal object OwnText {
     /** The food after the grams, on the same line. */
     val foodName = style(18, 32, 400)
 
+    /** A sentence that stands out from those around it. */
+    val strong = style(16, 24, 700)
+
     /** What is typed in a field. */
     val fieldText = style(18, 24, 400)
 }
 
 /** The word *Next* on a card. */
-internal val FontWeight.Companion.Next get() = FontWeight(800)
+internal val nextStyle
+    @Composable get() = SpanStyle(MaterialTheme.colorScheme.primary, fontWeight = FontWeight(800))
 
 /** From this size and up, large buttons on a card get a line of their own. */
 internal const val LARGE_TEXT = 1.3f

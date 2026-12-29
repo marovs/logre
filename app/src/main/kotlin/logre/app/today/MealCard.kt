@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,21 +18,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.app.ui.ButtonKind
 import logre.app.ui.CardKind
@@ -46,10 +39,9 @@ import logre.app.ui.GuardedMenu
 import logre.app.ui.KeepsHeight
 import logre.app.ui.LONG_TIME
 import logre.app.ui.LabelKind
-import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard
 import logre.app.ui.LogreTheme
-import logre.app.ui.Next
+import logre.app.ui.MainCardButton
 import logre.app.ui.PartEaten
 import logre.app.ui.Small
 import logre.app.ui.StateLabel
@@ -57,6 +49,7 @@ import logre.app.ui.grams
 import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.isTextLarge
 import logre.app.ui.mealName
+import logre.app.ui.nextStyle
 import logre.app.ui.time
 import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
@@ -165,7 +158,7 @@ private fun Title(
 @Composable
 private fun nextInColour(): AnnotatedString {
     val next = stringResource(R.string.next_meal)
-    val style = SpanStyle(MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Next)
+    val style = nextStyle
     return buildAnnotatedString { withStyle(style) { append(" · $next") } }
 }
 
@@ -238,13 +231,7 @@ private fun GivenButton(
 ) {
     val given = stringResource(R.string.mark_given)
     val description = card.described(given)
-    LogreButton(
-        given,
-        card::given,
-        modifier.widthIn(min = 100.dp).heightIn(min = 60.dp).semantics { contentDescription = description },
-        kind,
-        isLarge = true,
-    )
+    MainCardButton(given, card::given, modifier.semantics { contentDescription = description }, kind)
 }
 
 /** With the name of the meal, for those who can't see which card it is on. */
@@ -447,22 +434,21 @@ private fun LoggedFoods(foods: List<ServedFood>) =
     BoxWithConstraints {
         val measurer = rememberTextMeasurer()
         val style = LogreTheme.text.grams
-        val color = MaterialTheme.colorScheme.onSurfaceVariant
         val width = constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)
         val texts = foods.map { gramsAndName(it) }
         if (texts.sumOf { measurer.measure(it, style, constraints = width).size.height } <= constraints.maxHeight) {
-            FoodLines(foods, color)
+            FoodLines(foods, isQuiet = true)
         } else {
             val line = measurer.measure(gramsAndName(foods.first()), style, maxLines = 1).size.height
             val lines = (constraints.maxHeight / line).coerceIn(1, foods.size)
             Column {
-                for (text in texts.take(lines - 1)) OneLine(text, color, Modifier)
+                for (text in texts.take(lines - 1)) OneLine(text, Modifier)
                 Row {
-                    OneLine(texts[lines - 1], color, Modifier.weight(1f, fill = false))
+                    OneLine(texts[lines - 1], Modifier.weight(1f, fill = false))
                     val left = foods.size - lines
                     if (left > 0) {
                         val more = pluralStringResource(R.plurals.more_foods, left, left)
-                        Text(" $more", color = color, style = style)
+                        Text(" $more", color = MaterialTheme.colorScheme.onSurfaceVariant, style = style)
                     }
                 }
             }
@@ -472,9 +458,15 @@ private fun LoggedFoods(foods: List<ServedFood>) =
 @Composable
 private fun OneLine(
     text: AnnotatedString,
-    color: Color,
     modifier: Modifier,
-) = Text(text, modifier, color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = LogreTheme.text.grams)
+) = Text(
+    text,
+    modifier,
+    MaterialTheme.colorScheme.onSurfaceVariant,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+    style = LogreTheme.text.grams,
+)
 
 @Composable
 private fun NoAmounts() = Text(stringResource(R.string.no_amounts))
@@ -482,8 +474,11 @@ private fun NoAmounts() = Text(stringResource(R.string.no_amounts))
 @Composable
 internal fun FoodLines(
     foods: List<ServedFood>,
-    color: Color = LocalContentColor.current,
-) = Column { for (food in foods) Text(gramsAndName(food), color = color, style = LogreTheme.text.grams) }
+    isQuiet: Boolean = false,
+) = Column {
+    val color = if (isQuiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+    for (food in foods) Text(gramsAndName(food), color = color, style = LogreTheme.text.grams)
+}
 
 @Composable
 private fun gramsAndName(food: ServedFood): AnnotatedString {
