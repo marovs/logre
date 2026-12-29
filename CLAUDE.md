@@ -71,7 +71,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
 - `LogreApplication` wires everything by hand. There is no DI framework.
 - `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
-- `FirestoreSessions` signs in anonymously and founds a household on first start. It saves the IDs first, so a retry finishes the same household.
+- `FirestoreSessions` signs in anonymously and founds a household on first start. It saves the IDs first, so a retry finishes the same household. The first start is one `SharedRun`: a screen that goes away stops waiting, but the run goes on and the next screen joins it.
 - Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException` and `RefusedException`.
 - `DogRecord` in `:domain` holds a dog with its weights and settings. `changeWeight` works out everything one weight change must store together, so never write a weight without it.
 - `DogRecord.plan(date)` is where every amount of food comes from. It is worked out on each phone and never stored, except as `planned` in the entry of a logged meal. `DogRecord.mealsOn` pairs the plan with what was logged.
