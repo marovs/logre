@@ -1,24 +1,21 @@
 package logre.app.today
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import logre.app.R
-import logre.app.ui.LogreCard
+import logre.app.ui.ButtonKind
+import logre.app.ui.ButtonRow
+import logre.app.ui.LogreButton
+import logre.app.ui.Message
+import logre.app.ui.MessageKind
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.Small
+import logre.app.ui.WhyNoAmounts
 import logre.app.ui.amount
 import logre.app.ui.day
 import logre.app.ui.described
@@ -31,9 +28,7 @@ import logre.domain.dog.Dog
 import logre.domain.dog.LifeStage
 import logre.domain.dog.expectedOn
 import logre.domain.dog.newestWeight
-import logre.domain.dog.question
 import logre.domain.food.DayPlan
-import logre.domain.food.NotCalculatedReason
 import logre.domain.food.PlanChange
 import logre.domain.food.ServedFood
 import logre.domain.food.WeightEvent
@@ -46,11 +41,9 @@ import logre.domain.meal.PoorAppetite
 @Composable
 private fun Notice(
     title: String,
+    kind: MessageKind = MessageKind.NEWS,
     content: @Composable ColumnScope.() -> Unit,
-) = LogreCard(Modifier.ignoresTapsForOthers()) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    content()
-}
+) = Message(kind, title, Modifier.ignoresTapsForOthers(), content)
 
 @Composable
 internal fun Changes(
@@ -67,7 +60,6 @@ internal fun Changes(
     for (change in shown.changes) key(change.id, shown.record) { Change(state, shown, change, actions, onDogs) }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Change(
     state: TodayState.Ready,
@@ -134,15 +126,14 @@ private fun Change(
             }
         }
         change.by?.let { Small(stringResource(R.string.changed_by, person(state, it))) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ButtonRow {
             if (canUndo) {
-                OutlinedButton(onClick = { actions.undo(dog.id, change) }) {
-                    Text(stringResource(if (isUndone) R.string.restore else R.string.undo))
-                }
+                val text = stringResource(if (isUndone) R.string.restore else R.string.undo)
+                LogreButton(text, { actions.undo(dog.id, change) })
             } else if (change !is PlanChange.FoodCorrected) {
                 OpenDog(dog, onDogs)
             }
-            TextButton(onClick = { actions.close(change) }) { Text(stringResource(R.string.close)) }
+            LogreButton(stringResource(R.string.close), { actions.close(change) }, kind = ButtonKind.TEXT)
         }
     }
 }
@@ -198,17 +189,16 @@ internal fun TurnedOne(
     onOpen: () -> Unit,
 ) = Notice(stringResource(R.string.has_turned_one, dog.name)) {
     Text(stringResource(R.string.can_be_adult))
-    Button(onClick = onOpen) { Text(stringResource(R.string.see_adult)) }
+    LogreButton(stringResource(R.string.see_adult), onOpen)
 }
 
 /** The weight and the growth are shown beside the suggestion, because a dog that eats less may be ill. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EatsLess(
     shown: ShownDay,
     appetite: PoorAppetite,
     actions: TodayActions,
-) = Notice(stringResource(R.string.eats_less)) {
+) = Notice(stringResource(R.string.eats_less), MessageKind.YELLOW) {
     val record = shown.record
     val proposed = appetite.proposed
     Text(stringResource(R.string.eats_less_days, appetite.poorDays, appetite.countedDays, appetite.leftPercent))
@@ -228,15 +218,16 @@ internal fun EatsLess(
         Text(stringResource(R.string.eats_less_proposal, amount(proposed)))
         Preview(Now(record, shown.date)) { it.with(proposed) }
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (proposed != null) {
-            OutlinedButton(onClick = { actions.answer(record.dog.id, appetite, accept = true) }) {
-                Text(stringResource(R.string.use_proposal))
-            }
-        }
-        TextButton(onClick = { actions.answer(record.dog.id, appetite, accept = false) }) {
-            Text(stringResource(R.string.keep_amount))
-        }
+
+    fun answer(accept: Boolean) = actions.answer(record.dog.id, appetite, accept)
+    ButtonRow {
+        if (proposed != null) LogreButton(stringResource(R.string.use_proposal), { answer(true) }, isOnColour = true)
+        LogreButton(
+            stringResource(R.string.keep_amount),
+            { answer(false) },
+            kind = ButtonKind.TEXT,
+            isOnColour = true,
+        )
     }
 }
 
@@ -254,17 +245,32 @@ private fun NoLessFood.text() =
         NoLessFood.AT_THE_LIMIT -> R.string.no_less_limit
     }
 
-/** What somebody has to answer, also when the plan still holds. The [reasons] have already been shown. */
+/** What somebody has to answer, also when the plan still holds. */
 @Composable
 internal fun Questions(
+    state: TodayState.Ready,
     shown: ShownDay,
-    reasons: Set<NotCalculatedReason>,
+    messages: Messages,
     onDogs: (String?) -> Unit,
 ) {
-    val asksAboutWeight = shown.record.review?.question != null
-    if (asksAboutWeight && NotCalculatedReason.WEIGHT_NEEDS_DECISION !in reasons) {
-        Text(stringResource(R.string.stopped_weight_question), color = MaterialTheme.colorScheme.error)
+    val dog = shown.record.dog
+    val reasons = messages.reasons
+    if (reasons.isNotEmpty()) {
+        Notice(stringResource(R.string.no_amounts), MessageKind.RED) {
+            WhyNoAmounts(reasons, state.current)
+            if (messages.asksOnlyAboutWeight) Text(stringResource(R.string.stopped_weight_question))
+            OpenDog(dog, onDogs)
+        }
+    } else if (messages.asksOnlyAboutWeight) {
+        Notice(stringResource(R.string.weight_needs_answer), MessageKind.RED) {
+            Text(stringResource(R.string.stopped_weight_question))
+            OpenDog(dog, onDogs)
+        }
     }
-    if (shown.asksAboutAdultWeight) Text(stringResource(R.string.check_adult_weight))
-    if (reasons.isNotEmpty() || asksAboutWeight || shown.asksAboutAdultWeight) OpenDog(shown.record.dog, onDogs)
+    if (shown.asksAboutAdultWeight) {
+        Notice(stringResource(R.string.adult_weight_question), MessageKind.YELLOW) {
+            Text(stringResource(R.string.check_adult_weight))
+            OpenDog(dog, onDogs, isOnColour = true)
+        }
+    }
 }

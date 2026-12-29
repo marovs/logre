@@ -1,5 +1,6 @@
 package logre.app.ui
 
+import android.text.format.DateFormat
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 import kotlin.math.roundToInt
 
 internal val decimalSeparator: Char get() = DecimalFormatSymbols.getInstance().decimalSeparator
@@ -47,6 +49,10 @@ internal fun kilos(range: IntRange): String =
 internal fun kilos(range: AdultWeight): String = kilos(range.lowGrams..range.highGrams)
 
 internal fun day(date: LocalDate): String = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(date)
+
+/** Without the year, for days that have just been. */
+internal fun shortDay(date: LocalDate): String =
+    DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), "dMMM")).format(date)
 
 internal fun time(time: LocalTime): String = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(time)
 

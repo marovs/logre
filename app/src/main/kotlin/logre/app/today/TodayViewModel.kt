@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -34,6 +35,7 @@ import logre.app.data.StorageException
 import logre.app.data.days
 import logre.app.data.nights
 import logre.app.data.shown
+import logre.app.data.ticks
 import logre.app.data.today
 import logre.app.ui.savedValue
 import logre.domain.contact.Contact
@@ -411,6 +413,8 @@ class TodayViewModel(
                 current = record.current && logged.current,
                 incomplete = record.incomplete || logged.incomplete,
             )
+        }.flatMapLatest { day ->
+            clock.ticks().map { now -> day.copy(value = day.value.at(now)) }.distinctUntilChanged()
         }
 
     private fun shownDay(

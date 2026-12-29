@@ -3,18 +3,13 @@ package logre.app.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
@@ -49,6 +44,14 @@ internal fun NotCalculated(
     isCurrent: Boolean,
 ) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(stringResource(R.string.no_amounts), style = MaterialTheme.typography.titleMedium)
+    WhyNoAmounts(reasons, isCurrent)
+}
+
+@Composable
+internal fun WhyNoAmounts(
+    reasons: Set<NotCalculatedReason>,
+    isCurrent: Boolean,
+) {
     val certain = if (isCurrent) reasons else reasons - mayBeOnTheServer
     if (certain.size < reasons.size) Text(stringResource(R.string.dog_not_here))
     for (reason in certain) Text(stringResource(reason.text()))
@@ -102,19 +105,13 @@ internal fun WhyThisMuch(
     plan: DayPlan.Calculated,
 ) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { isOpen = true }) { Text(stringResource(R.string.why_this_much)) }
+    val title = stringResource(R.string.why_this_much)
+    val close = { isOpen = false }
+    LogreButton(title, { isOpen = true }, kind = ButtonKind.TEXT)
     if (isOpen) {
-        AlertDialog(
-            onDismissRequest = { isOpen = false },
-            title = { Text(stringResource(R.string.why_this_much)) },
-            text = {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) { for (line in reasons(record, plan)) Text(line) }
-            },
-            confirmButton = { TextButton(onClick = { isOpen = false }) { Text(stringResource(R.string.close)) } },
-        )
+        LogreDialog(title, close, confirm = { DialogButton(stringResource(R.string.close), close) }) {
+            for (line in reasons(record, plan)) Text(line)
+        }
     }
 }
 

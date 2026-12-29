@@ -280,7 +280,7 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 
 ### Two changes right after each other
 
-A write shows on the phone once it has been noted, which can take a moment, or fail when the phone is full. Until then the screens show what is stored, and *Not synced yet*. The food on Today never changes before its write has been noted.
+A write shows on the phone once it has been noted, which can take a moment, or fail when the phone is full. Until then the screens show what is stored, and *Not sent yet*. The food on Today never changes before its write has been noted.
 
 A form, and everything that is worked out when something is saved, builds on what will be stored: the documents with this phone's own writes on their way laid on top, in the order they were made. A change made right after another therefore gives the same documents as with plenty of time between them, also `usedBefore` and the yes to another weight.
 

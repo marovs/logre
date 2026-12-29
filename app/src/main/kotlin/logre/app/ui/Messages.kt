@@ -2,6 +2,7 @@ package logre.app.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -17,12 +18,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import logre.app.R
 
@@ -95,12 +98,13 @@ internal data class Status(
     val text: String,
 )
 
-/** Keeps its height. [all] is everything it can say, with the real names and the longest times. */
+/** Keeps the height of the highest title and the highest text in [all], which has the real names and longest times. */
 @Composable
 internal fun StatusLine(
     shown: Status,
     all: List<Status>,
     modifier: Modifier = Modifier,
+    hasLogresDog: Boolean = false,
 ) {
     val isOld = shown.kind == StatusKind.NOT_UP_TO_DATE
     val colors = MaterialTheme.colorScheme
@@ -110,24 +114,52 @@ internal fun StatusLine(
         contentColor = if (isOld) colors.onErrorContainer else colors.onSurface,
     ) {
         KeepsHeight(
-            alternatives = { for (status in all) StatusText(status) },
+            alternatives = {
+                Column {
+                    KeepsHeight({ for (title in all.map { it.title }.distinct()) StatusTitle(title) }) {}
+                    KeepsHeight({ for (status in all.distinctBy { it.kind to it.text }) StatusHelp(status) }) {}
+                }
+            },
             Modifier.padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.xs),
-        ) { StatusText(shown) }
+            isLimit = hasLogresDog,
+        ) {
+            StatusText(shown)
+            if (hasLogresDog && isRoomForDog()) DogAfter(shown)
+        }
     }
 }
+
+/** Only in room that nothing else needs, so that the text never wraps because of it. */
+@Composable
+private fun DogAfter(status: Status) =
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        val measurer = rememberTextMeasurer()
+        val title = measurer.measure(status.title, MaterialTheme.typography.titleLarge, maxLines = 1).size.width
+        val size = minOf(maxHeight, 48.dp)
+        val dog = with(LocalDensity.current) { (LogreTheme.spacing.s + size).roundToPx() }
+        if (title + dog <= constraints.maxWidth) LogresDog(Wag.WHEN_OPENED, size)
+    }
 
 @Composable
 private fun StatusText(status: Status) =
     Column(Modifier.fillMaxWidth()) {
-        val isOld = status.kind == StatusKind.NOT_UP_TO_DATE
-        val colors = MaterialTheme.colorScheme
-        val quiet = if (isOld) colors.onErrorContainer else colors.onSurfaceVariant
-        Text(status.title, style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
-            Sign(status.kind.icon, tint = quiet)
-            Text(status.text, color = quiet, fontWeight = if (isOld) FontWeight.Bold else null)
-        }
+        StatusTitle(status.title)
+        StatusHelp(status)
     }
+
+@Composable
+private fun StatusTitle(title: String) = Text(title, style = MaterialTheme.typography.titleLarge)
+
+@Composable
+private fun StatusHelp(status: Status) {
+    val isOld = status.kind == StatusKind.NOT_UP_TO_DATE
+    val colors = MaterialTheme.colorScheme
+    val quiet = if (isOld) colors.onErrorContainer else colors.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
+        Sign(status.kind.icon, tint = quiet)
+        Text(status.text, color = quiet, fontWeight = if (isOld) FontWeight.Bold else null)
+    }
+}
 
 /** [isRed] only for what docs/design.md says is red. */
 internal data class LineMessage(

@@ -124,7 +124,7 @@ invites/{code}                      householdId, createdBy, expiresAt, usedBy
 ### Offline writes
 
 - Firestore queues writes, but needs a running app to send them. Each log schedules a WorkManager job that waits for a connection and for pending writes to finish.
-- Today shows "not synced yet" until then. A write the server rejects is shown to the user, never dropped silently.
+- Today shows "not sent yet" until then. A write the server rejects is shown to the user, never dropped silently.
 
 ## Feeding calculator
 

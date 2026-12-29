@@ -19,6 +19,7 @@ import logre.domain.dog.Dog
 import logre.domain.meal.isNight
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,23 +52,21 @@ internal class WhileWatched(
         }
 }
 
-/** The household's day, which changes while the screen is open. */
-internal fun Clock.days(session: Session): Flow<LocalDate> =
+/** The time, often enough for what depends on it while the screen is open. */
+internal fun Clock.ticks(): Flow<Instant> =
     flow {
         while (true) {
-            emit(today(session))
+            emit(instant())
             delay(DAY_CHECK)
         }
-    }.distinctUntilChanged()
+    }
+
+/** The household's day, which changes while the screen is open. */
+internal fun Clock.days(session: Session): Flow<LocalDate> = ticks().map { today(session) }.distinctUntilChanged()
 
 /** Whether yesterday's meals can still be given, which changes while the screen is open. */
 internal fun Clock.nights(session: Session): Flow<Boolean> =
-    flow {
-        while (true) {
-            emit(isNight(instant(), session.timeZone))
-            delay(DAY_CHECK)
-        }
-    }.distinctUntilChanged()
+    ticks().map { isNight(it, session.timeZone) }.distinctUntilChanged()
 
 /** The selected dog, or the oldest one. That one stays selected if an older dog arrives. */
 internal fun Flow<Observed<List<Dog>>>.shown(selected: MutableStateFlow<String?>): Flow<Dog?> =

@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import logre.app.R
 
@@ -39,6 +40,11 @@ internal fun Sign(
         Icon(painterResource(icon), contentDescription = null, Modifier.size(size), tint)
     }
 }
+
+/** The large check mark on a meal that is given. The words say the same, so TalkBack skips it. */
+@Composable
+internal fun GivenMark(modifier: Modifier = Modifier) =
+    Icon(painterResource(R.drawable.ic_check_circle), null, modifier.size(40.dp), LogreTheme.meanings.given)
 
 @Composable
 internal fun LogreIconButton(

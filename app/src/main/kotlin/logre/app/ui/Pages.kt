@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -45,12 +46,42 @@ private const val LARGEST_IN_BAR = 1.3f
 internal fun TitleBar(
     title: String,
     onBack: (() -> Unit)?,
+    subtitle: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
 ) = TopAppBar(
-    title = { Text(title, Modifier.semantics { heading() }) },
+    title = {
+        if (subtitle == null) Text(title, Modifier.semantics { heading() }) else TitleAndSubtitle(title, subtitle)
+    },
     navigationIcon = {
         if (onBack != null) LogreIconButton(R.drawable.ic_arrow_back, stringResource(R.string.back), onBack)
     },
+    actions = actions,
 )
+
+/** The bar has a fixed height, so the letters only grow until there is no more room. */
+@Composable
+private fun TitleAndSubtitle(
+    title: String,
+    subtitle: String,
+) = WordsInBar {
+    Column {
+        Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            subtitle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+/** In a [TitleBar]. */
+@Composable
+internal fun BarButton(
+    text: String,
+    onClick: () -> Unit,
+) = WordsInBar { LogreButton(text, onClick, kind = ButtonKind.TEXT) }
 
 /** [bottom] is for the [BottomBar]. */
 @Composable

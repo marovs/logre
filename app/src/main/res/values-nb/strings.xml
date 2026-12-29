@@ -3,11 +3,11 @@
     <string name="today">I dag</string>
     <string name="dinner">Middag</string>
     <string name="not_given_yet">Ikke gitt ennå</string>
-    <string name="unreadable">Logget, men denne versjonen av Logre kan ikke lese det</string>
+    <string name="unreadable">Logget, men kan ikke leses</string>
     <string name="logged_by_several">Logget av flere. Var det samme måltid, eller fikk hunden mat to ganger?</string>
     <string name="mark_given">Gitt</string>
-    <string name="not_synced">Ikke synkronisert ennå</string>
-    <string name="not_current">Ikke sjekket mot serveren. Noen andre kan ha logget eller endret noe.</string>
+    <string name="not_synced">Ikke sendt ennå.</string>
+    <string name="not_current">Ikke sjekket ennå. Andre kan ha gitt mat.</string>
     <string name="not_saved">En endring ble ikke lagret. Se over og prøv igjen.</string>
     <string name="cannot_start">Logre når ikke serveren</string>
     <string name="cannot_start_help">Første oppstart trenger nett.</string>
@@ -20,7 +20,6 @@
     <string name="dog_not_saved">Den siste endringen ble ikke lagret. Se over og prøv igjen.</string>
     <string name="dog_not_current">Ikke sjekket mot serveren. Noen andre kan ha endret noe.</string>
     <string name="dog_incomplete">Denne versjonen av Logre kan ikke lese alt som er lagret om hunden. Oppdater appen før dere stoler på det den viser.</string>
-    <string name="no_dogs">Ingen hunder ennå. Legg til hunden for å følge vekt og vekst.</string>
     <string name="no_dogs_here">Denne telefonen kjenner ingen hunder ennå, men listen kan være gammel. Koble til nett først hvis noen andre kan ha lagt til hunden.</string>
     <string name="no_dog_yet">Ingen hund her ennå</string>
     <string name="no_dog_yet_help">Legg til hunden, så kan alle i husstanden se og logge måltidene.</string>
@@ -262,7 +261,7 @@
     <string name="show_earlier">Vis tidligere måltider</string>
     <string name="hide_earlier">Skjul tidligere måltider</string>
     <string name="yesterday_not_logged">Ingen har logget disse måltidene fra i går. Dere kan fortsatt gjøre det.</string>
-    <string name="more_choices">Flere valg</string>
+    <string name="more_choices">Andre valg</string>
     <string name="log_meal">Logg måltidet</string>
     <string name="fed_too">Jeg ga også mat</string>
     <string name="undone_log">Angret: %1$s</string>
@@ -276,7 +275,7 @@
     <string name="which_day_help">Måltidet i går er heller ikke logget: %1$s. Hvilket fikk hunden?</string>
     <string name="meal_yesterday">Måltidet i går</string>
     <string name="meal_today">Måltidet i dag</string>
-    <string name="how_much_eaten">Hvor mye ble spist?</string>
+    <string name="how_much_eaten">Spist?</string>
     <string name="eaten">Spist: %1$s</string>
     <string name="ate_all">alt</string>
     <string name="ate_most">nesten alt</string>
@@ -464,4 +463,28 @@
     <string name="asks_fed_twice">Fikk hunden mat to ganger?</string>
     <string name="and_more">%1$s +%2$d</string>
     <string name="loading">Laster</string>
+    <string name="next_meal">Neste</string>
+    <string name="not_logged">Ikke logget</string>
+    <string name="eaten_percent">Spist: %1$d %%</string>
+    <string name="restore_given">Gjenopprett gitt %1$s</string>
+    <string name="restore_skipped">Gjenopprett droppet %1$s</string>
+    <plurals name="more_foods">
+        <item quantity="one">+%1$d til</item>
+        <item quantity="other">+%1$d til</item>
+    </plurals>
+    <string name="last_fed">Sist matet %1$s av %2$s</string>
+    <string name="last_fed_at">Sist matet %1$s</string>
+    <string name="last_known">Sist kjent: matet %1$s av %2$s</string>
+    <string name="last_known_at">Sist kjent: matet %1$s</string>
+    <string name="yesterday_at">i går %1$s</string>
+    <string name="one_or_other">%1$s eller %2$s</string>
+    <string name="no_meals_logged">Ingen måltider logget nylig</string>
+    <string name="no_meals_known">Sist kjent: ingen måltider</string>
+    <string name="up_to_date">Oppdatert</string>
+    <string name="no_messages">Ingen beskjeder</string>
+    <string name="unreadable_meal">Et måltid kan ikke leses</string>
+    <string name="unreadable_meal_help">Denne versjonen av Logre kan ikke lese det. Hunden kan ha fått mat senere enn det som står øverst. Se etter en oppdatering.</string>
+    <string name="today_and_date">I dag, %1$s</string>
+    <string name="dog_incomplete_title">Alt kan ikke leses</string>
+    <string name="change_log">Endre denne loggen</string>
 </resources>

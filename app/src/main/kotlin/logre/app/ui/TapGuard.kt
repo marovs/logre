@@ -125,6 +125,16 @@ private class Guard(
     }
 }
 
+/** A menu has a window of its own, so its place isn't measured in the list. */
+@Composable
+internal fun GuardedMenu(
+    isOpen: Boolean,
+    options: List<Pair<String, () -> Unit>>,
+    onClose: () -> Unit,
+) = CompositionLocalProvider(LocalCardList provides null) {
+    if (isOpen) SmallMenu(isOpen, options, onClose, Modifier.ignoresTapsForOthers(options.map { it.first }))
+}
+
 /**
  * Ignores a tap that comes just after this has appeared, moved or changed, because it was meant for what was there
  * before. [shown] is what decides which buttons there are and what they do.

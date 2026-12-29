@@ -10,13 +10,19 @@ import logre.domain.dog.Version
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.ServedFood
+import logre.domain.meal.LastFed
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
+import logre.domain.meal.MealStatus
 import logre.domain.meal.MealToLog
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.Resolution
 import logre.domain.meal.ShownMeal
+import logre.domain.meal.Unlogged
+import logre.domain.meal.lastFed
+import logre.domain.meal.nextMeal
+import logre.domain.meal.unlogged
 import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
@@ -42,10 +48,26 @@ data class ShownDay(
     val foodsBefore: List<ServedFood>? = null,
     val appetite: PoorAppetite? = null,
     val asksAboutAdultWeight: Boolean = false,
+    val lastFed: LastFed = record.lastFed(logged),
+    /** The meal that stands out. */
+    val next: MealKey? = null,
+    /** Those whose time hasn't come. */
+    val notYet: Set<MealKey> = emptySet(),
     /** [record] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
     val expected: DogRecord = record,
     val under: Set<Version> = emptySet(),
 )
+
+/** What follows the clock while the day is on the screen. */
+internal fun ShownDay.at(now: Instant): ShownDay =
+    copy(
+        next = record.nextMeal(now, logged)?.meal?.key,
+        notYet =
+            meals
+                .filter { it.unlogged(now, record.householdZone) == Unlogged.NOT_GIVEN_YET }
+                .map { it.meal.key }
+                .toSet(),
+    )
 
 /** A log that somebody writes or corrects. */
 data class MealForm(
@@ -188,3 +210,8 @@ internal fun TodayState.Ready.latest(
     dogId: String,
     key: MealKey,
 ): Meal? = shown?.takeIf { it.record.dog.id == dogId }?.run { logged.find { it.key == key } ?: Meal(key) }
+
+/** Not when one was skipped, because then the dog hasn't had all its food. */
+internal fun ShownDay.isEveryMealGiven() =
+    meals.isNotEmpty() &&
+        meals.all { (it.meal.status as? MealStatus.Logged)?.entry?.state == MealEntry.State.GIVEN }

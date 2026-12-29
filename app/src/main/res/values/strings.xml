@@ -4,11 +4,11 @@
     <string name="today">Today</string>
     <string name="dinner">Dinner</string>
     <string name="not_given_yet">Not given yet</string>
-    <string name="unreadable">Logged, but this version of Logre can\'t read it</string>
+    <string name="unreadable">Logged, but can\'t be read</string>
     <string name="logged_by_several">Logged by more than one person. Was it the same meal, or was the dog fed twice?</string>
     <string name="mark_given">Given</string>
-    <string name="not_synced">Not synced yet</string>
-    <string name="not_current">Not checked with the server. Someone else may have logged or changed something.</string>
+    <string name="not_synced">Not sent yet.</string>
+    <string name="not_current">Not checked yet. Others may have fed the dog.</string>
     <string name="not_saved">A change was not saved. Check it and try again.</string>
     <string name="cannot_start">Logre can\'t reach the server</string>
     <string name="cannot_start_help">The first start needs a connection.</string>
@@ -21,7 +21,6 @@
     <string name="dog_not_saved">The last change was not saved. Check it and try again.</string>
     <string name="dog_not_current">Not checked with the server. Someone else may have changed something.</string>
     <string name="dog_incomplete">This version of Logre can\'t read everything stored about the dog. Update the app before you trust what it shows.</string>
-    <string name="no_dogs">No dogs yet. Add yours to follow its weight and growth.</string>
     <string name="no_dogs_here">This phone knows of no dogs yet, but the list may be old. Connect first if someone else may have added the dog.</string>
     <string name="no_dog_yet">No dog here yet</string>
     <string name="no_dog_yet_help">Add your dog, and everyone in the household can see and log the meals.</string>
@@ -277,7 +276,7 @@
     <string name="which_day_help">Yesterday\'s meal is not logged either: %1$s. Which one did the dog get?</string>
     <string name="meal_yesterday">Yesterday\'s meal</string>
     <string name="meal_today">Today\'s meal</string>
-    <string name="how_much_eaten">How much was eaten?</string>
+    <string name="how_much_eaten">Eaten?</string>
     <string name="eaten">Eaten: %1$s</string>
     <string name="ate_all">everything</string>
     <string name="ate_most">almost everything</string>
@@ -465,4 +464,28 @@
     <string name="asks_fed_twice">Was the dog fed twice?</string>
     <string name="and_more">%1$s +%2$d</string>
     <string name="loading">Loading</string>
+    <string name="next_meal">Next</string>
+    <string name="not_logged">Not logged</string>
+    <string name="eaten_percent">Eaten: %1$d%%</string>
+    <string name="restore_given">Restore given %1$s</string>
+    <string name="restore_skipped">Restore skipped %1$s</string>
+    <plurals name="more_foods">
+        <item quantity="one">+%1$d more</item>
+        <item quantity="other">+%1$d more</item>
+    </plurals>
+    <string name="last_fed">Last fed %1$s by %2$s</string>
+    <string name="last_fed_at">Last fed %1$s</string>
+    <string name="last_known">Last known: fed %1$s by %2$s</string>
+    <string name="last_known_at">Last known: fed %1$s</string>
+    <string name="yesterday_at">yesterday %1$s</string>
+    <string name="one_or_other">%1$s or %2$s</string>
+    <string name="no_meals_logged">No meals logged lately</string>
+    <string name="no_meals_known">Last known: no meals</string>
+    <string name="up_to_date">Up to date</string>
+    <string name="no_messages">No messages</string>
+    <string name="unreadable_meal">A meal can\'t be read</string>
+    <string name="unreadable_meal_help">This version of Logre can\'t read it. The dog may have been fed later than it says at the top. Look for an update.</string>
+    <string name="today_and_date">Today, %1$s</string>
+    <string name="dog_incomplete_title">Not everything can be read</string>
+    <string name="change_log">Change this log</string>
 </resources>

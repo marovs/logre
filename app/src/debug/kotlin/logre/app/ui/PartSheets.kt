@@ -38,6 +38,7 @@ internal val partSheets =
         PartSheet("lines", "Lines across the screen. Each kind is equally high whatever it says") { Lines() },
         PartSheet("fields", "Fields and choices") { FieldsSheet() },
         PartSheet("whole-pages", "Loading, empty, failed and lost access") { WholePages() },
+        PartSheet("titles", "The top of a page") { Titles() },
         PartSheet("page", "A page with the bar at the bottom", isWindow = true) { PageWithBar() },
         PartSheet("form", "A form with a mistake", isWindow = true) { FormWithMistake() },
         PartSheet("question", "A question", isWindow = true) { Question() },
@@ -153,7 +154,10 @@ private fun Cards() =
                     CardKind.ORDINARY -> StateLabel(LabelKind.NOT_LOGGED, stringResource(R.string.sample_not_logged))
                     CardKind.NEXT -> Text(stringResource(R.string.not_given_yet))
                     CardKind.ASKS -> Text(stringResource(R.string.asks_fed_twice))
-                    CardKind.DONE -> StateLabel(LabelKind.GIVEN, stringResource(R.string.sample_given))
+                    CardKind.DONE -> {
+                        GivenMark()
+                        StateLabel(LabelKind.GIVEN, stringResource(R.string.sample_given))
+                    }
                 }
                 if (kind == CardKind.DONE) {
                     CardTextButtons {
@@ -239,6 +243,7 @@ private fun Lines() =
         Column(verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
             val statuses = sampleStatuses()
             for (status in statuses) StatusLine(status, statuses)
+            StatusLine(statuses.first(), statuses, hasLogresDog = true)
             val messages = sampleLineMessages()
             for (message in listOf(null) + messages) {
                 MessageLine(
@@ -299,6 +304,18 @@ private fun WholePages() =
             Loading()
             Failed(stringResource(R.string.cannot_start), stringResource(R.string.cannot_start_help)) {}
             LostAccess({}, {})
+        }
+    }
+
+@Composable
+private fun Titles() =
+    Column {
+        val dog = stringResource(R.string.sample_dog)
+        TitleBar(dog, onBack = null)
+        TitleBar(dog, onBack = {})
+        TitleBar(dog, onBack = null, subtitle = stringResource(R.string.sample_date)) {
+            BarButton(stringResource(R.string.household), {})
+            BarButton(stringResource(R.string.dogs), {})
         }
     }
 
