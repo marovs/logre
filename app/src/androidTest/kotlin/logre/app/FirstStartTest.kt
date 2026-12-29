@@ -129,7 +129,7 @@ class FirstStartTest {
             assertTrue(session.exceptionOrNull() is AccessLostException)
         }
 
-    /** The server refuses the founding, because the member was stored after the app looked for it. */
+    /** The server refuses the founding, because the household was stored after the app looked for it. */
     private suspend fun foundWhileTheMemberBecomes(status: String): Pair<Result<Session>, String> {
         val port = ServerSocket(0).use { it.localPort }
         val phone = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
@@ -140,6 +140,7 @@ class FirstStartTest {
         val stored = CountDownLatch(1)
 
         val beforeFounding = {
+            Admin.setHousehold(householdId, phone.uid)
             Admin.setMember(householdId, phone.uid, status)
             stored.countDown()
         }

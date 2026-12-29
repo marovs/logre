@@ -112,6 +112,11 @@ class Relay(
 
 /** Writes past the security rules, for states the app can't reach yet, such as a second member. */
 object Admin {
+    fun setHousehold(
+        householdId: String,
+        founder: String,
+    ) = send("PATCH", "/households/$householdId", """{"fields":{"createdBy":{"stringValue":"$founder"}}}""")
+
     fun setMember(
         householdId: String,
         uid: String,
