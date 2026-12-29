@@ -17,6 +17,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
 /** A separate Firebase client with its own identity and cache, like a second phone. */
@@ -47,21 +48,30 @@ fun newSettings(): DataStore<Preferences> {
     return PreferenceDataStoreFactory.create { folder.resolve("${UUID.randomUUID()}.preferences_pb") }
 }
 
-/** Makes a port that was dead come alive, like a phone that gets its connection back. */
+/**
+ * Makes a port that was dead come alive, like a phone that gets its connection back. Held, it lets nothing through yet.
+ * [beforeFounding] runs when a household has been asked for, but before the server hears of it.
+ */
 class Relay(
     port: Int,
     private val target: Int,
+    held: Boolean = false,
+    private val beforeFounding: () -> Unit = {},
 ) : Closeable {
     private val server = ServerSocket(port)
+    private val gate = CountDownLatch(if (held) 1 else 0)
+    val reached = CountDownLatch(1)
 
     init {
         thread(isDaemon = true) {
             ignoringIoErrors {
                 while (true) {
                     val client = server.accept()
+                    reached.countDown()
+                    gate.await()
                     val upstream = Socket(Backend.HOST, target)
-                    copy(client, upstream)
-                    copy(upstream, client)
+                    copy(client, upstream) { if ("minAppVersion" in it) beforeFounding() }
+                    copy(upstream, client) {}
                 }
             }
         }
@@ -70,8 +80,17 @@ class Relay(
     private fun copy(
         from: Socket,
         to: Socket,
+        before: (String) -> Unit,
     ) = thread(isDaemon = true) {
-        ignoringIoErrors { from.getInputStream().copyTo(to.getOutputStream()) }
+        ignoringIoErrors {
+            val bytes = ByteArray(64 * 1024)
+            while (true) {
+                val count = from.getInputStream().read(bytes)
+                if (count < 0) break
+                before(String(bytes, 0, count, Charsets.ISO_8859_1))
+                to.getOutputStream().write(bytes, 0, count)
+            }
+        }
         ignoringIoErrors { from.close() }
         ignoringIoErrors { to.close() }
     }
@@ -83,7 +102,12 @@ class Relay(
         }
     }
 
-    override fun close() = server.close()
+    fun release() = gate.countDown()
+
+    override fun close() {
+        release()
+        server.close()
+    }
 }
 
 /** Writes past the security rules, for states the app can't reach yet, such as a second member. */
