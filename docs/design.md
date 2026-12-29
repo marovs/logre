@@ -374,7 +374,7 @@ Logre has a dog of its own, since the name means to wag. It sits, it is black, a
 
 They belong to the drawing and are not in the theme. Nothing else uses them.
 
-- **The start picture** is the dog on `surface`, light and dark, and it stands still. Android keeps a moving start picture on the screen after the app is ready, and nobody should wait for a tail.
+- **The start picture** is the dog on `surface`, light and dark, and it stands still. If it moved, Android would keep it for up to half a second even when the app is ready sooner, and nobody should wait for a tail.
 - **The icon** also has a version in one colour, for phones that give all icons the same colour.
 - **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet. Also on the first page, with *Start* and *Join a household*, on the page for somebody who has just joined, and in the weekly overview (#15) before there is a week to show.
 - **In a button** it is the whole dog in one colour, not only the tail.
