@@ -11,16 +11,18 @@ class LookRulesTest {
         mapOf(
             "Material's own parts. Use those in ui" to
                 Regex("""\bandroidx\.compose\.material\w*\.(?!(Text|MaterialTheme)\b)[\w*]+"""),
-            "colours and shapes" to
+            "colours, shapes, shadows and what shows through" to
                 Regex(
-                    """\bandroidx\.compose\.(ui\.graphics|foundation\.shape|foundation\.(background|border|Border\w+))\b""",
+                    """\bandroidx\.compose\.(ui\.(graphics|draw)|foundation\.shape|foundation\.(background|border|Border\w+))\b""",
                 ),
             "text styles" to
                 Regex(
                     """\bandroidx\.compose\.(ui\.text\.(font\b|(Text|Span|Paragraph)Style\b|\*)|foundation\.text\.(Basic|TextAuto)\w+)""",
                 ),
-            "text styles set in place" to
-                Regex("""\b(fontSize|fontWeight|fontStyle|fontFamily|lineHeight|letterSpacing|textDecoration)\s*="""),
+            "looks set in place" to
+                Regex(
+                    """\b(alpha|fontSize|fontWeight|fontStyle|fontFamily|lineHeight|letterSpacing|textDecoration)\s*=""",
+                ),
             "sizes" to
                 Regex("""\bandroidx\.compose\.ui\.unit\.(dp|sp|em|Dp\w*|TextUnit\w*|times|\*)(?!\w)"""),
             "values from resources" to
@@ -71,6 +73,11 @@ class LookRulesTest {
                 "androidx.compose.material3.OutlinedTextField(value, {})",
                 "import androidx.compose.ui.graphics.Color",
                 "import androidx.compose.ui.graphics.*",
+                "import androidx.compose.ui.graphics.graphicsLayer",
+                "import androidx.compose.ui.draw.alpha",
+                "import androidx.compose.ui.draw.shadow",
+                "import androidx.compose.ui.draw.*",
+                "Modifier.graphicsLayer(alpha = 0.5f)",
                 "import androidx.compose.foundation.background",
                 "import androidx.compose.foundation.border",
                 "import androidx.compose.foundation.BorderStroke",
