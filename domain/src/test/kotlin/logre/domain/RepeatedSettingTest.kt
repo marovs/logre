@@ -74,6 +74,7 @@ class RepeatedSettingTest {
                 assertEquals("ann", change.by)
                 assertEquals(puppy.food(), change.before)
                 assertEquals(once.food(), change.after)
+                assertTrue(once.only().isFoodChanged && change.isFoodChanged)
                 assertNotNull(once.undo(once.only(), today, now))
                 assertNull(twice.undo(change, today, now))
                 assertNull(twice.undo(once.only(), today, now))
