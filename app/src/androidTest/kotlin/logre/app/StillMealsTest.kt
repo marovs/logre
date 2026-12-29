@@ -38,8 +38,13 @@ import logre.domain.PoorAppetite
 import logre.domain.Setting
 import logre.domain.ShownMeal
 import logre.domain.Weight
+import logre.domain.changeWeight
+import logre.domain.decided
 import logre.domain.mealsOn
+import logre.domain.recentChanges
 import logre.domain.served
+import logre.domain.stored
+import logre.domain.with
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,8 +95,22 @@ class StillMealsTest {
     private val poor = PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10))
     private val turnedOne = puppy.copy(dog = puppy.dog.copy(birthDate = today.minusYears(1)))
 
+    private val weighed = puppy.copy(weights = puppy.weights + Weight("new", 3_900, later, later))
+
+    /** Bo says that the newest weight is wrong, which changes the food. */
+    private fun refusedWeight(): TodayState.Ready {
+        val now = later.plusSeconds(60)
+        val refusal = checkNotNull(weighed.changeWeight(weighed.weights.last().decided(false)))
+        val record = weighed.with(refusal.stored("bo", now))
+        return ready(record) { copy(changes = record.recentChanges(today, now).filter { it.at == now }) }
+    }
+
+    private val unknown = PlanChange.WeightChanged(weighed.weights.last())
+
     private val messages =
         mapOf(
+            "a refused weight" to refusedWeight(),
+            "a weight that nobody noted" to ready(weighed) { copy(changes = listOf(unknown)) },
             "a change" to ready { copy(changes = changes(1)) },
             "three changes" to ready { copy(changes = changes(3), foodsBefore = foods) },
             "no weight" to ready(puppy.copy(weights = emptyList())),
@@ -250,12 +269,27 @@ class StillMealsTest {
 
         fun count(messages: Int) = resources.getQuantityString(R.plurals.messages_count, messages, messages)
         assertSignSays(count(1), messages.getValue("a change"))
+        assertSignSays(count(1), messages.getValue("a refused weight"))
+        assertSignSays(count(1), messages.getValue("a weight that nobody noted"))
         assertSignSays(count(3), messages.getValue("three changes"))
         assertSignSays(count(1), messages.getValue("a weight that waits"))
         assertSignSays(count(1), messages.getValue("unreadable data"))
         val question = text(R.string.asks_fed_twice)
         assertSignSays(question, messages.getValue("two double logs"))
         assertSignSays(resources.getString(R.string.and_more, question, 7), messages.getValue("everything"))
+    }
+
+    @Test
+    fun aNoticeAboutAWeightStandsUnderTheMeals() {
+        showOnASmallPhone(fontScale = 1f)
+        for ((name, title) in listOf(
+            "a refused weight" to R.string.food_changed,
+            "a weight that nobody noted" to R.string.a_weight_changed,
+        )) {
+            state = messages.getValue(name)
+            val notice = compose.onNode(hasText(text(title))).fetchSemanticsNode().positionInRoot
+            assertTrue(name, notice.y > places().last().y)
+        }
     }
 
     @Test
