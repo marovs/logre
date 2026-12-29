@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import logre.app.FakeContacts
 import logre.app.FakeMembers
 import logre.app.FakeSessions
 import logre.app.R
@@ -22,6 +23,9 @@ import logre.app.data.NoConnectionException
 import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.StorageException
+import logre.domain.contact.Contact
+import logre.domain.contact.ContactWatch
+import logre.domain.contact.LastContact
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneOffset
@@ -42,6 +46,7 @@ class HouseholdViewModelTest {
     private val sessions = FakeSessions(Session("ann", "home", ZoneOffset.UTC))
     private val bo = Member("bo", "Bo", true, joinedAt = clock.now)
     private val members = FakeMembers(listOf(bo, Member("ann", "Ann", true), Member("rae", "Rae", false)))
+    private val contacts = FakeContacts(clock)
     private val saved = SavedStateHandle()
 
     @BeforeTest
@@ -51,7 +56,7 @@ class HouseholdViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        HouseholdViewModel(sessions, members, clock, saved).also { viewModel ->
+        HouseholdViewModel(sessions, members, contacts.follow(), clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
@@ -65,6 +70,22 @@ class HouseholdViewModelTest {
             assertEquals("Ann", ready.me?.name)
             assertEquals(listOf("Bo"), ready.others.map { it.name })
             assertEquals(listOf("Rae"), ready.removed.map { it.name })
+        }
+
+    /** The time of the last contact is only kept for each dog. *Never* would be a guess. */
+    @Test
+    fun `without an answer, the list says that it may be old, but not that there never was contact`() =
+        runTest {
+            members.isCurrent.value = false
+            val viewModel = open()
+            assertEquals(Contact.Checking(LastContact.Unknown), viewModel.ready().contact)
+            contacts.slept += ContactWatch.PATIENCE
+            clock.now += ContactWatch.PATIENCE
+            advanceTimeBy(1_500)
+            assertEquals(Contact.NotUpToDate(LastContact.Unknown), viewModel.ready().contact)
+            members.isCurrent.value = true
+            runCurrent()
+            assertEquals(Contact.UpToDate, viewModel.ready().contact)
         }
 
     @Test

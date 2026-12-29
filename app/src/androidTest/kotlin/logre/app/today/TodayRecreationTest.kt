@@ -26,6 +26,7 @@ import logre.app.Phone
 import logre.app.Phones
 import logre.app.R
 import logre.app.Samples
+import logre.app.clickWhenStill
 import logre.app.data.AppClock
 import logre.app.data.ClosedNotices
 import logre.app.data.FirestoreMemberRepository
@@ -161,10 +162,10 @@ class TodayRecreationTest {
         endTheProcess()
         waitFor(text(R.string.already_logged))
         compose.onNode(grams and hasText("21")).assertExists()
-        tap(text(R.string.save))
+        compose.clickWhenStill(hasText(text(R.string.save)))
         compose.waitUntilAtLeastOneExists(hasText(text(R.string.log_anyway)), 20_000)
         assertEquals(listOf(bo.uid), stored().single().entries.map { it.by })
-        tap(text(R.string.log_anyway))
+        compose.clickWhenStill(hasText(text(R.string.log_anyway)))
         waitFor(text(R.string.logged_by_several))
         val meal = stored().single()
         assertTrue(meal.status is MealStatus.LoggedBySeveral)

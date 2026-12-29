@@ -11,7 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
 import logre.app.ui.Field
-import logre.app.ui.FormProblem
+import logre.app.ui.FormMistake
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.rememberTyped
@@ -35,7 +35,21 @@ internal fun SharesForm(
     var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
-    FoodPage(stringResource(R.string.change_shares), form, now, typed, onClose, { shares(it) }) {
+    val isFoodDeleted = problem == null && now != null && draft.check(now.record) == null
+    FoodPage(
+        stringResource(R.string.change_shares),
+        form,
+        now,
+        typed,
+        onSave = {
+            isChecked = true
+            if (problem == null) onSave(draft)
+        },
+        onTryAgain,
+        onClose,
+        value = { shares(it) },
+        isWrong = isFoodDeleted || (isChecked && problem != null),
+    ) {
         Text(stringResource(R.string.shares_help))
         for ((foodId, share) in draft.shares) {
             val name =
@@ -53,11 +67,9 @@ internal fun SharesForm(
         }
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
         Preview(now) { record -> draft.check(record)?.let { record.with(it) } }
-        if (problem == null && now != null && draft.check(now.record) == null) {
-            FormProblem(stringResource(R.string.stopped_food_deleted))
-        }
+        if (isFoodDeleted) FormMistake(stringResource(R.string.stopped_food_deleted))
         if (isChecked && problem != null) {
-            FormProblem(
+            FormMistake(
                 stringResource(
                     when (problem) {
                         FoodMixProblem.NUMBER -> R.string.percent_problem
@@ -66,10 +78,6 @@ internal fun SharesForm(
                     },
                 ),
             )
-        }
-        SaveButton(form, now, onTryAgain) {
-            isChecked = true
-            if (problem == null) onSave(draft)
         }
     }
 }

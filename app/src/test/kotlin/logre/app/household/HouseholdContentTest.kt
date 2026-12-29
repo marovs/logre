@@ -25,6 +25,7 @@ import logre.app.data.Member
 import logre.app.data.NewInvite
 import logre.app.data.Session
 import logre.app.ui.LogreTheme
+import logre.domain.contact.Contact
 import logre.domain.household.InviteCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +35,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 
 @RunWith(AndroidJUnit4::class)
@@ -55,7 +57,8 @@ class HouseholdContentTest {
             invite = null,
             joined = null,
             sent = true,
-            current = true,
+            contact = Contact.UpToDate,
+            today = LocalDate.of(2026, 12, 28),
             incomplete = false,
         )
     private val calls = mutableListOf<String>()

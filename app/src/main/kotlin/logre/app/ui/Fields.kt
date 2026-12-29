@@ -77,7 +77,8 @@ internal fun Field(
     var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     var last by remember(value) { mutableStateOf(value) }
     OutlinedTextField(
-        value = typed.copy(text = value),
+        // The form can also fill it in, as Share equally does.
+        value = if (typed.text == value) typed else TextFieldValue(value, TextRange(value.length)),
         onValueChange = {
             typed = it
             if (it.text != last) onChange(it.text)

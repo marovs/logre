@@ -32,6 +32,7 @@ import logre.app.Phones
 import logre.app.R
 import logre.app.Samples
 import logre.app.SlowDisk
+import logre.app.clickWhenStill
 import logre.app.data.AppClock
 import logre.app.data.FirestoreSessions
 import logre.app.data.Session
@@ -173,7 +174,7 @@ class FoodRecreationTest {
         waitFor("447\u00A0kcal")
         saveForm()
         assertEquals(Amount.Calculated(-10), stored("Bob").amount)
-        tap(text(R.string.save_anyway))
+        compose.clickWhenStill(hasText(text(R.string.save_anyway)))
         compose.waitForIdle()
         assertEquals(Amount.Calculated(0), stored("Bob").amount)
     }
@@ -270,7 +271,7 @@ class FoodRecreationTest {
         disk.fail()
         waitFor(text(R.string.earlier_not_saved, "").trim())
         saveForm()
-        tap(text(R.string.save_anyway))
+        compose.clickWhenStill(hasText(text(R.string.save_anyway)))
         compose.waitForIdle()
         assertEquals(listOf(45, 30, 25), stored("Bob").savedMealSlots?.slots?.map { it.percent })
     }

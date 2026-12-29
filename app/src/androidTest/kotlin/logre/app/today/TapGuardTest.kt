@@ -420,7 +420,6 @@ class TapGuardTest {
         adultForm = AdultForm(state.session, puppy)
         show()
         nodes(R.string.activity_moderate)[0].performScrollTo().performClick()
-        nodes(R.string.save)[0].performScrollTo()
         assertTooSoon("save", R.string.save) {
             val at = puppy.dog.createdAt.plusSeconds(86_400)
             val adult = Setting("adult", LifeStage.Adult(8_000, Activity.LOW), at, at, updatedBy = "bo")
