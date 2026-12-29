@@ -1,6 +1,7 @@
 package logre.app.ui
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +27,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -41,8 +48,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.R
+import kotlin.time.Duration.Companion.seconds
 
 private const val LARGEST_IN_BAR = 1.3f
 private const val LARGEST_WITH_SUBTITLE = 1.25f
@@ -102,32 +112,53 @@ internal fun Page(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) = Scaffold(modifier, topBar = { TitleBar(title, onBack) }) { padding ->
-    PageContent(Modifier.padding(padding), content)
+    PageContent(Modifier.padding(padding), scroll, content)
+}
+
+/**
+ * Where the page was left, but at the top when something there must be seen. [warns] may come a moment later, if the
+ * page hasn't been read for a while. [isOld] counts only at once, because a page that is read again isn't sure at first.
+ */
+@Composable
+internal fun rememberPageScroll(
+    warns: Boolean,
+    isOld: Boolean = false,
+): ScrollState {
+    val scroll = rememberScrollState()
+    val warnsNow by rememberUpdatedState(warns)
+    LaunchedEffect(scroll) {
+        val warned = isOld || withTimeoutOrNull(1.seconds) { snapshotFlow { warnsNow }.first { it } } == true
+        if (warned && !scroll.isScrollInProgress) scroll.scrollTo(0)
+    }
+    return scroll
 }
 
 /** Without a title, for the first pages. */
 @Composable
 internal fun BarePage(content: @Composable ColumnScope.() -> Unit) =
-    Scaffold { padding -> PageContent(Modifier.padding(padding), content) }
+    Scaffold { padding -> PageContent(Modifier.padding(padding), rememberScrollState(), content) }
 
 @Composable
 private fun PageContent(
     modifier: Modifier,
+    scroll: ScrollState,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
     modifier
         .fillMaxSize()
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(scroll)
         .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.s),
     verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
     content = content,
 )
 
 /**
- * [save] is always in sight, above the keyboard, and so is [problem], which says why it didn't work. When something is
- * wrong in a field, the page moves to the first mistake.
+ * [save] is always in sight, above the keyboard. [problem] says why it didn't work. It stands at the top, and the page
+ * moves there when it comes, because beside [save] it takes the room from the field that must be corrected. When
+ * something is wrong in a field, the page moves to the first mistake.
  */
 @Composable
 internal fun FormPage(
@@ -143,7 +174,11 @@ internal fun FormPage(
 ) {
     val mistakes = remember { Mistakes() }
     val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    var taps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(problem, taps) { if (problem != null) scroll.scrollTo(0) }
     val onTap: () -> Unit = {
+        taps++
         onSave()
         scope.launch { mistakes.showFirst() }
     }
@@ -152,30 +187,30 @@ internal fun FormPage(
         topBar = { TitleBar(title, onBack) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(
+                LogreButton(
+                    save,
+                    onTap,
                     Modifier
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.m),
-                    verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
-                ) {
-                    if (problem != null) {
-                        Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(problem) }
-                    }
-                    LogreButton(
-                        save,
-                        onTap,
-                        Modifier.fillMaxWidth(),
-                        ButtonKind.FILLED,
-                        isLarge = true,
-                        isEnabled = isSaveEnabled,
-                        isSaving = isSaving,
-                    )
-                }
+                        .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.m)
+                        .fillMaxWidth(),
+                    ButtonKind.FILLED,
+                    isLarge = true,
+                    isEnabled = isSaveEnabled,
+                    isSaving = isSaving,
+                )
             }
         },
     ) { padding ->
-        CompositionLocalProvider(LocalMistakes provides mistakes) { PageContent(Modifier.padding(padding), content) }
+        CompositionLocalProvider(LocalMistakes provides mistakes) {
+            PageContent(Modifier.padding(padding), scroll) {
+                if (problem != null) {
+                    Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(problem) }
+                }
+                content()
+            }
+        }
     }
 }
 
@@ -186,6 +221,7 @@ internal class BarPart(
     @DrawableRes val chosenIcon: Int,
 )
 
+/** A second tap on the part that was just chosen does nothing. A later one may lead to its first page. */
 @Composable
 internal fun BottomBar(
     parts: List<BarPart>,
@@ -198,6 +234,7 @@ internal fun BottomBar(
         NavigationBarItem(
             selected = isChosen,
             onClick = { onChoose(index) },
+            modifier = Modifier.ignoresTapsForOthers(isChosen),
             icon = { Icon(painterResource(if (isChosen) part.chosenIcon else part.icon), contentDescription = null) },
             label = {
                 WordsInBar {

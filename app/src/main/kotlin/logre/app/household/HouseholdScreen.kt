@@ -32,6 +32,7 @@ import logre.app.ui.RowCard
 import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.day
+import logre.app.ui.rememberPageScroll
 import logre.domain.household.personName
 import java.time.ZoneId
 
@@ -55,7 +56,14 @@ fun HouseholdContent(
     removal: Removal?,
     actions: HouseholdActions,
     onJoin: () -> Unit,
-) = Page(stringResource(R.string.household)) {
+) = Page(
+    stringResource(R.string.household),
+    scroll =
+        rememberPageScroll(
+            warns = problem != null || (state as? HouseholdState.Ready)?.incomplete == true,
+            isOld = (state as? HouseholdState.Ready)?.current == false,
+        ),
+) {
     when (state) {
         HouseholdState.Loading -> LoadingPage()
         HouseholdState.CannotStart ->

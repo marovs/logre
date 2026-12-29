@@ -79,7 +79,7 @@ internal fun Logre(
             when (place.page) {
                 Page.TODAY ->
                     TodayScreen(
-                        onDogs = { go(place.choose(Part.DOG)) },
+                        onDogs = { go(place.closeFood().choose(Part.DOG)) },
                         onFood = ::openFood,
                         onJoin = onJoin,
                         viewModel = today,

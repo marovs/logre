@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -59,8 +58,10 @@ import logre.app.ui.day
 import logre.app.ui.holds
 import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.mealName
+import logre.app.ui.rememberPageScroll
 import logre.app.ui.shortDay
 import logre.app.ui.shows
+import logre.domain.contact.Contact
 import logre.domain.dog.Dog
 import logre.domain.food.DayPlan
 import logre.domain.meal.MealKey
@@ -109,7 +110,7 @@ fun TodayContent(
 ) {
     val shown = (state as? TodayState.Ready)?.shown
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
-    val scroll = rememberScrollState()
+    val scroll = rememberPageScroll(warns = (state as? TodayState.Ready)?.contact is Contact.NotUpToDate)
     Scaffold(
         topBar = {
             TitleBar(

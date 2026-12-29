@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +37,7 @@ import logre.app.ui.TitleBar
 import logre.app.ui.age
 import logre.app.ui.day
 import logre.app.ui.kilos
+import logre.app.ui.rememberPageScroll
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.DogRecord
@@ -86,12 +86,19 @@ fun DogContent(
     onJoin: () -> Unit,
 ) {
     val shown = (state as? DogState.Ready)?.shown
+    val ready = state as? DogState.Ready
+    val asks = shown?.review?.question != null || kept != null || ready?.adultWeightQuestions?.isNotEmpty() == true
+    val scroll =
+        rememberPageScroll(
+            warns = refused || ready?.incomplete == true || ready?.missingSettings != null || asks,
+            isOld = ready?.current == false,
+        )
     Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack = null) }) { padding ->
         GuardedColumn(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

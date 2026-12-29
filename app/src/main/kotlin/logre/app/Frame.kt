@@ -28,8 +28,11 @@ internal fun Frame(
     screen: @Composable () -> Unit,
 ) = Column {
     val unsaved by remember(logs) { logs.observe() }.collectAsStateWithLifecycle(Unsaved())
-    Box(Modifier.weight(1f).isAbove(bar != null || unsaved != Unsaved())) { screen() }
-    Box(Modifier.isAbove(bar != null)) { UnsavedBar(unsaved, logs::tryAgain, logs::forget) }
+    val isShown = unsaved != Unsaved()
+    Box(Modifier.weight(1f).isAbove(bar != null || isShown)) { screen() }
+    Box(Modifier.isAbove(bar != null).ignoresTapsForOthers((bar != null) to isShown)) {
+        UnsavedBar(unsaved, logs::tryAgain, logs::forget)
+    }
     bar?.invoke()
 }
 

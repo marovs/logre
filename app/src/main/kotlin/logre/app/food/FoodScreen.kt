@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -46,6 +45,7 @@ import logre.app.ui.kcal
 import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.perDay
+import logre.app.ui.rememberPageScroll
 import logre.app.ui.time
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
@@ -88,11 +88,17 @@ fun FoodContent(
     onJoin: () -> Unit,
     onBack: () -> Unit,
 ) = Scaffold(topBar = { TitleBar(stringResource(R.string.food_and_meals), onBack) }) { padding ->
+    val ready = state as? FoodState.Ready
+    val scroll =
+        rememberPageScroll(
+            warns = refused || ready?.record?.hasUnreadable == true,
+            isOld = ready?.current == false,
+        )
     GuardedColumn(
         Modifier
             .fillMaxSize()
             .padding(padding)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

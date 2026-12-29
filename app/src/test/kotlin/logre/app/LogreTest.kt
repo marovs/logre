@@ -1,6 +1,7 @@
 package logre.app
 
 import android.content.Context
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.activity.BackEventCompat
@@ -13,6 +14,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -21,16 +23,23 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import logre.app.data.AccessLostException
 import logre.app.data.LogKeeper
+import logre.app.data.NotNotedException
 import logre.app.data.SavedHousehold
 import logre.app.data.Session
 import logre.app.data.Unsaved
@@ -39,10 +48,14 @@ import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
 import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
+import logre.app.household.HouseholdState
 import logre.app.household.HouseholdViewModel
 import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
 import logre.app.ui.LogreTheme
+import logre.domain.contact.Contact
+import logre.domain.dog.WeightDraft
+import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.ToldLog
 import logre.domain.unsaved.UnsavedLog
 import org.junit.Assert.assertEquals
@@ -51,7 +64,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -77,6 +92,8 @@ class LogreTest {
 
             override fun forget(id: String) = Unit
         }
+    private val meals = FakeMeals()
+    private val members = FakeMembers()
     private var saved = List(4) { SavedStateHandle() }
     private lateinit var today: TodayViewModel
     private lateinit var dogs: DogViewModel
@@ -87,10 +104,10 @@ class LogreTest {
     private fun start() {
         val contacts = FakeContacts(clock, SystemClock::uptimeMillis).follow()
         val closed = FakeClosedNotices()
-        today = TodayViewModel(sessions, stored, FakeMeals(), FakeMembers(), closed, contacts, clock, saved[0])
+        today = TodayViewModel(sessions, stored, meals, members, closed, contacts, clock, saved[0])
         dogs = DogViewModel(sessions, stored, clock, saved[1])
         food = FoodViewModel(sessions, stored, clock, saved[2])
-        household = HouseholdViewModel(sessions, FakeMembers(), clock, saved[3])
+        household = HouseholdViewModel(sessions, members, clock, saved[3])
     }
 
     @Before
@@ -335,6 +352,7 @@ class LogreTest {
             bar().assertCountEquals(Part.entries.size)
         }
         assertHiddenWhile({ today.open("Ada", checkNotNull(shownMeal())) }, ::back)
+        assertHiddenWhile({ today.openAdultForm("Ada") }, ::back)
         choose(Part.DOG)
         assertHiddenWhile(dogs::startAdding, ::arrow)
         assertHiddenWhile({ dogs.startEditing("Ada", reviewsAdultWeight = false) }, ::back)
@@ -344,8 +362,15 @@ class LogreTest {
         assertFoodIsShown()
     }
 
+    private val aWeight =
+        NotedWrite(
+            "households/home/dogs/Ada/weights/w",
+            NotedWrite.Kind.NEW,
+            mapOf(listOf("grams") to 3_600L, listOf("measuredAt") to clock.now),
+        )
     private val lost =
-        ToldLog(UnsavedLog("id", "ann", "home", clock.now, session.timeZone, emptyList()), ToldLog.Reason.LOST)
+        ToldLog(UnsavedLog("id", "ann", "home", clock.now, session.timeZone, listOf(aWeight)), ToldLog.Reason.LOST)
+    private val twoLost = Unsaved(listOf(lost, lost.copy(log = lost.log.copy(id = "other"))))
 
     @Test
     fun whatWasNotSavedStandsRightAboveTheBarAndMovesNeitherItNorTheMeals() {
@@ -360,7 +385,7 @@ class LogreTest {
                 .map { it.positionInRoot }
         val (barAt, mealsAt) = bounds() to meals()
         assertEquals(3, mealsAt.size)
-        logs.unsaved.value = Unsaved(listOf(lost, lost.copy(log = lost.log.copy(id = "other"))))
+        logs.unsaved.value = twoLost
         val line = compose.onNodeWithText(text(R.string.see)).fetchSemanticsNode().boundsInRoot
         val gap = barAt.first().top - line.bottom
         assert(gap in 0f..compose.density.run { 16.dp.toPx() }) { "$gap" }
@@ -455,6 +480,219 @@ class LogreTest {
         compose.onAllNodes(hasSetTextAction() and hasText("Anna")).assertCountEquals(1)
         compose.onNodeWithText(text(R.string.cancel)).performClick()
         assertIsOn(Part.HOUSEHOLD)
+    }
+
+    @Test
+    fun noPartHasTheBarWhenItHasLostAccess() {
+        show()
+
+        fun lose(tryAgain: () -> Unit) {
+            sessions.fails = AccessLostException()
+            tryAgain()
+            waitFor { compose.onAllNodes(hasText(text(R.string.access_lost))).fetchSemanticsNodes().isNotEmpty() }
+            bar().assertCountEquals(0)
+            sessions.fails = null
+            tryAgain()
+            waitFor { bar().fetchSemanticsNodes().isNotEmpty() }
+        }
+        lose(today::tryAgain)
+        choose(Part.HOUSEHOLD)
+        lose(household::tryAgain)
+        choose(Part.DOG)
+        lose(dogs::tryAgain)
+        waitFor { shownDog() != null }
+        tap(text(R.string.food_and_meals))
+        waitFor { shownFood() != null }
+        lose(food::tryAgain)
+    }
+
+    @Test
+    fun aMessageOnTodayOpensTheDogAlsoWhenFoodIsOpenThere() {
+        stored.records.value = listOf(fedPuppy("Ada", day).copy(foods = emptyList()))
+        show()
+        choose(Part.DOG)
+        tap(text(R.string.food_and_meals))
+        waitFor { shownFood() != null }
+        assertFoodIsShown(false)
+        choose(Part.TODAY)
+        compose.onAllNodes(hasText(text(R.string.open_dog, "Ada")))[0].performScrollTo().performClick()
+        compose.waitForIdle()
+        assertIsOn(Part.DOG)
+        compose.onNodeWithText(text(R.string.add_another_dog)).assertExists()
+    }
+
+    private fun assertSeen(
+        @StringRes warning: Int,
+    ) {
+        waitFor { compose.onAllNodes(hasText(text(warning))).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        compose.onNodeWithText(text(warning)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun aWarningAtTheTopIsSeenWhenThePersonComesBack() {
+        show()
+        choose(Part.DOG)
+        compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
+        stored.note = CompletableDeferred()
+        dogs.log("Ada", "new", WeightDraft("3.6", day))
+        choose(Part.TODAY)
+        stored.note.completeExceptionally(NotNotedException())
+        waitFor { dogs.refused.value }
+        choose(Part.DOG)
+        assertSeen(R.string.dog_not_saved)
+        compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
+        choose(Part.HOUSEHOLD)
+        stored.note = CompletableDeferred(Unit)
+        dogs.log("Ada", "low", WeightDraft("2.0", day))
+        choose(Part.DOG)
+        assertSeen(R.string.weight_needs_answer)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun aPageThatIsNotUpToDateOpensAtTheTop() {
+        show()
+        choose(Part.HOUSEHOLD)
+        compose.onNodeWithText(text(R.string.wrong_household)).performScrollTo()
+        choose(Part.DOG)
+        compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
+        stored.isCurrent.value = false
+        members.isCurrent.value = false
+        waitFor { (dogs.state.value as? DogState.Ready)?.current == false }
+        choose(Part.HOUSEHOLD)
+        waitFor { (household.state.value as? HouseholdState.Ready)?.current == false }
+        choose(Part.DOG)
+        assertSeen(R.string.dog_not_current)
+        choose(Part.HOUSEHOLD)
+        assertSeen(R.string.dog_not_current)
+    }
+
+    /** The meals can look as if nobody gave them, so it must be seen that the phone doesn't know. */
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun todayOpensAtTheTopWhenItIsNotUpToDate() {
+        show()
+        compose.onNodeWithText(text(R.string.food_and_meals)).performScrollTo()
+        val scrolled = placeOf(text(R.string.food_and_meals))
+        choose(Part.HOUSEHOLD)
+        choose(Part.TODAY)
+        assertEquals(scrolled, placeOf(text(R.string.food_and_meals)))
+        meals.isCurrent.value = false
+        waitFor { (today.state.value as? TodayState.Ready)?.current == false }
+        repeat(10) {
+            clock.now = clock.now.plusSeconds(1)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        }
+        waitFor { (today.state.value as? TodayState.Ready)?.contact is Contact.NotUpToDate }
+        choose(Part.HOUSEHOLD)
+        choose(Part.TODAY)
+        compose.onNodeWithText(text(R.string.no_messages)).assertIsDisplayed()
+        compose.waitForIdle()
+        assertTrue(placeOf(text(R.string.food_and_meals)) > scrolled)
+    }
+
+    @Test
+    fun aDoubleTapInTheBarOpensThePartAsItWasLeft() {
+        show()
+        choose(Part.DOG)
+        tap(text(R.string.food_and_meals))
+        waitFor { shownFood() != null }
+        choose(Part.TODAY)
+        pass()
+        touch(bar()[1])
+        touch(bar()[1])
+        assertFoodIsShown()
+        pass()
+        touch(bar()[1])
+        assertFoodIsShown(false)
+    }
+
+    @Test
+    fun aTapWhereTheLineWasDoesNotOpenIt() {
+        show()
+        choose(Part.DOG)
+        logs.unsaved.value = twoLost
+        dogs.startAdding()
+        pass()
+        back()
+        val see = compose.onNodeWithText(text(R.string.see))
+        touch(see)
+        compose.onAllNodes(hasText(text(R.string.not_saved_title))).assertCountEquals(0)
+        pass()
+        touch(see)
+        compose.onAllNodes(hasText(text(R.string.not_saved_title))).assertCountEquals(1)
+    }
+
+    /** Only what is at the very bottom leaves room for Android's own buttons. */
+    @Test
+    fun theRoomForAndroidsButtonsIsLeftOnce() {
+        compose.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false) }
+        show()
+        val density = compose.density.density
+        val buttons = 48 * density
+        val insets =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, buttons.toInt()))
+                .build()
+        compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(compose.activity.window.decorView, insets) }
+
+        fun assertRightAbove(
+            upper: String,
+            lower: Float,
+        ) {
+            compose.waitForIdle()
+            val gap =
+                lower -
+                    compose
+                        .onNodeWithText(upper)
+                        .fetchSemanticsNode()
+                        .boundsInRoot.bottom
+            assertTrue("$upper: ${gap / density} dp", gap >= 0 && gap < buttons / 2)
+        }
+
+        fun top(text: String) =
+            compose
+                .onNodeWithText(text)
+                .fetchSemanticsNode()
+                .boundsInRoot.top
+
+        fun barTop() =
+            bar()
+                .fetchSemanticsNodes()
+                .first()
+                .boundsInRoot.top
+        val screen =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .boundsInRoot.bottom
+        assertTrue(
+            screen -
+                bar()
+                    .fetchSemanticsNodes()
+                    .first()
+                    .boundsInRoot.bottom >= buttons.toInt(),
+        )
+        choose(Part.DOG)
+        compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
+        assertRightAbove(text(R.string.add_another_dog), barTop())
+        logs.unsaved.value = twoLost
+        assertRightAbove(text(R.string.see), barTop())
+        dogs.startAdding()
+        compose.waitForIdle()
+        assertTrue(
+            screen -
+                compose
+                    .onNodeWithText(text(R.string.see))
+                    .fetchSemanticsNode()
+                    .boundsInRoot.bottom >=
+                buttons.toInt(),
+        )
+        compose.onNodeWithText(text(R.string.save)).performScrollTo()
+        assertRightAbove(text(R.string.save), top(text(R.string.see)))
     }
 
     @Test
