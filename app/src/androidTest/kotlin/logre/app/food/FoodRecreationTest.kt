@@ -2,6 +2,7 @@ package logre.app.food
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
@@ -122,9 +124,10 @@ class FoodRecreationTest {
         @StringRes label: Int,
     ) = compose.onNode(hasSetTextAction() and hasText(text(label))).performScrollTo()
 
+    /** Without a touch, which misses the button while the keyboard slides in. */
     private fun saveForm() {
         compose.waitUntilAtLeastOneExists(hasText(text(R.string.save)) and isEnabled(), 20_000)
-        tap(text(R.string.save))
+        compose.onNodeWithText(text(R.string.save)).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
     }
 
