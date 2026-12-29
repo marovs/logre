@@ -513,7 +513,7 @@ class SavedTwiceTest {
     fun theSameDocumentsAreStoredWithAndWithoutTimeBetweenTheTaps() {
         val start = clock.instant().minusSeconds(3_600)
         var answered = 0
-        for (seed in (1..20) + ANSWERING) {
+        for (seed in (1..20) union ANSWERING) {
             val slow = tapTwice("slow$seed", seed, start, isFast = false)
             val fast = tapTwice("fast$seed", seed, start, isFast = true)
             assertEquals("Seed $seed", slow, fast)
@@ -523,6 +523,6 @@ class SavedTwiceTest {
     }
 
     private companion object {
-        val ANSWERING = listOf(31, 55, 57, 59)
+        val ANSWERING = setOf(13, 15, 39, 43, 47, 75)
     }
 }

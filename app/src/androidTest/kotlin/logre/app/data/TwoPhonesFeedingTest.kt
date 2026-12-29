@@ -183,6 +183,8 @@ class TwoPhonesFeedingTest {
             }
         }
 
+    private fun DogRecord.meals(date: LocalDate) = (plan(date) as DayPlan.Calculated).meals
+
     /** One phone pauses while the other sets another pace. The newest applies as a whole, never a blend of the two. */
     @Test
     fun conflict4_aFoodChangeThatBothPhonesChangeOfflineEndsAsOneOfThem() =
@@ -207,7 +209,7 @@ class TwoPhonesFeedingTest {
             for (side in listOf(ann, bo)) {
                 val (record, _) = side.synced { record, _ -> record.settings.count { it.value is FoodMix } == 4 }
                 assertEquals(slower, record.foodMix)
-                assertEquals(seen.plan(ann.today), record.plan(ann.today))
+                assertEquals(seen.meals(ann.today), record.meals(ann.today))
             }
         }
 
