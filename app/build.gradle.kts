@@ -62,6 +62,11 @@ kotlin {
     }
 }
 
+// ImportRulesTest also reads the code that only a release has.
+tasks.withType<Test>().configureEach {
+    inputs.dir("src/release/kotlin").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 tasks.matching { it.name == "preReleaseBuild" }.configureEach {
     val id = chosenId
     val placeholder = placeholderId
