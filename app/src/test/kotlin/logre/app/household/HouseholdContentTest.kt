@@ -111,14 +111,37 @@ class HouseholdContentTest {
 
     @Test
     fun onlyOthersCanBeRemovedOrReplaced() {
-        assertShown(text(R.string.name_and_me, "Ann"))
-        assertShown(text(R.string.remove_member))
-        tap(R.string.remove_member)
-        tap(R.string.replace_phone)
+        compose.onNodeWithText(text(R.string.name_and_me, "Ann")).performClick()
+        assertNobodyCanBeRemoved()
+        compose.onNodeWithText(text(R.string.cancel)).performClick()
+        openBo()
+        choose(R.string.remove_member)
+        assertNobodyCanBeRemoved()
+        openBo()
+        choose(R.string.replace_phone)
         assertEquals(listOf("ask bo false", "ask bo true"), calls)
-        state = ready.copy(others = emptyList())
+    }
+
+    private fun assertNobodyCanBeRemoved() {
         assertShown(text(R.string.remove_member), 0)
         assertShown(text(R.string.replace_phone), 0)
+    }
+
+    private fun openBo() = compose.onNodeWithText("Bo").performScrollTo().performClick()
+
+    private fun choose(
+        @StringRes id: Int,
+    ) = compose.onNodeWithText(text(id)).performClick()
+
+    @Test
+    fun theChoicesForSomeoneCloseWhenTheyHaveBeenRemovedMeanwhile() {
+        openBo()
+        assertShown(text(R.string.remove_member))
+        screen.emulateSavedInstanceStateRestore()
+        assertShown(text(R.string.remove_member))
+        state = ready.copy(others = emptyList())
+        assertNobodyCanBeRemoved()
+        assertEquals(emptyList<String>(), calls)
     }
 
     @Test
@@ -155,7 +178,7 @@ class HouseholdContentTest {
 
     @Test
     fun aNewNameIsStillThereAfterAndroidHasEndedTheApp() {
-        tap(R.string.change_name)
+        compose.onNodeWithText(text(R.string.name_and_me, "Ann")).performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("Anna")
         screen.emulateSavedInstanceStateRestore()
         compose.onNodeWithText(text(R.string.save)).performClick()
@@ -164,7 +187,7 @@ class HouseholdContentTest {
 
     @Test
     fun anEmptyNameCanNotBeSaved() {
-        tap(R.string.change_name)
+        compose.onNodeWithText(text(R.string.name_and_me, "Ann")).performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement(" ")
         assertShown(text(R.string.name_problem))
         compose.onNodeWithText(text(R.string.save)).assertIsNotEnabled()
@@ -179,7 +202,9 @@ class HouseholdContentTest {
 
     @Test
     fun aPhoneInTheWrongHouseholdIsToldWhatToDo() {
+        tap(R.string.wrong_household)
         assertShown(text(R.string.wrong_household_help))
+        choose(R.string.close)
         state = ready.copy(invite = invite)
         assertShown(text(R.string.invite_has_household))
     }
@@ -187,13 +212,14 @@ class HouseholdContentTest {
     @Test
     fun onlyOneThingHappensAtATime() {
         isWorking = true
-        for (button in listOf(
-            R.string.change_name,
-            R.string.remove_member,
-            R.string.replace_phone,
-            R.string.make_invite,
-        )) {
-            compose.onNodeWithText(text(button)).performScrollTo().assertIsNotEnabled()
+        for (button in listOf(text(R.string.name_and_me, "Ann"), "Bo", text(R.string.make_invite))) {
+            compose.onNodeWithText(button).performScrollTo().assertIsNotEnabled()
+        }
+        isWorking = false
+        openBo()
+        isWorking = true
+        for (row in listOf(R.string.remove_member, R.string.replace_phone)) {
+            compose.onNodeWithText(text(row)).assertIsNotEnabled()
         }
     }
 

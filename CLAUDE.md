@@ -91,6 +91,13 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - A test lies in the package of what it tests. Helpers for several lie in `logre.app` and `logre.domain`.
 - These are packages and not Gradle modules. Split into modules when a measured build is slow because of the rest of `:app`, or when something besides the app needs a part.
 
+## How screens are built
+
+- `docs/design.md`, *How it should look*, has every value and part. `HouseholdScreen` shows how a screen uses them. The other screens move in #59 (every screen).
+- A screen is put together from the parts in `logre.app.ui`. It never sets a colour, text size, corner or spacing that isn't in `LogreTheme`, and never uses Material's own buttons, cards, dialogs or fields.
+- Use `KeepsHeight` for a line that changes above the meals, or above anything else that must not move.
+- A new part, or a new state of one, gets a sample in `PartSheets.kt`. The picture tests and the gallery draw from there.
+
 ## How it fits together
 
 - `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
@@ -111,7 +118,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `nextMeal`, `unlogged` and `lastFed` in `:domain` decide which meal stands out, whether it says *Not given yet* or *Not logged*, and when the dog was last fed. `LastFed.entry` is null while the logs don't say which one counts. Never pick one from `possible` instead.
 - `poorAppetite`, `recentChanges` and `yesterdaysMeals` in `:domain` are worked out from the record and the logs every time. Only what a person confirms is stored. The app never lowers the food by itself.
 - `foodJustBefore` in `EarlierFood.kt` is the only place that works out what the dog got before a change. It answers null when that isn't stored. Never guess instead.
-- Every write goes through `NotedWrites`, which notes it in `SavedLogs` first and keeps the note until the document has been read back. `UnsavedLog.kt` in `:domain` decides whether a write arrived and whether it may be sent again. `OnlyNotedWritesTest` fails if a class writes around it. Transactions may, because they fail offline instead of queueing.
+- Every write goes through `NotedWrites`, which notes it in `SavedLogs` first and keeps the note until the document has been read back. A meal that can't be noted is kept there too (`keepUnwritten`), so `LogKeeper` is the only place that says a meal wasn't saved. `UnsavedLog.kt` in `:domain` decides whether a write arrived and whether it may be sent again. `OnlyNotedWritesTest` fails if a class writes around it. Transactions may, because they fail offline instead of queueing.
 - The phone's own copy includes changes that the server may refuse, so what it says is never proof of what the server had. `NotedWrite.earlier` holds the states the server may still be in.
 - `ContactWatch` in `:domain` is the only place that decides whether Today is up to date. `Contacts.follow` feeds it, saves the time through `SavedContacts`, and reads everything again when the phone has slept. A new read that Today is built from must count in `TodayState.Ready.current`.
 - `HouseholdAccess` is the only place that says this phone was removed. `LocalCopy` clears the times of last contact and then Firestore's cache on the strength of it, before Firestore is used in the next start.

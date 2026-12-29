@@ -425,6 +425,56 @@ class UnsavedLogTest {
         )
     }
 
+    private fun meal(
+        slot: String,
+        at: Instant,
+    ) = mealWrite(at).copy(path = "$DOG/meals/2026-12-28_$slot")
+
+    @Test
+    fun `logs that never left the phone are all told about, until the same meal is logged`() {
+        val breakfast = log("breakfast", meal("a", at(0)))
+        val lunch = log("lunch", meal("b", at(1)))
+        val both = UnsavedLogs().neverSent(breakfast).neverSent(lunch)
+        assertEquals(listOf("breakfast", "lunch"), both.told("ann").map { it.log.id })
+        assertTrue(both.told("ann").all { it.reason == ToldLog.Reason.LOST })
+        assertFalse(both.hasWaiting)
+        assertEquals(both, both.neverSent(breakfast))
+
+        val again = both.noted(log("again", meal("a", at(2))))
+        assertEquals(listOf("lunch"), again.told("ann").map { it.log.id })
+        val twice = both.neverSent(log("twice", meal("a", at(2))))
+        assertEquals(listOf("lunch", "twice"), twice.told("ann").map { it.log.id })
+    }
+
+    @Test
+    fun `a log that never left the phone replaces nothing that is still on its way`() {
+        val sent = log("sent", mealWrite(at(0)))
+        val undo = log("undo", change(at(1), sent.writes.single().after, deletedAt, at(1)))
+        val logs = UnsavedLogs(listOf(sent)).neverSent(undo).logs
+        assertEquals(sent, logs.first())
+        assertTrue(logs.first().isWaiting)
+        assertEquals(UnsavedLog.State.LOST, logs.last().state)
+        val lost = UnsavedLogs(listOf(sent.copy(state = UnsavedLog.State.LOST)))
+        assertEquals(listOf("later"), lost.neverSent(log("later", mealWrite(at(5)))).logs.map { it.id })
+
+        val again = log("again", weight("w", at(5)))
+        val waiting = UnsavedLogs(listOf(log("first", weight("w", at(0)))))
+        assertEquals(listOf("first", "again"), waiting.neverSent(again).logs.map { it.id })
+        assertEquals(listOf("again"), waiting.noted(again).logs.map { it.id })
+    }
+
+    @Test
+    fun `a log that never left the phone can be sent again, but not over what somebody has written since`() {
+        val logs = UnsavedLogs().neverSent(log("meal", mealWrite(at(0)))).again("meal", at(9))
+        val again = logs.logs.single()
+        assertEquals(UnsavedLog.State.AGAIN, again.state)
+        assertTrue(again.canBeWrittenOver(mapOf(MEAL to null)))
+        val bos = document("bo", at(3), "date" to "2026-12-28", "entries" to mapOf("bo" to entry(at(3))))
+        assertTrue(again.canBeWrittenOver(mapOf(MEAL to bos)))
+        val anns = document("ann", at(3), "date" to "2026-12-28", "entries" to mapOf("ann" to entry(at(3))))
+        assertFalse(again.canBeWrittenOver(mapOf(MEAL to anns)))
+    }
+
     @Test
     fun `only what is lost can be sent again`() {
         val states = UnsavedLog.State.entries - lost
