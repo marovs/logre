@@ -2,6 +2,8 @@ package logre.app.start
 
 import android.content.Context
 import android.graphics.drawable.InsetDrawable
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertCountEquals
@@ -34,6 +36,7 @@ class StartPagesTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private lateinit var back: OnBackPressedDispatcher
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     private fun show(page: @Composable () -> Unit) = compose.setContent { LogreTheme { page() } }
@@ -67,6 +70,18 @@ class StartPagesTest {
         dogs().assertCountEquals(1)
         text(R.string.joined).assertIsDisplayed()
         text(R.string.go_to_today).performClick()
+        assertEquals(1, taps)
+    }
+
+    @Test
+    fun backAlsoLeadsPastTheWelcome() {
+        var taps = 0
+        show {
+            JoinedScreen { taps++ }
+            back = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+        }
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitForIdle()
         assertEquals(1, taps)
     }
 

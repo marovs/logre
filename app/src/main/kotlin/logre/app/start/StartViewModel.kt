@@ -13,7 +13,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -53,6 +52,7 @@ class StartViewModel(
 ) : ViewModel() {
     private val attempts = MutableStateFlow(0)
     private val openStep = saved.savedValue<StartStep>("step")
+    private val lastJoinedAt = saved.savedValue<Long>("joinedAt")
     private val running = MutableStateFlow<Job?>(null)
     private val lastProblem = MutableStateFlow<Int?>(null)
 
@@ -76,13 +76,19 @@ class StartViewModel(
         val read = state.filterIsInstance<StartState.Read>().map { it.household }
         viewModelScope.launch { offerToFinish(read.first()) }
         viewModelScope.launch {
-            read
-                .map { (it as? SavedHousehold.Present)?.joinedAt }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect { if (it != null) open(if (it == FOUNDED_HERE) null else StartStep.JOINED) }
+            var isAtStart = true
+            read.map { (it as? SavedHousehold.Present)?.joinedAt }.distinctUntilChanged().collect { joinedAt ->
+                val isNew = if (isAtStart) gotInMeanwhile(joinedAt) else joinedAt != null
+                if (isNew) open(if (joinedAt == FOUNDED_HERE) null else StartStep.JOINED)
+                isAtStart = false
+                lastJoinedAt.value = joinedAt
+            }
         }
     }
+
+    /** Android may end the app while the server answers. Without this, the form asks for the code once more. */
+    private fun gotInMeanwhile(joinedAt: Long?) =
+        openStep.value == StartStep.JOIN && joinedAt != null && joinedAt != lastJoinedAt.value
 
     /** Never founds without a tap, because the person may have given it up. */
     private fun offerToFinish(household: SavedHousehold) {

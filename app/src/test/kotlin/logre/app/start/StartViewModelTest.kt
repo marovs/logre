@@ -219,6 +219,29 @@ class StartViewModelTest {
         }
 
     @Test
+    fun `a join that got through while Android ended the app is told about at the next start`() =
+        runTest {
+            StartViewModel(FakeHouseholds(), saved).open(StartStep.JOIN)
+            val joined = FakeHouseholds().present()
+            assertEquals(StartStep.JOINED, StartViewModel(FakeHouseholds(joined), saved).step.value)
+        }
+
+    @Test
+    fun `whoever types a new code after losing access keeps the form when Android ends the app`() =
+        runTest {
+            val lost = FakeHouseholds().present()
+            StartViewModel(FakeHouseholds(lost), saved).open(StartStep.JOIN)
+            assertEquals(StartStep.JOIN, StartViewModel(FakeHouseholds(lost), saved).step.value)
+        }
+
+    @Test
+    fun `a phone that has been in use for a while is told nothing at the start`() =
+        runTest {
+            val household = FakeHouseholds().present()
+            assertNull(StartViewModel(FakeHouseholds(household), saved).step.value)
+        }
+
+    @Test
     fun `whoever starts a household goes straight to it`() =
         runTest {
             val viewModel = StartViewModel(FakeHouseholds(), saved)
