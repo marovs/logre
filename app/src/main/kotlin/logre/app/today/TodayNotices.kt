@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.ui.ButtonKind
 import logre.app.ui.ButtonRow
+import logre.app.ui.FormProblem
 import logre.app.ui.LogreButton
 import logre.app.ui.Message
 import logre.app.ui.MessageKind
@@ -27,8 +28,11 @@ import logre.app.ui.mealName
 import logre.app.ui.time
 import logre.domain.dog.Dog
 import logre.domain.dog.LifeStage
+import logre.domain.dog.WeightOutcome
+import logre.domain.dog.WeightQuestion
 import logre.domain.dog.expectedOn
 import logre.domain.dog.newestWeight
+import logre.domain.dog.questionWithoutAnswer
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.ServedFood
@@ -73,6 +77,7 @@ private fun Change(
     val title =
         when (change) {
             is PlanChange.MealsTomorrow -> R.string.meals_changed
+            is PlanChange.WeightNotUsed -> R.string.a_weight_not_used
             is PlanChange.WeightChanged -> R.string.a_weight_changed
             is PlanChange.SettingChanged -> R.string.a_setting_changed
             is PlanChange.BySetting -> if (change.isFoodChanged) R.string.food_changed else R.string.a_setting_changed
@@ -106,6 +111,21 @@ private fun Change(
                 canUndo = shown.record.undo(change) != null
                 Text(stringResource(change.event.text(), kilos(change.weight.grams)))
                 BeforeAndAfter(withUsedBefore(change), change.after)
+                if (change.event == WeightEvent.REFUSED) WeighAgain(shown.record.questionWithoutAnswer(change.weight))
+            }
+            is PlanChange.WeightNotUsed -> {
+                isUndone = false
+                canUndo = shown.record.undo(change) != null
+                val grams = kilos(change.weight.grams)
+                val inUse = change.inUseGrams?.let { kilos(it) }
+                Text(
+                    if (inUse == null) {
+                        stringResource(R.string.weight_not_used_none, grams)
+                    } else {
+                        stringResource(R.string.weight_not_used, grams, inUse)
+                    },
+                )
+                WeighAgain(change.question)
             }
             is PlanChange.WeightChanged -> {
                 isUndone = false
@@ -123,7 +143,7 @@ private fun Change(
             is PlanChange.FoodCorrected -> {
                 isUndone = false
                 canUndo = false
-                Text(stringResource(R.string.food_corrected, change.food.name))
+                Text(stringResource(R.string.one_food_changed, change.food.name))
             }
         }
         change.by?.let { Small(stringResource(R.string.changed_by, person(state, it))) }
@@ -137,6 +157,13 @@ private fun Change(
             LogreButton(stringResource(R.string.close), { actions.close(change) }, kind = ButtonKind.TEXT)
         }
     }
+}
+
+/** The advice from the [question], which would otherwise go away with a no. */
+@Composable
+private fun WeighAgain(question: WeightQuestion?) {
+    if (question?.outcome != WeightOutcome.HELD_LOWER) return
+    FormProblem(stringResource(R.string.weigh_again))
 }
 
 private fun WeightEvent.text() =

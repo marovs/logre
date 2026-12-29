@@ -32,9 +32,11 @@ import logre.domain.dog.FoodMix
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightQuestion
+import logre.domain.dog.answer
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.dog.stored
+import logre.domain.dog.weightQuestion
 import logre.domain.dog.with
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
@@ -65,6 +67,7 @@ class TodayContentTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val fedAt = today.atTime(17, 5).toInstant(ZoneOffset.UTC)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val calls = mutableListOf<String>()
 
@@ -198,7 +201,7 @@ class TodayContentTest {
     }
 
     private fun logged(vararg people: String) =
-        Meal(MealKey(today, "c"), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index) })
+        Meal(MealKey(today, "c"), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index, fedAt) })
 
     @Test
     fun aLogCarriesTheNameOfSomeoneWhoHasBeenRemoved() {
@@ -342,6 +345,15 @@ class TodayContentTest {
         val questions = listOf(R.string.weight_needs_answer, R.string.adult_weight_question, R.string.eats_less)
         val places = (questions + R.string.food_changed).map { top(it) }
         assertEquals(places.sorted(), places)
+        showNo(waiting)
+        state = (state as TodayState.Ready).shown!!.with { it.copy(appetite = poor, asksAboutAdultWeight = true) }
+        val withNo =
+            listOf(
+                R.string.adult_weight_question,
+                R.string.eats_less,
+                R.string.a_weight_not_used,
+            ).map { top(it) }
+        assertEquals(withNo.sorted(), withNo)
     }
 
     @Test
@@ -598,6 +610,73 @@ class TodayContentTest {
         assertEquals(listOf("undo change"), calls)
     }
 
+    private fun showNo(
+        before: DogRecord,
+        now: DogRecord.() -> DogRecord = { this },
+    ) {
+        val question = checkNotNull(before.weightQuestion)
+        val no = before.with(checkNotNull(before.answer(question, use = false, before)).stored("bo", justNow)).now()
+        val changes = no.recentChanges(today, justNow).filterIsInstance<PlanChange.WeightNotUsed>()
+        assertEquals(1, changes.size)
+        state = ready(no).run { copy(shown = shown!!.copy(changes = changes)) }
+    }
+
+    @Test
+    fun aNoToALowerWeightSaysWhatIsUsedAndKeepsTheAdvice() {
+        showNo(waiting)
+        assertShown(text(R.string.a_weight_not_used))
+        assertShown(text(R.string.weight_not_used, text(R.string.kilos, "3.2"), text(R.string.kilos, "3.47")))
+        assertShown(text(R.string.weigh_again))
+        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(text(R.string.weight_needs_answer), 0)
+        assertShown(text(R.string.food_changed), 0)
+        assertGramsShown(6)
+        tap(R.string.undo)
+        tap(R.string.close)
+        assertEquals(listOf("undo change", "close change"), calls)
+    }
+
+    @Test
+    fun aNoToAnotherWeightThanALowerOneGivesNoAdviceAboutWeightLoss() {
+        showNo(puppy.copy(weights = puppy.weights + Weight("gain", 6_500, later, later)))
+        assertShown(text(R.string.weight_not_used, text(R.string.kilos, "6.5"), text(R.string.kilos, "3.47")))
+        assertShown(text(R.string.weigh_again), 0)
+        showNo(puppy.copy(weights = listOf(puppy.weights.single().copy(grams = 34_700))))
+        assertShown(text(R.string.weight_not_used_none, text(R.string.kilos, "34.7")))
+        assertShown(text(R.string.stopped_no_weight))
+        assertShown(text(R.string.weigh_again), 0)
+    }
+
+    @Test
+    fun aNoThatCannotOnlyBeAskedAgainLeadsToTheDog() {
+        val late = Weight("late", 3_600, later.minusSeconds(60), justNow, usedBefore = emptyList())
+        showNo(waiting) { copy(weights = weights + late) }
+        assertShown(text(R.string.weight_not_used, text(R.string.kilos, "3.2"), text(R.string.kilos, "3.6")))
+        assertShown(text(R.string.weigh_again))
+        assertShown(text(R.string.undo), 0)
+        tap(R.string.close)
+        compose.onNodeWithText(text(R.string.open_dog, puppy.dog.name)).performScrollTo().performClick()
+        assertEquals(listOf("close change", "dogs ${puppy.dog.id}"), calls)
+    }
+
+    @Test
+    fun aLowerWeightThatWasUsedKeepsTheAdviceWhenItIsRefused() {
+        val approved =
+            waiting.with(
+                checkNotNull(waiting.changeWeight(waiting.weights.last().decided(true)))
+                    .stored("ann", justNow.minusSeconds(60)),
+            )
+        val no =
+            approved.with(
+                checkNotNull(approved.changeWeight(approved.weights.last().decided(false))).stored("bo", justNow),
+            )
+        val changes = no.recentChanges(today, justNow)
+        state = ready(no).run { copy(shown = shown!!.copy(changes = changes)) }
+        assertShown(text(R.string.food_changed))
+        assertShown(text(R.string.weigh_again))
+        assertShown(text(R.string.a_weight_not_used), 0)
+    }
+
     @Test
     fun aCorrectedWeightShowsOldAndNewWithoutUndo() {
         val after = showChange(weighed.weights.last().copy(grams = 3_400))
@@ -735,7 +814,7 @@ class TodayContentTest {
 
     private fun allLogged(last: MealEntry.State = MealEntry.State.GIVEN) =
         listOf("a", "b", "c").map { slot ->
-            val entry = Samples.given("bo", 60).copy(state = if (slot == "c") last else MealEntry.State.GIVEN)
+            val entry = Samples.given("bo", 60, fedAt).copy(state = if (slot == "c") last else MealEntry.State.GIVEN)
             Meal(MealKey(today, slot), listOf(entry))
         }
 

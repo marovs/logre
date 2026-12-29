@@ -1,12 +1,15 @@
 package logre.app
 
 import androidx.compose.runtime.Composable
+import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.flowOf
 import logre.app.data.LogKeeper
 import logre.app.data.Member
 import logre.app.data.NewInvite
 import logre.app.data.Session
 import logre.app.data.Unsaved
+import logre.app.data.fields
+import logre.app.data.plain
 import logre.app.dog.DogActions
 import logre.app.dog.DogContent
 import logre.app.dog.DogForm
@@ -15,6 +18,15 @@ import logre.app.dog.DogNews
 import logre.app.dog.DogNotice
 import logre.app.dog.DogState
 import logre.app.dog.WeightContent
+import logre.app.food.AmountForm
+import logre.app.food.Bag
+import logre.app.food.FoodActions
+import logre.app.food.FoodContent
+import logre.app.food.FoodFields
+import logre.app.food.FoodForm
+import logre.app.food.FoodState
+import logre.app.food.MealsForm
+import logre.app.food.SharesForm
 import logre.app.household.HouseholdActions
 import logre.app.household.HouseholdContent
 import logre.app.household.HouseholdState
@@ -23,16 +35,42 @@ import logre.app.start.ChooseScreen
 import logre.app.start.FoundScreen
 import logre.app.start.JoinScreen
 import logre.app.start.JoinedScreen
+import logre.app.today.AdultForm
+import logre.app.today.AdultFormScreen
+import logre.app.today.DayQuestion
+import logre.app.today.MealFields
+import logre.app.today.MealForm
+import logre.app.today.TodayActions
+import logre.app.today.TodayContent
+import logre.app.today.TodayState
+import logre.app.today.at
+import logre.app.ui.BarePage
+import logre.app.ui.Now
 import logre.app.ui.PartSheet
 import logre.app.ui.PhoneSetup
 import logre.app.ui.Pictures
 import logre.app.ui.StartLoading
+import logre.app.unsaved.UnsavedDialog
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
 import logre.domain.dog.AdultWeightQuestion
+import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Setting
+import logre.domain.dog.SettingValue
+import logre.domain.food.BagCheck
+import logre.domain.food.BagReading
+import logre.domain.food.Food
 import logre.domain.food.Undoable
+import logre.domain.food.undoable
 import logre.domain.household.InviteCode
+import logre.domain.meal.Meal
+import logre.domain.meal.MealEntry
+import logre.domain.meal.MealKey
+import logre.domain.meal.mealToLog
+import logre.domain.unsaved.NotedWrite
+import logre.domain.unsaved.ToldLog
+import logre.domain.unsaved.UnsavedLog
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
@@ -46,7 +84,13 @@ import java.time.ZoneOffset
 internal class ScreenPicturesTest(
     setup: PhoneSetup,
 ) : Pictures(setup) {
-    override val withFields = setOf("start-found", "start-join", "dog-new", "dog-form", "dog-form-waits")
+    override val withFields =
+        setOf("start-found", "start-join", "dog-new", "dog-form", "dog-form-waits") + formsWithFields
+
+    private val formsWithFields
+        get() =
+            setOf("food-new", "food-form", "food-shares", "food-meals", "food-amount", "food-amount-waits") +
+                setOf("meal-new", "meal-logged", "meal-change", "meal-waits", "adult")
 
     private val joined = Instant.parse("2026-12-28T12:00:00Z")
     private val household =
@@ -58,7 +102,8 @@ internal class ScreenPicturesTest(
             invite = null,
             joined = null,
             sent = true,
-            current = true,
+            contact = Contact.UpToDate,
+            today = LocalDate.of(2026, 12, 28),
             incomplete = false,
         )
     private val invite = NewInvite(checkNotNull(InviteCode.from("ABCD-EFGH-2345")), joined.plusSeconds(3_600))
@@ -140,6 +185,151 @@ internal class ScreenPicturesTest(
         DogFormScreen(DogForm(household.session, today, before), now, today, canSave, { _, _ -> }, {}, {})
     }
 
+    private fun food(
+        id: String,
+        state: FoodState.Ready,
+        refused: Boolean = false,
+    ) = sheet("food-$id") {
+        val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
+        Frame(nothingLost, bar) { FoodContent(state, refused, nothing<FoodActions>(), {}, {}) }
+    }
+
+    private fun food(record: DogRecord = ada) =
+        FoodState.Ready(household.session, record, today, sent = true, contact = Contact.UpToDate)
+
+    private fun DogRecord.with(vararg values: SettingValue) =
+        copy(settings = settings + values.mapIndexed { index, value -> Setting("new$index", value, joined, joined) })
+
+    private fun foodForm(
+        id: String,
+        kind: FoodForm.Kind,
+        food: Food? = null,
+        now: DogRecord? = ada,
+    ) = sheet("food-$id") {
+        val form = FoodForm(kind, household.session, ada, food)
+        val shown = now?.let { Now(it, today) }
+        when (kind) {
+            FoodForm.Kind.FOOD -> FoodFields(form, shown, {}, { _, _, _ -> }, {}, {})
+            FoodForm.Kind.SHARES -> SharesForm(form, shown, {}, {}, {})
+            FoodForm.Kind.MEALS -> MealsForm(form, shown, {}, {}, {})
+            FoodForm.Kind.AMOUNT -> AmountForm(form, shown, {}, {}, {})
+        }
+    }
+
+    private fun mealForm(
+        id: String,
+        state: TodayState.Ready?,
+        entry: MealEntry? = null,
+    ) = sheet("meal-$id") {
+        val shown = checkNotNull((state ?: Samples.ready(ada, today)).shown).meals.first()
+        val meal = ada.mealToLog(shown, entry, "ann", joined)
+        MealFields(MealForm(household.session, "Ada", meal, emptySet()), state, { joined }, {}, {}, {}, {})
+    }
+
+    private fun logged(entry: MealEntry): TodayState.Ready {
+        val key = MealKey(today, "a")
+        return Samples.ready(ada, today, listOf(Meal(key, listOf(entry))))
+    }
+
+    @Test
+    fun theFoodLooksAndWorksAsDecided() {
+        val bag = BagReading(gramsPerDay = 90, dogGrams = 3_470, readOn = today)
+        val old = ada.foods.last().copy(id = "old", name = "Old test", deleted = true, updatedAt = joined)
+        val less = ada.with(Amount.Calculated(-10)).let { it.copy(foods = it.foods + old) }
+        val given = Samples.given("bo", 60, joined)
+        assertLookAndWorkAsDecided(
+            listOf(
+                food("page", food()),
+                food("undo", food(less).copy(undoable = less.undoable(today, joined.plusSeconds(60)))),
+                sheet("food-bag") {
+                    BarePage {
+                        for ((plan, isOld) in listOf(450.0 to false, 340.0 to false, 340.0 to true)) {
+                            Bag(BagCheck(ada.foods.first(), bag, 342.0, plan, 497.0, false, isOld)) {}
+                        }
+                    }
+                },
+                food("offline", food().copy(sent = false, contact = this.old), refused = true),
+                food("none", food(ada.copy(foods = emptyList(), settings = ada.settings.take(2)))),
+                foodForm("new", FoodForm.Kind.FOOD),
+                foodForm("form", FoodForm.Kind.FOOD, ada.foods.first()),
+                foodForm("shares", FoodForm.Kind.SHARES),
+                foodForm("meals", FoodForm.Kind.MEALS),
+                foodForm("amount", FoodForm.Kind.AMOUNT, now = less),
+                foodForm("amount-waits", FoodForm.Kind.AMOUNT, now = null),
+                mealForm("new", Samples.ready(ada, today)),
+                mealForm("logged", logged(given)),
+                mealForm("change", logged(given), given),
+                mealForm("waits", state = null),
+                sheet(
+                    "adult",
+                ) { AdultFormScreen(AdultForm(household.session, ada), Samples.ready(ada, today), {}, {}, {}) },
+            ),
+        )
+    }
+
+    private fun today(
+        id: String,
+        state: TodayState,
+        logs: LogKeeper = nothingLost,
+        question: DayQuestion? = null,
+    ) = sheet("today-$id") {
+        Frame(logs, @Composable { PartBar(Part.TODAY, "Ada") {} }) {
+            TodayContent(state, false, nothing<TodayActions>(), {}, {}, {}, question)
+        }
+    }
+
+    /** At 11:40, after breakfast. */
+    private fun day(
+        record: DogRecord = ada,
+        vararg logs: MealEntry = arrayOf(givenAt(7)),
+    ) = Samples.ready(record, today, listOf(Meal(MealKey(today, "a"), logs.toList()))) {
+        at(today.atTime(11, 40).toInstant(ZoneOffset.UTC))
+    }
+
+    private fun givenAt(
+        hour: Int,
+        by: String = "bo",
+    ) = Samples.given(by, 37, today.atTime(hour, 5).toInstant(ZoneOffset.UTC))
+
+    private val newWeight =
+        NotedWrite(
+            "households/home/dogs/Ada/weights/second",
+            NotedWrite.Kind.NEW,
+            heavier
+                .fields("ann", Timestamp(joined))
+                .plus(listOf("createdAt", "updatedAt").associateWith { Timestamp(joined) })
+                .plus(listOf("createdBy", "updatedBy").associateWith { "ann" })
+                .mapKeys { listOf(it.key) }
+                .mapValues { it.value.plain() },
+        )
+    private val lost =
+        ToldLog(
+            UnsavedLog("id", "ann", "home", joined, ZoneOffset.UTC, listOf(newWeight), UnsavedLog.State.LOST, "Ada"),
+            ToldLog.Reason.LOST,
+        )
+
+    private val oneLost =
+        object : LogKeeper by nothingLost {
+            override fun observe() = flowOf(Unsaved(listOf(lost)))
+        }
+
+    @Test
+    fun todayLooksAndWorksAsDecided() {
+        val meals = checkNotNull(day().shown).meals
+        assertLookAndWorkAsDecided(
+            listOf(
+                today("page", day()),
+                today("several", day(ada, givenAt(7), givenAt(8, by = "ann"))),
+                today("asks", day(ada.copy(weights = ada.weights + heavier.copy(grams = 3_000)))),
+                today("offline", day().copy(sent = false, contact = old)),
+                today("none", day().copy(dogs = emptyList(), shown = null)),
+                today("which-day", day(), question = DayQuestion("Ada", meals.last(), meals.last(), joined)),
+                today("unsaved", day(), oneLost),
+                sheet("unsaved-dialog") { UnsavedDialog(listOf(lost), {}, {}) {} },
+            ),
+        )
+    }
+
     @Test
     fun theDogLooksAndWorksAsDecided() =
         assertLookAndWorkAsDecided(
@@ -178,7 +368,7 @@ internal class ScreenPicturesTest(
                 sheet("start-loading") { StartLoading(lasts = true) },
                 household("people", household),
                 household("invite", household.copy(invite = invite)),
-                household("offline", household.copy(sent = false, current = false, incomplete = true)),
+                household("offline", household.copy(sent = false, contact = old, incomplete = true)),
                 household("removing", household, removal = Removal("bo", "Bo", replacesPhone = false)),
                 household("lost", HouseholdState.AccessLost),
             ),

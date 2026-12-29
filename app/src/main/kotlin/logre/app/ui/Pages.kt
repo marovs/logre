@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -117,9 +118,19 @@ internal fun Page(
     scroll: PageScroll = rememberPageScroll(),
     line: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) = Scaffold(modifier, topBar = { TitleBar(title, onBack, subtitle) }) { padding ->
+) = PageFrame(title, onBack, subtitle, modifier) { padding ->
     PageContent(Modifier.padding(padding), scroll, line, content)
 }
+
+/** Only the title, for a page that scrolls in its own way, as Today does. */
+@Composable
+internal fun PageFrame(
+    title: String,
+    onBack: (() -> Unit)?,
+    subtitle: String?,
+    modifier: Modifier = Modifier,
+    content: @Composable (PaddingValues) -> Unit,
+) = Scaffold(modifier, topBar = { TitleBar(title, onBack, subtitle) }, content = content)
 
 /** How far a page has been scrolled, and when it last moved by itself, which the tap guard must know. */
 internal class PageScroll(
@@ -132,6 +143,15 @@ internal class PageScroll(
         if (state.value == 0 || state.isScrollInProgress) return
         movedAt = SystemClock.uptimeMillis()
         state.scrollTo(0)
+    }
+
+    /** When the page gets shorter than where it stands, it moves up under the finger. */
+    suspend fun noticesWhenCutShort() {
+        var before = state.value
+        snapshotFlow { state.value to state.maxValue }.collect { (now, end) ->
+            if (before > end) movedAt = SystemClock.uptimeMillis()
+            before = now
+        }
     }
 }
 
@@ -148,6 +168,7 @@ internal fun rememberPageScroll(
     val state = rememberScrollState()
     val scroll = remember(state) { PageScroll(state) }
     val warnsNow by rememberUpdatedState(warns)
+    LaunchedEffect(scroll) { scroll.noticesWhenCutShort() }
     LaunchedEffect(scroll) {
         val warned = warnsAtOnce || withTimeoutOrNull(1.seconds) { snapshotFlow { warnsNow }.first { it } } == true
         if (warned) scroll.toTop()
@@ -329,15 +350,6 @@ internal fun NoDogYet(
     hasLogresDog = hasLogresDog,
 ) {
     LogreButton(stringResource(R.string.add_dog), onAdd, kind = ButtonKind.FILLED, isLarge = true)
-}
-
-@Composable
-internal fun Section(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) = LogreCard {
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-    content()
 }
 
 @Composable

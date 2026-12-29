@@ -136,6 +136,7 @@ private fun Buttons() =
         val save = stringResource(R.string.save)
         LogreButton(save, {}, Modifier.fillMaxWidth(), ButtonKind.FILLED, isLarge = true)
         LogreButton(save, {}, Modifier.fillMaxWidth(), ButtonKind.FILLED, isLarge = true, isSaving = true)
+        MainCardButton(stringResource(R.string.mark_given), {}, kind = ButtonKind.FILLED)
         QuickButton(stringResource(R.string.sample_toilet), stringResource(R.string.sample_toilet_ago), {})
         Row {
             LogreIconButton(R.drawable.ic_arrow_back, stringResource(R.string.back), {})

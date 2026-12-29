@@ -20,10 +20,12 @@ data class Weight(
     val decidedAt: Instant? = null,
     /** The latest changes of this weight that gave another weight in use. Null when nobody noted it. Never decides the food. */
     val usedBefore: List<UsedBefore>? = null,
-) : Serializable {
+) : Versioned {
     init {
         require(grams in VALID_GRAMS) { "Invalid weight: $grams g" }
     }
+
+    override val version get() = Version(id, changedAt, changedBy)
 
     val use: Boolean? get() = decision?.takeIf { it.grams == grams }?.use
 }

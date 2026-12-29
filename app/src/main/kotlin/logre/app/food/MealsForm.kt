@@ -1,23 +1,26 @@
 package logre.app.food
 
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
+import logre.app.ui.ButtonRow
+import logre.app.ui.CardTextButton
 import logre.app.ui.Choice
 import logre.app.ui.Field
-import logre.app.ui.FormProblem
+import logre.app.ui.FormMistake
+import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard
 import logre.app.ui.Now
 import logre.app.ui.TimeField
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.label
 import logre.app.ui.mealName
 import logre.app.ui.rememberTyped
@@ -46,7 +49,23 @@ internal fun MealsForm(
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
     val title = stringResource(if (saved == null) R.string.choose_meals else R.string.change_meals)
-    FoodPage(title, form, now, typed, onClose, { meals(it) }) {
+    val isWrong = isChecked && problem != null
+    val isSumWrong = isWrong && problem == MealSlotsProblem.SUM
+    FoodPage(
+        title,
+        form,
+        now,
+        typed,
+        onSave = {
+            isChecked = true
+            if (problem == null) onSave(draft)
+        },
+        onTryAgain,
+        onClose,
+        value = { meals(it) },
+        isWrong,
+        mistake = if (isWrong && !isSumWrong) stringResource(R.string.form_has_problems) else null,
+    ) {
         Text(stringResource(R.string.meals_help))
         if (saved != null) Text(stringResource(R.string.meals_from_tomorrow))
         for (slot in draft.slots) {
@@ -61,19 +80,14 @@ internal fun MealsForm(
                 )
             }
         }
-        if (draft.slots.size < MOST_MEALS) {
-            OutlinedButton(onClick = { draft = draft.plusMeal() }) { Text(stringResource(R.string.add_meal)) }
+        ButtonRow {
+            if (draft.slots.size < MOST_MEALS) {
+                LogreButton(stringResource(R.string.add_meal), { draft = draft.plusMeal() })
+            }
+            LogreButton(stringResource(R.string.share_equally), { draft = draft.sharedEqually() })
         }
-        OutlinedButton(onClick = { draft = draft.sharedEqually() }) { Text(stringResource(R.string.share_equally)) }
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
-        if (isChecked && problem != null) {
-            val text = if (problem == MealSlotsProblem.SUM) R.string.sum_problem else R.string.form_has_problems
-            FormProblem(stringResource(text))
-        }
-        SaveButton(form, now, onTryAgain) {
-            isChecked = true
-            if (problem == null) onSave(draft)
-        }
+        FormMistake(if (isSumWrong) stringResource(R.string.sum_problem) else null)
     }
 }
 
@@ -115,7 +129,10 @@ private fun MealFields(
             },
         keyboard = KeyboardType.Number,
     )
-    if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.remove_meal)) }
+    if (onRemove != null) {
+        // The next meal comes where this one was.
+        CardTextButton(stringResource(R.string.remove_meal), onRemove, Modifier.ignoresTapsForOthers(slot.slotId))
+    }
 }
 
 @Composable

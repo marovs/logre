@@ -5,7 +5,7 @@ import logre.domain.contact.Contact
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.WeightQuestion
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
@@ -45,6 +45,8 @@ data class ShownDay(
     /** Yesterday's meals can still be given. */
     val isNight: Boolean = false,
     val changes: List<PlanChange> = emptyList(),
+    /** The notices that have been closed on this phone, which aren't among the [changes]. */
+    val closed: Set<String> = emptySet(),
     /** What the dog got before the first of several [changes], when that is known. */
     val foodsBefore: List<ServedFood>? = null,
     val appetite: PoorAppetite? = null,
@@ -56,7 +58,13 @@ data class ShownDay(
     val notYet: Set<MealKey> = emptySet(),
     /** [record] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
     val expected: DogRecord = record,
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
+)
+
+/** What decides whether a dog is marked in the switcher. */
+data class LoggedDog(
+    val record: DogRecord,
+    val logged: List<Meal>,
 )
 
 /** What follows the clock while the day is on the screen. */
@@ -107,7 +115,7 @@ data class AdultForm(
     /** The newest that the person has been told about. */
     val seen: LifeStage? = before.lifeStage,
     /** What this person's own changes were built on, and are back at if they are never stored. */
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     /** The person has pressed save once, and been told what has changed. */
@@ -133,10 +141,12 @@ sealed interface TodayState {
         /** By user ID. Those who can feed the dog now. */
         val active: List<String>,
         val sent: Boolean,
-        /** About the dog that is shown and what the household has. The other dogs in [needsAnswer] don't count. */
+        /** About the dog that is shown and what the household has. What was read about [several] dogs doesn't count. */
         val contact: Contact,
         val incomplete: Boolean,
-        /** By dog ID, and only with several dogs. A dog without anything here may just not have been read. */
+        /** By dog ID, and only those that have been read. Empty in a household with one dog. */
+        val several: Map<String, LoggedDog> = emptyMap(),
+        /** By dog ID, worked out from [several]. A dog without anything here may just not have been read. */
         val needsAnswer: Map<String, Set<NeedsAnswer>> = emptyMap(),
     ) : TodayState {
         /** Everything was read from the server. Otherwise something may be missing or out of date. */

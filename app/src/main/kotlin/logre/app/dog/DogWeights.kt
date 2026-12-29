@@ -30,13 +30,12 @@ import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.kilos
 import logre.app.ui.rememberSaved
 import logre.domain.dog.DogRecord
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.kilosText
 import logre.domain.dog.outcomeOf
-import logre.domain.dog.version
 import logre.domain.food.PlanChange
 import java.io.Serializable
 import java.time.LocalDate
@@ -142,9 +141,9 @@ internal fun Weights(
     }
 }
 
-private data class ShownWeight(
+internal data class ShownWeight(
     val weight: Weight,
-    val under: Set<Version>,
+    val under: Set<Versioned>,
 ) : Serializable
 
 @Composable

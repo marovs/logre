@@ -77,6 +77,7 @@ class StillMealsTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val fedAt = today.atTime(17, 5).toInstant(ZoneOffset.UTC)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val later = puppy.dog.createdAt.plusSeconds(86_400)
 
@@ -96,7 +97,7 @@ class StillMealsTest {
         slotId: String = "c",
     ): ShownMeal {
         val key = MealKey(today.minusDays(daysAgo), slotId)
-        val meal = Meal(key, listOf(Samples.given("ann", 60), Samples.given("bo", 61)))
+        val meal = Meal(key, listOf(Samples.given("ann", 60, fedAt), Samples.given("bo", 61, fedAt)))
         return puppy.mealsOn(key.date, listOf(meal)).single { it.meal.key == key }
     }
 
@@ -123,11 +124,22 @@ class StillMealsTest {
         return ready(record) { copy(changes = record.recentChanges(today, now).filter { it.at == now }) }
     }
 
+    /** Bo says no to a weight that waited, which changes no food. */
+    private fun saidNo(): TodayState.Ready {
+        val now = later.plusSeconds(60)
+        val record =
+            waiting.with(checkNotNull(waiting.changeWeight(waiting.weights.last().decided(false))).stored("bo", now))
+        return ready(record) {
+            copy(changes = record.recentChanges(today, now).filterIsInstance<PlanChange.WeightNotUsed>())
+        }
+    }
+
     private val unknown = PlanChange.WeightChanged(weighed.weights.last())
 
     private val messages =
         mapOf(
             "a refused weight" to refusedWeight(),
+            "a no to a weight that waited" to saidNo(),
             "a weight that nobody noted" to ready(weighed) { copy(changes = listOf(unknown)) },
             "a change" to ready { copy(changes = changes(1)) },
             "three changes" to ready { copy(changes = changes(3), foodsBefore = foods) },
@@ -313,6 +325,20 @@ class StillMealsTest {
         compose.onNode(hasText(text(R.string.not_saved))).assertIsDisplayed()
     }
 
+    @Test
+    fun noMealMovesWhenAQuestionAboutAWeightBecomesNewsAndBack() {
+        showOnASmallPhone(fontScale = 1f)
+        val asks = messages.getValue("a weight that waits")
+        state = asks
+        compose.onNode(hasText(text(R.string.no_it_is_wrong))).performScrollTo()
+        val places = places()
+        state = messages.getValue("a no to a weight that waited")
+        compose.onNode(hasText(text(R.string.weigh_again))).assertExists()
+        assertEquals(places, places())
+        state = asks
+        assertEquals(places, places())
+    }
+
     private fun assertSignSays(
         text: String,
         state: TodayState,
@@ -328,6 +354,7 @@ class StillMealsTest {
 
         fun count(messages: Int) = resources.getQuantityString(R.plurals.messages_count, messages, messages)
         assertSignSays(count(1), messages.getValue("a change"))
+        assertSignSays(count(1), messages.getValue("a no to a weight that waited"))
         assertSignSays(count(1), messages.getValue("a refused weight"))
         assertSignSays(count(1), messages.getValue("a weight that nobody noted"))
         assertSignSays(count(3), messages.getValue("three changes"))

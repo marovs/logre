@@ -278,7 +278,7 @@ class FoodSavedTwiceTest {
             val draft = assertNotNull(form.food).toDraft('.').copy(bagGrams = "150", bagKilos = "3.4")
             notNoted()
             assertEquals(ChangedBy.NOBODY, viewModel.by())
-            assertFalse(form.keepsOthersChanges(ChangedBy.NOBODY))
+            assertFalse(form.keepsWhatIsStored(record()))
             viewModel.save(draft)
             assertEquals("Dry test", dry().name)
             viewModel.save(draft)

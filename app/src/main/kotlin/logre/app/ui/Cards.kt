@@ -75,6 +75,10 @@ internal fun SectionHeading(
     style = MaterialTheme.typography.titleSmall,
 )
 
+/** Between things in a dialog that aren't rows. */
+@Composable
+internal fun Divider() = HorizontalDivider()
+
 /** One card with a line between each of [rows]. */
 @Composable
 internal fun RowCard(
@@ -105,7 +109,7 @@ internal fun ListRow(
     title,
     listOfNotNull(text, value.takeIf { isTextLarge() }),
     when {
-        onClick == null -> modifier
+        onClick == null -> modifier.semantics(mergeDescendants = true) {}
         isEnabled -> modifier.ignoresTapsWhenKeyboardMoves().clickable(role = Role.Button, onClick = onClick)
         else -> modifier.clickable(enabled = false, role = Role.Button, onClick = onClick).alpha(OFF)
     },

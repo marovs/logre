@@ -1,8 +1,6 @@
 package logre.app.food
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,9 +11,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
 import logre.app.ui.Choice
 import logre.app.ui.Field
-import logre.app.ui.FormProblem
+import logre.app.ui.LogreButton
 import logre.app.ui.Now
 import logre.app.ui.Preview
+import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
@@ -55,8 +54,23 @@ internal fun FoodFields(
         text: Int,
     ) = if (isChecked && field in problems) stringResource(text) else null
 
-    val title = stringResource(if (food == null) R.string.add_food else R.string.edit_food)
-    FoodPage(title, form, now, typed, onClose, { record -> described(record.foods.find { it.id == food?.id }) }) {
+    val title = stringResource(if (food == null) R.string.add_food else R.string.change_food)
+    val isWrong = isChecked && problems.isNotEmpty()
+    FoodPage(
+        title,
+        form,
+        now,
+        typed,
+        onSave = {
+            isChecked = true
+            if (problems.isEmpty()) onSave(draft)
+        },
+        onTryAgain,
+        onClose,
+        value = { record -> described(record.foods.find { it.id == food?.id }) },
+        isWrong,
+        mistake = if (isWrong) stringResource(R.string.form_has_problems) else null,
+    ) {
         val bagNow = now?.run { record.foods.find { it.id == food?.id }?.bag }
         if (food != null && now != null && bagNow != food.bag && draft.changesBag(food)) {
             Text(stringResource(R.string.bag_replaced))
@@ -87,7 +101,7 @@ internal fun FoodFields(
         )
         Small(stringResource(R.string.energy_help))
         if (isChecked) EnergyQuestion(draft) { draft = draft.copy(unit = it) }
-        Text(stringResource(R.string.bag), style = MaterialTheme.typography.titleMedium)
+        SectionHeading(stringResource(R.string.bag))
         Small(stringResource(R.string.bag_help))
         Field(
             label = stringResource(R.string.bag_grams),
@@ -115,21 +129,17 @@ internal fun FoodFields(
                 }
             }
         }
-        if (isChecked && problems.isNotEmpty()) FormProblem(stringResource(R.string.form_has_problems))
-        SaveButton(form, now, onTryAgain) {
-            isChecked = true
-            if (problems.isEmpty()) onSave(draft)
-        }
         if (food != null && now != null) {
             if (now.record.uses(food.id)) {
                 Small(stringResource(R.string.food_in_use))
             } else {
-                TextButton(
+                LogreButton(
+                    stringResource(R.string.delete_food),
                     onClick = {
                         onSetDeleted(form.before.dog.id, food, true)
                         onClose()
                     },
-                ) { Text(stringResource(R.string.delete_food)) }
+                )
             }
         }
     }

@@ -109,7 +109,7 @@ class LogreTest {
         today = TodayViewModel(sessions, stored, meals, members, closed, contacts, clock, saved[0])
         dogs = DogViewModel(sessions, stored, contacts, clock, saved[1])
         food = FoodViewModel(sessions, stored, contacts, clock, saved[2])
-        household = HouseholdViewModel(sessions, members, clock, saved[3])
+        household = HouseholdViewModel(sessions, members, contacts, clock, saved[3])
     }
 
     @Before
@@ -623,15 +623,18 @@ class LogreTest {
         members.isCurrent.value = false
         waitForContactToBeMissed { (food.state.value as? FoodState.Ready)?.contact }
         choose(Part.HOUSEHOLD)
-        waitFor { (household.state.value as? HouseholdState.Ready)?.current == false }
+        waitForContactToBeMissed { (household.state.value as? HouseholdState.Ready)?.contact }
         choose(Part.DOG)
+        waitForContactToBeMissed { (food.state.value as? FoodState.Ready)?.contact }
         assertSeen(R.string.others_may_have_changed)
         arrow()
         compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
         waitForContactToBeMissed { (dogs.state.value as? DogState.Ready)?.contact }
         choose(Part.HOUSEHOLD)
-        assertSeen(R.string.dog_not_current)
+        waitForContactToBeMissed { (household.state.value as? HouseholdState.Ready)?.contact }
+        assertSeen(R.string.others_may_have_changed)
         choose(Part.DOG)
+        waitForContactToBeMissed { (dogs.state.value as? DogState.Ready)?.contact }
         assertSeen(R.string.others_may_have_changed)
     }
 

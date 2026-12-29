@@ -1,8 +1,6 @@
 package logre.app.dog
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
@@ -20,7 +17,7 @@ import logre.app.ui.Choice
 import logre.app.ui.DateField
 import logre.app.ui.Field
 import logre.app.ui.Form
-import logre.app.ui.LogreTheme
+import logre.app.ui.MayStopSaving
 import logre.app.ui.SectionHeading
 import logre.app.ui.TargetQuestion
 import logre.app.ui.day
@@ -28,7 +25,6 @@ import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
 import logre.app.ui.label
 import logre.app.ui.rememberTyped
-import logre.app.ui.showsMistake
 import logre.app.ui.stage
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
@@ -41,9 +37,9 @@ import logre.domain.dog.SettingValue
 import logre.domain.dog.Sex
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.asShown
+import logre.domain.dog.birthDateChangedBy
 import logre.domain.dog.changesAdultWeight
 import logre.domain.dog.changesLifeStage
-import logre.domain.dog.dogChangedBy
 import logre.domain.dog.needsAdultFields
 import logre.domain.dog.problems
 import logre.domain.dog.settingChangedBy
@@ -95,7 +91,7 @@ fun DogFormScreen(
                 onSave(draft, weight.takeIf { before == null })
             }
         },
-        canSave = canSave,
+        decidesSave = form to now,
         mistake = if (hasProblems) stringResource(R.string.form_has_problems) else null,
         obstacle = if (canSave) null else obstacle,
         isChanged = { typed.isChangedAs { it.asShown(today, before) } || typedWeight.isChanged },
@@ -212,23 +208,19 @@ private fun DogForm.news(now: DogRecord): News {
     val stage = stage(now.lifeStage)
     return News(
         birthDate =
-            New(day(now.dog.birthDate), now.dogChangedBy(shown, under, session.uid))
+            New(day(now.dog.birthDate), now.birthDateChangedBy(shown, under, session.uid))
                 .takeIf { now.dog.birthDate != shown.dog.birthDate },
         adultWeight = New(range, by { it is AdultWeight }).takeIf { now.adultWeight != shown.adultWeight },
         lifeStage = New(stage, by { it is LifeStage }).takeIf { now.lifeStage != shown.lifeStage },
     )
 }
 
-/** The form moves here when it [stopsSaving], like to a mistake. */
 @Composable
 private fun Changed(
     new: New,
     isReplaced: Boolean,
     stopsSaving: Boolean,
-) = Column(
-    Modifier.showsMistake(new.value.takeIf { stopsSaving }),
-    Arrangement.spacedBy(LogreTheme.spacing.m),
-) {
+) = MayStopSaving(stopsSaving) {
     ChangedMeanwhile(new.value, new.by)
     Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
 }

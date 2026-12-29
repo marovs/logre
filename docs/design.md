@@ -114,6 +114,7 @@ With meals at 07:00, 12:00 and 17:00:
 - The line is always there and always equally high. It says what it is about, how many there are, and whether one needs an answer. *View* goes to it.
 - Questions come before news. A question is answered where it stands, also the one about a weight.
 - The line says *A weight needs an answer*. With other messages as well, it says *2 messages, 1 to answer*. The text is this short so that the first meal can be logged without scrolling, also with the largest text.
+- After a *No* to a weight, the question becomes news for two days at most: the weight isn't used, which one is, and who said so. *Undo* asks again. After a no to a lower weight, the advice to weigh again and contact a vet stays there.
 - *Was the dog fed twice?* stands on the meal itself.
 - With several dogs, the switcher on Today marks each of the others that has a question about double feeding or a weight: a red sign and *Bella, to answer*. TalkBack also says what it is about. News, the adult weight and *Eats less* give no mark. The dog that is shown has none either, since the line tells about it. The switcher is always as high as with all the others marked. No mark means only that this phone knows of no question, and nothing says that all is well.
 - Red only when a question can affect the food, something wasn't saved, or the phone isn't up to date. The words always say it too.
@@ -129,7 +130,7 @@ Toilet, sleep and treats each get a button that also says how it stands: *Toilet
 ## 6. Not up to date: a clear field with the time
 
 - The line under *Last fed* always says how it stands: *Up to date*, or *Not up to date since 14:02. Others may have fed the dog.* Then the whole field is marked, and the line above says *Last known: fed 12:10 by you*. The day is there when it isn't today. Without a time it says *Never up to date on this phone*, or that the last contact is unknown.
-- The pages for the dog and the food have the same line at the top. There, others may have *changed something*.
+- The pages for the dog, the food and the household have the same line at the top. There, others may have *changed something*.
 - When the app has just opened, the server hasn't answered yet. It then says that it is checking, and the time of last contact when it is known. It isn't marked until a few seconds have passed, or it would flash at every start.
 - It also says when a log on this phone hasn't been sent. Then, and with text above 1.5, there is only room for one sentence: *Others may have fed the dog since 14:02. Not sent.* With text above 1.5 another day than today is without the time. A line more would push *Given* off a small phone.
 - The space is always kept, so nothing moves. *Given* still takes one tap.
@@ -267,6 +268,7 @@ There are no shadows. Cards have an edge instead. While the app starts, before C
 | `grams` (own) | 26 / 32 | 600 | The amount of food. The largest on a meal card |
 | `foodName` (own) | 18 / 32 | 400 | The food after the grams, on the same line |
 | `fieldText` (own) | 18 / 24 | 400 | What is typed in a field |
+| `strong` (own) | 16 / 24 | 700 | A sentence that stands out, such as when several have logged a meal |
 | `headlineMedium` | 28 / 36 | 600 | The invite code. Also the larger styles, which aren't used |
 | `headlineSmall` | 24 / 30 | 600 | Title of a dialog, and of a whole page that is empty or failed |
 | `titleLarge` | 22 / 28 | 600 | Title of a page, and *Last fed* |
@@ -357,7 +359,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
 | Keeps its height | | One helper, used by the status line, the message line and the meal card. It is built three times today |
 
-Not among the shared parts: the meal card (belongs to Today, and is built from these), the growth chart (`primary` for the dots and, at 20 %, for what is expected) and the QR code (always black on white).
+The meal card belongs to Today, and is built from the shared parts. Used in one place only: the growth chart (`primary` for the dots and, at 20 %, for what is expected) and the QR code (always black on white).
 
 **The meal card keeps its height** in every state but *logged twice*. The measures below come from the drawings, with the time, person and foods that were used there. They are a check, not values to write in the code.
 

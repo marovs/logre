@@ -3,6 +3,8 @@ package logre.domain.food
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Draft
 import logre.domain.dog.LifeStage
+import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.kilosText
 import logre.domain.dog.parseWeight
 import java.io.Serializable
@@ -37,10 +39,12 @@ data class Food(
     val createdAt: Instant = Instant.EPOCH,
     val updatedAt: Instant = createdAt,
     val updatedBy: String? = null,
-) : Serializable {
+) : Versioned {
     init {
         require(kcalPerKg in 100..9_000) { "Invalid energy: $kcalPerKg kcal/kg" }
     }
+
+    override val version get() = Version(id, updatedAt, updatedBy)
 }
 
 enum class EnergyUnit(

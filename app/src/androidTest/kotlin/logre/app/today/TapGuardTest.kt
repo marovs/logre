@@ -40,6 +40,11 @@ import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
+import logre.domain.dog.changeWeight
+import logre.domain.dog.decided
+import logre.domain.dog.stored
+import logre.domain.dog.with
+import logre.domain.food.PlanChange
 import logre.domain.food.recentChanges
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -63,6 +68,7 @@ class TapGuardTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val fedAt = today.atTime(17, 5).toInstant(ZoneOffset.UTC)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val calls = mutableListOf<String>()
     private val actions = recordingActions { calls += it }
@@ -172,7 +178,7 @@ class TapGuardTest {
     private fun given(
         slotId: String,
         vararg people: String,
-    ) = Meal(MealKey(today, slotId), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index) })
+    ) = Meal(MealKey(today, slotId), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index, fedAt) })
 
     private fun logged(vararg meals: Meal) = Samples.ready(puppy, today, meals.toList())
 
@@ -187,6 +193,12 @@ class TapGuardTest {
         state = lastNightWithout()
         show()
         assertTooSoon("given b", R.string.mark_given) { state = lastNightWithout("a") }
+    }
+
+    @Test
+    fun aMealOfTheNextDay() {
+        show()
+        assertTooSoon("given a", R.string.mark_given) { state = Samples.ready(puppy, today.plusDays(1)) }
     }
 
     @Test
@@ -208,7 +220,7 @@ class TapGuardTest {
         state = logged(mine)
         show()
         assertTooSoon("answer a", R.string.same_meal) {
-            state = logged(mine.copy(entries = mine.entries + Samples.given("bo", 61)))
+            state = logged(mine.copy(entries = mine.entries + Samples.given("bo", 61, fedAt)))
         }
     }
 
@@ -223,8 +235,8 @@ class TapGuardTest {
     @Test
     fun twoLogsThatChangePlacesWhenATimeIsCorrected() {
         val at = Instant.parse("2026-12-28T07:05:00Z")
-        val mine = Samples.given("ann", 60).copy(at = at)
-        val other = Samples.given("bo", 61).copy(at = at.plusSeconds(60))
+        val mine = Samples.given("ann", 60, at)
+        val other = Samples.given("bo", 61, at.plusSeconds(60))
 
         fun both(other: MealEntry) = logged(Meal(MealKey(today, "a"), listOf(mine, other)))
         state = both(other)
@@ -252,14 +264,14 @@ class TapGuardTest {
         state = logged(breakfast)
         show()
         assertTooSoon("given b", R.string.mark_given) {
-            state = logged(breakfast.copy(entries = breakfast.entries + Samples.given("ann", 61)))
+            state = logged(breakfast.copy(entries = breakfast.entries + Samples.given("ann", 61, fedAt)))
         }
     }
 
     /** What the menu can restore depends on the logs of others. */
     @Test
     fun aMenuThatChangesWhileItIsOpen() {
-        val mine = Samples.given("ann", 60).copy(deleted = true)
+        val mine = Samples.given("ann", 60, fedAt).copy(deleted = true)
         val breakfast = given("a", "bo").run { copy(entries = entries + mine) }
         state = logged(breakfast)
         show()
@@ -334,7 +346,7 @@ class TapGuardTest {
     /** The second half of a double tap must not say yes to a warning that nobody has read. */
     @Test
     fun theFormWhenItWarnsInsteadOfSaving() {
-        val entry = Samples.given("bo", 61)
+        val entry = Samples.given("bo", 61, fedAt)
         state = logged(Meal(MealKey(today, "a"), listOf(entry)))
         form = openForm()
         show()
@@ -445,7 +457,6 @@ class TapGuardTest {
         adultForm = AdultForm(state.session, puppy)
         show()
         nodes(R.string.activity_moderate)[0].performScrollTo().performClick()
-        nodes(R.string.save)[0].performScrollTo()
         assertTooSoon("save", R.string.save) {
             val at = puppy.dog.createdAt.plusSeconds(86_400)
             val adult = Setting("adult", LifeStage.Adult(8_000, Activity.LOW), at, at, updatedBy = "bo")
@@ -463,6 +474,16 @@ class TapGuardTest {
         val low = grams.mapIndexed { index, it -> Weight("low$index", it, later.plusSeconds(index.toLong()), later) }
         val record = puppy.copy(weights = puppy.weights + low)
         return Samples.ready(record, today) { copy(meals = this.meals.take(meals)) }
+    }
+
+    /** The question of [asking] after Bo has said no. */
+    private fun saidNo(): TodayState.Ready {
+        val asked = checkNotNull(asking(3_200).shown).record
+        val at = later.plusSeconds(60)
+        val no = asked.with(checkNotNull(asked.changeWeight(asked.weights.last().decided(false))).stored("bo", at))
+        val told = no.recentChanges(today, at).filterIsInstance<PlanChange.WeightNotUsed>()
+        assertEquals(1, told.size)
+        return Samples.ready(no, today) { copy(meals = emptyList(), changes = told) }
     }
 
     private val answers = listOf(R.string.yes_use_it, R.string.no_it_is_wrong)
@@ -505,6 +526,16 @@ class TapGuardTest {
         assertEquals(emptyList<String>(), calls)
         compose.touch(yes, SystemClock.uptimeMillis())
         assertEquals(listOf("answer"), calls)
+    }
+
+    /** The second half of a double tap on the no. */
+    @Test
+    fun undoOfANoThatComesWhereTheQuestionWas() {
+        state = asking(3_200)
+        show()
+        assertTooSoon("undo", R.string.undo) { state = saidNo() }
+        calls.clear()
+        assertTooSoon("answer", R.string.no_it_is_wrong) { state = asking(3_200) }
     }
 
     /** Such as when yesterday's meals go away at four in the morning, just as a weight arrives from the other phone. */

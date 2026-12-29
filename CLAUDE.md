@@ -78,7 +78,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 |---|---|---|
 | `logre.app` | Start, wiring, moving between screens, `ConfirmWorker` | everything |
 | `logre.app.today`, `.dog`, `.food`, `.household`, `.start`, `.unsaved` | One part of the app each: screen, view model and what only they use | `ui`, `data`, `:domain` |
-| `logre.app.ui` | The theme, and what several parts show | `:domain` |
+| `logre.app.ui` | The theme, what several parts show, and everything that sets a colour, text style or size | `:domain` |
 | `logre.app.data` | Everything that stores or reads. With `logre.app` the only place for Firebase | `:domain` |
 | `logre.domain.dog`, `.food` | The dog and its settings, the food and the plan. `DogRecord` ties them together | each other |
 | `logre.domain.meal` | Meals and logs | `dog`, `food` |
@@ -93,9 +93,9 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 
 ## How screens are built
 
-- `docs/design.md`, *How it should look*, has every value and part. `HouseholdScreen` and `DogScreen` show how a screen uses them, and `DogFormScreen` how a form does. Food and the form for a meal are the last to move, in #59 (every screen).
-- A page that says whether it is up to date gives `Page` a `ContactLine` as its `line`. A form gives `FormPage` its `mistake`, `problem` and `obstacle`, and never shows them beside *Save*. What stops *Save* gets `showsMistake`, so that the form moves there after a tap.
-- A screen is put together from the parts in `logre.app.ui`. It never sets a colour, text size, corner or spacing that isn't in `LogreTheme`, and never uses Material's own buttons, cards, dialogs or fields.
+- `docs/design.md`, *How it should look*, has every value and part. `HouseholdScreen` and `DogScreen` show how a screen uses them, and `DogFormScreen` how a form does.
+- A page that says whether it is up to date gives `Page` a `ContactLine` as its `line`. A form gives `FormPage` its `mistake`, `problem` and `obstacle`, and never shows them beside *Save*. What stops *Save* lies in `MayStopSaving` or is a `FormMistake`, so that the form moves there after a tap. `StopsSavingTest` goes through the forms. `Form` needs `decidesSave`, everything that decides what *Save* does, or a double tap would go straight through *Save anyway*.
+- A screen is put together from the parts in `logre.app.ui`. It never sets a colour, text size, corner or spacing that isn't in `LogreTheme`, and never uses Material's own buttons, cards, dialogs or fields. `LookRulesTest` fails when one does, and has no exceptions. What it stops belongs in a part in `ui`.
 - Use `KeepsHeight` for a line that changes above the meals, or above anything else that must not move.
 - A new part, or a new state of one, gets a sample in `PartSheets.kt`. The picture tests and the gallery draw from there. `ScreenPicturesTest` draws whole screens.
 
@@ -119,10 +119,11 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - The ID of the form for a new dog or food, or of the dialog for a new weight, becomes the ID of what it adds, so that a form that comes back after it was saved can't add a second one. `closeIfAdded` in the view model then closes it.
 - `AsksBeforeLeaving` in `ui/Leaving.kt` is the only place that asks before something typed is thrown away. Every form goes through `Form`, and a dialog with fields goes through it directly. Hold the draft in `rememberTyped`, let it implement `Draft` in `:domain`, and pass on what somebody else has changed as `meanwhile`.
 - `DogRecord.undoable` in `:domain` decides what has *Undo* on the thing itself, and which deleted weights and foods stay in place. Show it with `UndoButton`, which has the tap guard, because *Restore* comes where *Undo* was. Never offer undo of a weight from anything else, such as the last change on this phone: somebody may have corrected it since.
-- `ChangedBy.kt` is the only place that says who changed what a form shows. `asItCame` gives what the typed values are compared with, so that a change that was never saved is stored with the next one. Whether it was lost is decided by which version the document is at (`Observed.under`), never by which is older: a change made offline arrives late with an old time.
+- `ChangedBy.kt` is the only place that says who changed what a form shows. `asItCame` gives what the typed values are compared with, so that a change that was never saved is stored with the next one. Whether it was lost is decided field by field, by whether the document is at a version in `Observed.under` with the same value there, never by which is older: a change made offline arrives late with an old time. The stamp alone is no proof either, because somebody else's field can be under an own stamp.
 - `DogRecord.answer` in `WeightQuestion.kt` is the only place that takes an answer to a question about a weight, for Today and for the page for the dog. It gives null when the figures are no longer those that the person was shown, and then nothing may be stored. `QuestionMessage` in `ui` keeps a tap from answering another question than the one it was meant for.
 - `Meal.status` is the only place that decides whether a meal is given, skipped, or logged by several. An answer to *same meal* or *fed twice* counts only while it covers exactly the entries that are there.
 - `nextMeal`, `unlogged` and `lastFed` in `:domain` decide which meal stands out, whether it says *Not given yet* or *Not logged*, and when the dog was last fed. `LastFed.entry` is null while the logs don't say which one counts. Never pick one from `possible` instead.
+- `atThisTime` in `TodayViewModel` is the only place that moves Today to a new day, or past the end of the night. Every page goes through it, also the one kept from before, because the reads may take long to answer. What depends on the date or the clock belongs in `shownDay` or `ShownDay.at`, never in a read. The marks on the other dogs are worked out there too, from `TodayState.Ready.several`. `canBeGiven` in `:domain` decides whether a meal can be logged with one tap.
 - `poorAppetite`, `recentChanges` and `yesterdaysMeals` in `:domain` are worked out from the record and the logs every time. Only what a person confirms is stored. The app never lowers the food by itself.
 - `needsAnswer` in `:domain` decides which of the other dogs are marked on Today. It asks about the same as `Messages` does for the dog that is shown, but only what somebody must answer.
 - `foodJustBefore` in `EarlierFood.kt` is the only place that works out what the dog got before a change. It answers null when that isn't stored. Never guess instead.
