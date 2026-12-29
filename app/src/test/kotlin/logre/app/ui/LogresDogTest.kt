@@ -164,5 +164,6 @@ class LogresDogTest {
         assertFalse(tails.zipWithNext().any { (before, now) -> kotlin.math.abs(before.stem - now.stem) > 1 })
     }
 
-    private fun SemanticsNode.withAllBelow(): List<SemanticsNode> = listOf(this) + children.flatMap { it.withAllBelow() }
+    private fun SemanticsNode.withAllBelow(): List<SemanticsNode> =
+        listOf(this) + children.flatMap { it.withAllBelow() }
 }
