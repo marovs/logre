@@ -247,7 +247,7 @@ Ties go to the newest `createdAt`, then the ID.
 
 Which notices a person has closed is kept on the phone. Two phones that change weights offline at the same time each note what they saw, so a notice can then be missing or have the wrong old grams. The same goes for what the dog got before a setting when the clock of one phone is hours wrong, because the order comes from the clocks. The food is right all the same.
 
-**6. Around midnight.** Until 04:00 on the household's clock, Today also shows yesterday's meals that nobody has logged. *Given* on a meal that is also missing from yesterday asks which day is meant. The answer keeps the time of the tap, and the question is dropped when the date changes. A time typed before 04:00 belongs to the night after, for meals from noon on.
+**6. Around midnight.** Until 04:00 on the household's clock, Today also shows yesterday's meals that nobody has logged. *Given* on a meal that is also missing from yesterday asks which day is meant. The answer keeps the time of the tap, and the question is dropped when the date changes. A time typed before 04:00 belongs to the night after, for meals from noon on. Today moves to the new day from what the phone already has, both when it stays open over midnight and when it is opened again later. It never waits for the server to do so. *Given* only logs a meal from the household's today, or from yesterday until 04:00. If the page was from another day, the tap logs nothing and the page moves.
 
 **7. The first birthday.** From that day the app suggests feeding the dog as an adult, with the middle of the adult range as target weight. The dog is fed as a puppy until a person has confirmed the target and chosen the activity. A target outside the adult range must be confirmed once more, here and in the dog form.
 
@@ -320,7 +320,7 @@ A form, and everything that is worked out when something is saved, builds on wha
 - When it can't be told whether a write was refused or changed back, the app says that it wasn't saved. Asking once too often is better than losing a log in silence.
 
 **Trying again** is a transaction, so it is stored once or not at all. It gives up, and says so, when
-- the document has been changed since, or your own entry for a log in a meal
+- the document has been changed since, or your own entry for a log in a meal. The stamp alone doesn't tell: what somebody else stored just before an earlier change from this phone is under this phone's stamp. Every field that would be written must therefore also be as it was when the change was made
 - somebody has changed another weight, for a weight, an amount, an adult weight or a life stage. The food depends on them, so the person has to look first. A fixed amount from 1.5 kg must not come back at 2.6 kg
 - somebody has changed a setting of the same kind, for a setting
 

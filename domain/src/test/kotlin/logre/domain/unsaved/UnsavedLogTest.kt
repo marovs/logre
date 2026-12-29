@@ -377,6 +377,92 @@ class UnsavedLogTest {
 
     private val lost = UnsavedLog.State.LOST
 
+    /**
+     * Ann changes one field and then another. Her first change is stored on top of what [theirs] is in the second one,
+     * and her second is refused.
+     */
+    private fun assertKept(
+        path: String,
+        stored: Map<String, Any?>,
+        first: FieldPath,
+        second: FieldPath,
+        theirs: Any,
+    ) {
+        val one = change(at(1), stored, first, 1L, path)
+        val two = change(at(2), one.after, second, 2L, path)
+        assertTrue(two.canBeWrittenOver(one.after), path)
+        assertTrue(two.following(one).canBeWrittenOver(stored), path)
+        val bos = change(at(0), stored, second, theirs, path).copy(before = stored).after
+        assertFalse(two.following(one).canBeWrittenOver(one.copy(before = bos).after), path)
+        val other = change(at(0), stored, listOf("other"), theirs, path).after
+        assertTrue(two.canBeWrittenOver(one.copy(before = other).after), path)
+    }
+
+    @Test
+    fun `trying again keeps what somebody else stored under my earlier change`() {
+        val eaten = listOf("entries", "ann", "eatenPercent")
+        assertKept(
+            "$DOG/weights/w",
+            document("bo", at(-9), "grams" to 3_470L),
+            listOf("measuredAt"),
+            listOf("grams"),
+            3_550L,
+        )
+        assertKept(
+            "$DOG/foods/f",
+            document("bo", at(-9), "kcalPerKg" to 3_800L),
+            listOf("name"),
+            listOf("kcalPerKg"),
+            4_200L,
+        )
+        val meal = document("bo", at(-9), "entries" to mapOf("ann" to entry(at(-9))))
+        assertKept(MEAL, meal, grams, eaten, 20L)
+    }
+
+    /** The first is sent again without the grams, because the second has newer ones. */
+    @Test
+    fun `my own two lost changes of the same weight are both sent again, but not over somebody else's`() {
+        val path = "$DOG/weights/w"
+        val stored = document("bo", at(-9), "grams" to 3_470L, "measuredAt" to at(-9))
+
+        fun note(
+            at: Instant,
+            vararg more: Any,
+        ) = listOf("usedBefore") to listOf(*more, mapOf("grams" to 3_470L, "by" to "ann", "at" to at))
+        val one =
+            change(at(1), stored, listOf("grams"), 3_500L, path).run {
+                copy(fields = fields + (listOf("measuredAt") to at(-8)) + note(at(1)))
+            }
+        val two =
+            change(at(2), one.after, listOf("grams"), 3_600L, path).run {
+                copy(fields = fields + note(at(2), mapOf("grams" to 3_470L, "by" to "ann", "at" to at(1))))
+            }
+        val logs = listOf(log("one", one), log("two", two)).fold(UnsavedLogs()) { all, log -> all.noted(log) }
+        val again =
+            logs.with("one", UnsavedLog.State.LOST).with("two", UnsavedLog.State.LOST).again("two", at(9))
+        val (first, second) = again.logs.map { it.writes.single() }
+        assertTrue(first.canBeWrittenOver(stored))
+        assertEquals(3_470L, first.after["grams"])
+        assertTrue(second.canBeWrittenOver(first.after))
+        assertFalse(second.canBeWrittenOver(first.after + ("grams" to 3_550L)))
+    }
+
+    @Test
+    fun `what a lost change was built on follows the new document that is sent again`() {
+        val new = weight("w", at(0))
+        val correction = change(at(1), new.after, listOf("grams"), 4_200L, new.path)
+        val logs =
+            UnsavedLogs()
+                .noted(log("new", new))
+                .noted(log("correction", correction))
+                .with("new", UnsavedLog.State.LOST)
+                .with("correction", UnsavedLog.State.LOST)
+                .again("correction", at(9))
+        val (sentNew, sentCorrection) = logs.logs.map { it.writes.single() }
+        assertEquals(sentNew.after, sentCorrection.before)
+        assertTrue(sentCorrection.canBeWrittenOver(sentNew.after))
+    }
+
     @Test
     fun `trying again gives a new time to what the food follows, but not to when it happened`() {
         val logs = UnsavedLogs(listOf(log("w", weight("w", at(0)), state = lost))).again("w", at(60))

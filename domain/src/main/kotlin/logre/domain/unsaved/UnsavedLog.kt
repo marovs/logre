@@ -94,7 +94,10 @@ data class NotedWrite(
         return theirs < (fields[listOf(UPDATED_AT)] as? Instant ?: return false)
     }
 
-    /** Whether it can be written once more without replacing what somebody has written since. */
+    /**
+     * Whether it can be written once more without replacing what somebody else has written. The stamp alone doesn't
+     * tell, because fields are stored one by one, so theirs can be under an own stamp.
+     */
     fun canBeWrittenOver(stored: Map<String, Any?>?): Boolean =
         when (kind) {
             Kind.NEW -> stored == null
@@ -105,7 +108,11 @@ data class NotedWrite(
             Kind.CHANGE ->
                 stored != null &&
                     hasRoomIn(stored) &&
-                    bases.any { base -> base != null && STAMP.all { stored[it] == base[it] } }
+                    bases.any { base ->
+                        base != null &&
+                            STAMP.all { stored[it] == base[it] } &&
+                            fields.keys.all { it.first() in STAMP || stored.at(it) == base.at(it) }
+                    }
         }
 
     /** The documents that must be as they were for this to be written once more. */
@@ -171,7 +178,7 @@ data class NotedWrite(
         )
     }
 
-    /** Follows an earlier write that got a new stamp. */
+    /** Follows an earlier write that is sent again, with a new stamp and without what was written after it. */
     internal fun builtOn(
         old: NotedWrite,
         new: NotedWrite,
@@ -180,11 +187,7 @@ data class NotedWrite(
         val wasBeside = beside?.get(old.path) == old.fields[listOf(UPDATED_AT)]
 
         fun Map<String, Any?>?.moved() =
-            if (this != null && path == old.path && STAMP.map { this[it] } == old.stamp) {
-                this + (UPDATED_AT to at)
-            } else {
-                this
-            }
+            if (this != null && path == old.path && STAMP.map { this[it] } == old.stamp) new.after else this
         return copy(
             fields =
                 if (path != old.path || USED_BEFORE !in fields) {
