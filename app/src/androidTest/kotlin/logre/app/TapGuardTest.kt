@@ -28,16 +28,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import logre.domain.Activity
 import logre.domain.Amount
-import logre.domain.DayPlan
 import logre.domain.LifeStage
 import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
-import logre.domain.PlanChange
 import logre.domain.Setting
 import logre.domain.mealToLog
 import logre.domain.mealsOn
-import logre.domain.served
+import logre.domain.recentChanges
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -375,20 +373,38 @@ class TapGuardTest {
         }
     }
 
+    private val changedAt = puppy.dog.createdAt.plusSeconds(86_400)
+    private val less = Setting("less", Amount.Calculated(-10), changedAt, changedAt, updatedBy = "bo")
+
+    private fun showsNotice(vararg settings: Setting) {
+        val record = puppy.copy(settings = puppy.settings + settings)
+        val changes = record.recentChanges(today, changedAt.plusSeconds(60)).filter { it.id.startsWith("less") }
+        assertEquals(1, changes.size)
+        state = Samples.ready(record, today) { copy(changes = changes, meals = emptyList()) }
+    }
+
     @Test
     fun undoThatBecomesRestoreWhenBothTapIt() {
-        val at = puppy.dog.createdAt.plusSeconds(86_400)
-        val foods = puppy.served((puppy.plan(today) as DayPlan.Calculated).foods)
-        val less = Setting("less", Amount.Calculated(-10), at, at, updatedBy = "bo")
-
-        fun shown(setting: Setting) =
-            Samples.ready(puppy, today) {
-                copy(changes = listOf(PlanChange.BySetting(setting, foods, foods)), meals = emptyList())
-            }
-        state = shown(less)
+        showsNotice(less)
         show()
         assertTooSoon("undo", R.string.restore) {
-            state = shown(less.copy(deletedAt = at.plusSeconds(1), updatedAt = at.plusSeconds(1)))
+            showsNotice(less.copy(deletedAt = changedAt.plusSeconds(1), updatedAt = changedAt.plusSeconds(1)))
+        }
+    }
+
+    @Test
+    fun undoThatComesBackWhenTheOtherPhoneTakesBackTheSameSetting() {
+        val again =
+            less.copy(
+                id = "again",
+                effectiveFrom = changedAt.plusSeconds(1),
+                createdAt = changedAt.plusSeconds(1),
+            )
+        showsNotice(less, again.copy(updatedAt = again.createdAt))
+        show()
+        assertEquals(0, nodes(R.string.undo).fetchSemanticsNodes().size)
+        assertTooSoon("undo", R.string.undo) {
+            showsNotice(less, again.copy(deletedAt = changedAt.plusSeconds(2), updatedAt = changedAt.plusSeconds(2)))
         }
     }
 }
