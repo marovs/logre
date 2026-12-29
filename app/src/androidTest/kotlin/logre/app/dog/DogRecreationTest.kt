@@ -29,6 +29,7 @@ import logre.app.Admin
 import logre.app.Phone
 import logre.app.Phones
 import logre.app.R
+import logre.app.clickWhenStill
 import logre.app.data.AppClock
 import logre.app.data.FirestoreSessions
 import logre.app.data.Session
@@ -158,7 +159,7 @@ class DogRecreationTest {
         type(R.string.weight, "4,2")
     }
 
-    private fun saveWeight() = compose.onNodeWithText(text(R.string.save)).performClick()
+    private fun saveWeight() = compose.clickWhenStill(hasText(text(R.string.save)))
 
     private fun saveForm() {
         compose.waitUntilAtLeastOneExists(hasText(text(R.string.save)) and isEnabled(), 20_000)

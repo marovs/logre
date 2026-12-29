@@ -28,6 +28,7 @@ import kotlinx.coroutines.tasks.await
 import logre.app.LogreApplication
 import logre.app.MainActivity
 import logre.app.R
+import logre.app.clickWhenStill
 import logre.app.waitUntilConfirmed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -87,7 +88,7 @@ class DogFlowTest {
         save()
     }
 
-    private fun save() = compose.onNodeWithText(text(R.string.save)).performClick()
+    private fun save() = compose.clickWhenStill(hasText(text(R.string.save)))
 
     private fun waitForWeightThatSays(status: String) {
         tap(text(R.string.weight_and_growth))
