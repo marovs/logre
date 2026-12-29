@@ -1,6 +1,7 @@
 package logre.app.food
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,20 +36,28 @@ import logre.app.ui.Section
 import logre.app.ui.Small
 import logre.app.ui.SyncLines
 import logre.app.ui.TitleBar
+import logre.app.ui.UndoButton
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.amount
 import logre.app.ui.day
+import logre.app.ui.described
+import logre.app.ui.grams
 import logre.app.ui.kcal
 import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.perDay
 import logre.app.ui.time
+import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodMix
+import logre.domain.dog.MealSlots
+import logre.domain.dog.SettingValue
 import logre.domain.food.BAG_DIFFERENCE_PERCENT
 import logre.domain.food.BagCheck
 import logre.domain.food.DayPlan
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
+import logre.domain.food.PlanChange
 import logre.domain.food.bagChecks
 import logre.domain.food.mealSlotsWaitUntilTomorrow
 import logre.domain.food.savedMealSlots
@@ -133,7 +142,7 @@ private fun Feeding(
             WhyThisMuch(record, plan)
         }
     }
-    Section(stringResource(R.string.foods)) { Foods(record, state.coming, actions) }
+    Section(stringResource(R.string.foods)) { Foods(state, record, actions) }
     val foods = record.foods.filterNot { it.deleted }
     if (foods.isNotEmpty()) {
         Section(stringResource(R.string.meals)) {
@@ -145,6 +154,7 @@ private fun Feeding(
             if (slots != null && record.mealSlotsWaitUntilTomorrow(state.today)) {
                 Text(stringResource(R.string.meals_from_tomorrow), color = MaterialTheme.colorScheme.primary)
             }
+            UndoOf(state, dogId, R.string.meals, actions) { it is MealSlots }
             if (slots == null) {
                 Button(onClick = { actions.open(dogId, FoodForm.Kind.MEALS) }) {
                     Text(stringResource(R.string.choose_meals))
@@ -157,6 +167,7 @@ private fun Feeding(
         }
         Section(stringResource(R.string.amount)) {
             Text(amount(record.amount))
+            UndoOf(state, dogId, R.string.amount, actions) { it is Amount }
             OutlinedButton(onClick = { actions.open(dogId, FoodForm.Kind.AMOUNT) }) {
                 Text(stringResource(R.string.change_amount))
             }
@@ -173,14 +184,20 @@ private fun Feeding(
 
 @Composable
 private fun Foods(
+    state: FoodState.Ready,
     record: DogRecord,
-    coming: List<Food>,
     actions: FoodActions,
 ) {
     val dogId = record.dog.id
-    val (deleted, foods) = record.foods.sortedWith(compareBy({ it.createdAt }, { it.id })).partition { it.deleted }
+    val all = record.foods.sortedWith(compareBy({ it.createdAt }, { it.id }))
+    val (deleted, listed) = all.partition { it.deleted && it.id !in state.undoable.deletedIds }
+    val foods = listed.filterNot { it.deleted }
     var showsDeleted by rememberSaveable { mutableStateOf(false) }
-    for (food in foods) {
+    for (food in listed) {
+        if (food.deleted) {
+            DeletedFood(dogId, food, actions)
+            continue
+        }
         val share =
             record.foodMix
                 ?.parts
@@ -189,8 +206,9 @@ private fun Foods(
                 .sumOf { it.percent }
         FoodRow(food, share) { actions.open(dogId, FoodForm.Kind.FOOD, food) }
     }
-    for (food in coming) Small(stringResource(R.string.being_saved, food.name))
+    for (food in state.coming) Small(stringResource(R.string.being_saved, food.name))
     val hasMix = record.foodMix != null
+    UndoOf(state, dogId, R.string.change_shares_of, actions) { it is FoodMix }
     if (foods.isEmpty()) {
         Button(onClick = { actions.open(dogId, FoodForm.Kind.FOOD) }) { Text(stringResource(R.string.add_food)) }
     } else {
@@ -210,11 +228,46 @@ private fun Foods(
         }
     }
     if (showsDeleted) {
-        for (food in deleted) {
-            Text(food.name)
-            TextButton(onClick = { actions.setDeleted(dogId, food, deleted = false) }) {
-                Text(stringResource(R.string.restore))
+        for (food in deleted) DeletedFood(dogId, food, actions)
+    }
+}
+
+@Composable
+private fun DeletedFood(
+    dogId: String,
+    food: Food,
+    actions: FoodActions,
+) = Column {
+    Text(food.name)
+    Small(stringResource(R.string.food_is_deleted))
+    UndoButton(food.name, isRestore = true) { actions.setDeleted(dogId, food, deleted = false) }
+    HorizontalDivider()
+}
+
+/** The recent changes of one setting, for as long as they can be taken back. */
+@Composable
+private fun UndoOf(
+    state: FoodState.Ready,
+    dogId: String,
+    @StringRes what: Int,
+    actions: FoodActions,
+    isAbout: (SettingValue) -> Boolean,
+) {
+    for (change in state.undoable.changes) {
+        val setting =
+            when (change) {
+                is PlanChange.BySetting -> change.setting
+                is PlanChange.MealsTomorrow -> change.setting
+                else -> continue
             }
+        if (!isAbout(setting.value)) continue
+        val isUndone = setting.deletedAt != null
+        key(change.id) {
+            if (isUndone) Small(described(setting))
+            (change as? PlanChange.BySetting)?.before?.let { foods ->
+                Small(stringResource(R.string.per_day_without_change, foods.map { grams(it) }.joinToString()))
+            }
+            UndoButton(stringResource(what), isUndone) { actions.undo(dogId, change) }
         }
     }
 }

@@ -152,13 +152,42 @@ class DogSavedTwiceTest {
         runTest {
             val viewModel = open()
             hold()
-            viewModel.log("Ada", WeightDraft("3.6", today))
+            viewModel.log("Ada", dogs.newId(), WeightDraft("3.6", today))
             val undo = assertNotNull(viewModel.notice.value?.undo)
             viewModel.setDeleted("Ada", undo, undo.deleted)
             noted()
             assertFalse(viewModel.refused.value)
             assertTrue(record().weights.last().deleted)
             assertEquals(3_470, record().review?.inUse?.grams)
+        }
+
+    @Test
+    fun `the same new weight is logged once, also when it was deleted in between`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            repeat(2) { viewModel.log("Ada", "new", WeightDraft("3.6", today)) }
+            noted()
+            viewModel.log("Ada", "new", WeightDraft("3.7", today))
+            assertEquals(listOf(3_470, 3_600), record().weights.map { it.grams })
+            viewModel.setDeleted("Ada", record().weights.last(), deleted = true)
+            viewModel.log("Ada", "new", WeightDraft("3.6", today))
+            noted()
+            assertTrue(record().weights.single { it.id == "new" }.deleted)
+            assertEquals(2, record().weights.size)
+            assertFalse(viewModel.refused.value)
+        }
+
+    @Test
+    fun `a new weight that was not noted can be saved again from the same dialog`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.log("Ada", "new", WeightDraft("3.6", today))
+            notNoted()
+            assertTrue(viewModel.refused.value)
+            viewModel.log("Ada", "new", WeightDraft("3.6", today))
+            assertEquals(listOf(3_470, 3_600), record().weights.map { it.grams })
         }
 
     @Test

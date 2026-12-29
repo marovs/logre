@@ -26,9 +26,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import logre.app.R
 
 /** When to use which is in docs/design.md. */
 internal enum class ButtonKind { FILLED, TONAL, OUTLINED, TEXT, REMOVING }
@@ -134,6 +138,18 @@ internal fun CardTextButton(
         .defaultMinSize(48.dp, 48.dp),
     contentAlignment = Alignment.CenterStart,
 ) { Text(text, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
+
+/** *Undo* takes back what somebody did, and *Restore* brings back what was deleted or undone. It stands on [what]. */
+@Composable
+internal fun UndoButton(
+    what: String,
+    isRestore: Boolean,
+    onClick: () -> Unit,
+) {
+    val text = stringResource(if (isRestore) R.string.restore else R.string.undo)
+    val said = stringResource(R.string.label_and_value, text, what)
+    CardTextButton(text, onClick, Modifier.semantics { contentDescription = said })
+}
 
 /** Such as *Toilet*, with how long ago it was in [status]. */
 @Composable

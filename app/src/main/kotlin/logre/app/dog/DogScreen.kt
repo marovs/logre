@@ -171,13 +171,13 @@ private fun ShownDog(
             AdultWeightCard(state.adultWeightQuestions, record, adultWeight, actions)
         }
         GrowthCard(record, adultWeight, review.inUse)
-        LogWeight(record, state.today, actions)
+        LogWeight(record, state.expected ?: record, state.today, actions)
     }
     if (review != null) {
         Text(stringResource(R.string.food_and_meals_help))
         Button(onClick = { onFood(dogId) }) { Text(stringResource(R.string.food_and_meals)) }
     }
-    if (review != null) Weights(record, state.expected ?: record, state.under, state.today, actions)
+    if (review != null) Weights(state, record, notice?.takeIf { it.dogId == dogId }?.undo, actions)
     if (missing == null || missing == MissingSettings.NOT_STORED) {
         OutlinedButton(onClick = { actions.startEditing(dogId, reviewsAdultWeight = false) }) {
             Text(stringResource(R.string.edit_dog, record.dog.name))
@@ -281,7 +281,6 @@ private fun AdultWeightCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoticeCard(
     notice: DogNotice,
@@ -309,14 +308,7 @@ private fun NoticeCard(
             },
         )
     }
-    FlowRow {
-        if (undo != null) {
-            TextButton(
-                onClick = { actions.setDeleted(notice.dogId, undo, undo.deleted) },
-            ) { Text(stringResource(R.string.undo)) }
-        }
-        TextButton(onClick = actions::closeNotice) { Text(stringResource(R.string.close)) }
-    }
+    TextButton(onClick = actions::closeNotice) { Text(stringResource(R.string.close)) }
 }
 
 @Composable

@@ -5,9 +5,11 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -16,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.data.Session
 import logre.app.ui.LogreTheme
+import logre.app.ui.day
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
@@ -23,11 +26,14 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Sex
+import logre.domain.dog.UsedBefore
 import logre.domain.dog.Version
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.decided
+import logre.domain.food.PlanChange
+import logre.domain.food.Undoable
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -60,6 +66,7 @@ class DogContentTest {
 
             override fun log(
                 dogId: String,
+                weightId: String,
                 draft: WeightDraft,
             ) = record("log ${draft.kilos}")
 
@@ -81,6 +88,11 @@ class DogContentTest {
                 shown: Weight,
                 use: Boolean,
             ) = record("decide ${shown.id} $use")
+
+            override fun undo(
+                dogId: String,
+                change: PlanChange.ByWeight,
+            ) = record("undo ${change.weight.id}")
 
             override fun keepAdultWeight(dogId: String) = record("keep $dogId")
 
@@ -250,10 +262,47 @@ class DogContentTest {
     fun aDeletedWeightCanBeBroughtBackLater() {
         state = ready(first, used.copy(deleted = true))
         assertShown(text(R.string.weight_is_deleted), 0)
+        assertShown(text(R.string.restore), 0)
         tap(R.string.show_deleted)
-        tap(R.string.weight_is_deleted)
-        compose.onNodeWithText(text(R.string.restore)).performClick()
+        assertShown(text(R.string.weight_is_deleted))
+        tap(R.string.restore)
         assertEquals(listOf("deleted used false"), calls)
+    }
+
+    @Test
+    fun aWeightThatWasJustDeletedStaysWhereItWasWithRestore() {
+        state = ready(first, used.copy(deleted = true)).copy(undoable = Undoable(deletedIds = setOf("used")))
+        assertShown(text(R.string.show_deleted), 0)
+        assertShown(text(R.string.weight_is_deleted))
+        tap(R.string.restore)
+        assertEquals(listOf("deleted used false"), calls)
+    }
+
+    @Test
+    fun undoStandsOnTheWeightAlsoAfterTheNoticeIsClosed() {
+        val undo = text(R.string.undo)
+        assertShown(undo, 0)
+        notice = DogNotice("dog", first, used, undo = used.copy(deleted = true))
+        tap(R.string.undo)
+        notice = notice?.copy(dogId = "other")
+        assertShown(undo, 0)
+        notice = null
+        val change =
+            PlanChange.ByWeight(
+                used,
+                UsedBefore(grams = first.grams, at = used.createdAt, by = null),
+                null,
+                null,
+            )
+        state = ready(first, used).copy(undoable = Undoable(listOf(change)))
+        val what = text(R.string.label_and_value, day(today.minusDays(7)), text(R.string.kilos, "4.3"))
+        compose
+            .onNodeWithContentDescription(
+                undo,
+                substring = true,
+            ).assertContentDescriptionContains(what, substring = true)
+        tap(R.string.undo)
+        assertEquals(listOf("deleted used true", "undo used"), calls)
     }
 
     @Test

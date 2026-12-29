@@ -192,6 +192,27 @@ class AddedTwiceTest {
         assertEquals(emptyList<UnsavedLog>(), logs())
     }
 
+    @Test
+    fun aWeightThatIsSavedAgainFromTheSameDialogAfterTheAppWasEndedIsStoredOnce() {
+        startAdding()
+        save()
+        val dogId = waitingFor("the dog") { ready { it.shown != null && it.sent } }.dogs.single().id
+        phone.writes.waitUntilConfirmed(session)
+        waitingFor("no network") { phone.firestore.disableNetwork().await() }
+        val again = WeightDraft("3.6", clock.today(session))
+        onMain { viewModel.log(dogId, "from the dialog", again) }
+        waitingFor("the weight") { ready { it.shown?.weights?.size == 2 } }
+        onMain { opened.clear() }
+        phone = waitingFor("the app to start again") { phones.restart(phone) }
+        open()
+        waitingFor("the weight that was saved") { ready { it.shown?.weights?.size == 2 } }
+        onMain { viewModel.log(dogId, "from the dialog", again) }
+        phone.writes.waitUntilConfirmed(session)
+        assertEquals(setOf(3_400L, 3_600L), documents("dogs/$dogId/weights").map { it["grams"] }.toSet())
+        assertEquals(2, documents("dogs/$dogId/weights").size)
+        assertFalse(viewModel.refused.value)
+    }
+
     private fun logs() = waitingFor("the list of logs") { phone.saved.now() }?.logs.orEmpty()
 
     @Test

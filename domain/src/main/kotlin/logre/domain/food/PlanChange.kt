@@ -428,6 +428,33 @@ fun DogRecord.undo(change: PlanChange.ByWeight): WeightChange? {
     }
 }
 
+/** What can be taken back now. The screens show it on the thing itself, whether the notice about it was closed or not. */
+data class Undoable(
+    val changes: List<PlanChange> = emptyList(),
+    /** Weights and foods that were deleted so recently that they stay where they were. */
+    val deletedIds: Set<String> = emptySet(),
+)
+
+fun DogRecord.undoable(
+    today: LocalDate,
+    now: Instant,
+): Undoable {
+    fun canUndo(change: PlanChange) =
+        when (change) {
+            is PlanChange.BySetting -> undo(change, today, now) != null
+            is PlanChange.MealsTomorrow -> undo(change, now) != null
+            is PlanChange.ByWeight -> undo(change) != null
+            is PlanChange.WeightChanged, is PlanChange.SettingChanged, is PlanChange.FoodCorrected -> false
+        }
+
+    val since = now - TOLD_FOR
+    return Undoable(
+        recentChanges(today, now).filter { canUndo(it) },
+        weights.filter { it.deleted && it.changedAt > since }.map { it.id }.toSet() +
+            foods.filter { it.deleted && it.updatedAt > since }.map { it.id },
+    )
+}
+
 /** Only the grams of the weight in use are noted, so one that was changed since may be the one that was in use. */
 private fun DogRecord.othersAreAsTheyWere(
     weight: Weight,

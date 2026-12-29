@@ -38,6 +38,7 @@ import logre.domain.dog.DogDraft
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Version
 import logre.domain.dog.Weight
+import logre.domain.dog.WeightChange
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.adultWeightQuestions
@@ -52,6 +53,11 @@ import logre.domain.dog.measuredAt
 import logre.domain.dog.parseWeight
 import logre.domain.dog.problems
 import logre.domain.dog.wouldReplaceUnseen
+import logre.domain.food.PlanChange
+import logre.domain.food.Undoable
+import logre.domain.food.isUndone
+import logre.domain.food.undo
+import logre.domain.food.undoable
 import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
@@ -81,6 +87,7 @@ sealed interface DogState {
         val under: Set<Version> = emptySet(),
         /** New dogs that have been saved here but aren't stored yet. */
         val coming: List<Dog> = emptyList(),
+        val undoable: Undoable = Undoable(),
     ) : DogState {
         /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
         val missingSettings: MissingSettings?
@@ -147,8 +154,10 @@ interface DogActions {
         reviewsAdultWeight: Boolean,
     )
 
+    /** [weightId] is chosen when the dialog opens, so that the same dialog can't add two. */
     fun log(
         dogId: String,
+        weightId: String,
         draft: WeightDraft,
     )
 
@@ -169,6 +178,11 @@ interface DogActions {
         dogId: String,
         shown: Weight,
         use: Boolean,
+    )
+
+    fun undo(
+        dogId: String,
+        change: PlanChange.ByWeight,
     )
 
     fun keepAdultWeight(dogId: String)
@@ -247,6 +261,7 @@ class DogViewModel(
         expected = record?.expected,
         under = record?.under.orEmpty(),
         coming = list.expected.filterNot { dog -> list.value.any { it.id == dog.id } },
+        undoable = record?.value?.undoable(today, clock.instant()) ?: Undoable(),
     )
 
     /** The form comes back after it was saved, if the app was ended before Android noted that it was closed. */
@@ -330,7 +345,7 @@ class DogViewModel(
                     breed = checked.breed,
                     createdAt = clock.instant(),
                 )
-            val first = newWeight(form.session, weight) ?: return
+            val first = newWeight(form.session, dogs.newId(), weight) ?: return
             selected.value = dog.id
             store { dogs.add(form.session, dog, listOf(checked.adultWeight, checked.lifeStage), first) }
         }
@@ -339,11 +354,12 @@ class DogViewModel(
 
     private fun newWeight(
         session: Session,
+        id: String,
         draft: WeightDraft,
     ): Weight? {
         val now = clock.instant()
         return Weight(
-            id = dogs.newId(),
+            id = id,
             grams = parseWeight(draft.kilos) ?: return null,
             measuredAt = measuredAt(draft.date, now, session.timeZone),
             createdAt = now,
@@ -352,9 +368,19 @@ class DogViewModel(
 
     override fun log(
         dogId: String,
+        weightId: String,
         draft: WeightDraft,
-    ) = changeWeight(dogId) { ready, record ->
-        newWeight(ready.session, draft)?.takeIf { draft.isValidFor(record, ready.session) }
+    ) {
+        val isLogged =
+            shown(dogId)
+                ?.second
+                ?.weights
+                .orEmpty()
+                .any { it.id == weightId }
+        if (isLogged) return
+        changeWeight(dogId) { ready, record ->
+            newWeight(ready.session, weightId, draft)?.takeIf { draft.isValidFor(record, ready.session) }
+        }
     }
 
     override fun correct(
@@ -381,6 +407,16 @@ class DogViewModel(
         use: Boolean,
     ) = changeWeight(dogId) { _, record -> record.latest(shown)?.decided(use, shown.grams) }
 
+    override fun undo(
+        dogId: String,
+        change: PlanChange.ByWeight,
+    ) {
+        lastChangeRefused.value = false
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
+        if (record.isUndone(change)) return
+        store(dogId, ready, record.undo(change) ?: return tellNotSaved())
+    }
+
     private fun WeightDraft.isValidFor(
         record: DogRecord,
         session: Session,
@@ -394,7 +430,14 @@ class DogViewModel(
     ) {
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
-        val change = changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved()
+        store(dogId, ready, changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved())
+    }
+
+    private fun store(
+        dogId: String,
+        ready: DogState.Ready,
+        change: WeightChange,
+    ) {
         val isOnItsWay = ready.shown?.latest(change.after) != change.after
         if (change.changesNothing && isOnItsWay) return
         val before = change.before
