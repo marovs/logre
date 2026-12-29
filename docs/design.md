@@ -379,7 +379,7 @@ They belong to the drawing and are not in the theme. Nothing else uses them.
 - **The start picture** is the dog on `surface`, light and dark, and it stands still. If it moved, Android would keep it for up to half a second even when the app is ready sooner, and nobody should wait for a tail.
 - **The icon** also has a version in one colour, for phones that give all icons the same colour.
 - **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet. Also on the first page, with *Start* and *Join a household*, on the page for somebody who has just joined, and in the weekly overview (#15) before there is a week to show.
-- **Loading a page:** 120 dp, with the word *Loading* under it, so that it is understood when the dog stands still. While the app starts, it is as large as in the start picture and in the same place, and only seems to start wagging. Beside something else on a page it is 40 dp, with the word after it.
+- **Loading a page:** 120 dp, with the word *Loading* under it, so that it is understood when the dog stands still. Only when loading has lasted 0.3 seconds. Most of it is over before that, and to draw the dog made the app start 0.1 seconds slower. While the app starts, it is as large as in the start picture and in the same place. Beside something else on a page it is 40 dp, with the word after it.
 - **In a button** it is the whole dog in one colour, `onSurfaceVariant`, not only the tail. It is 24 dp.
 - **Elsewhere** it is 148 dp, above the title. When the text is larger than 1.3 times, the text gets the room instead.
 - **Somebody who has just joined** sees *You have joined* once, with the dog and a button to Today. Whoever starts a household goes straight to it.

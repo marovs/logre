@@ -294,7 +294,7 @@ private fun FieldsSheet() =
 private fun WholePages() =
     Surface {
         Column {
-            LoadingPage()
+            LoadingPage(lasts = true)
             NoDogYet(hasLogresDog = true) {}
             Loading()
             Failed(stringResource(R.string.cannot_start), stringResource(R.string.cannot_start_help)) {}

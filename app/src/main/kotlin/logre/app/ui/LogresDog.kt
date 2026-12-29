@@ -105,7 +105,7 @@ private fun Modifier.turned(
     rotationZ = degrees()
 }
 
-/** Each part is drawn once and then only turned. To draw the whole dog for every frame made the app start slower. */
+/** Each part is drawn once and then only turned, which is less work than to draw the whole dog for every frame. */
 private class DogInParts(
     private val whole: ImageVector,
 ) {

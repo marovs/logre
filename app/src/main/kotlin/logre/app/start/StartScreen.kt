@@ -44,6 +44,7 @@ import logre.app.ui.LogreButton
 import logre.app.ui.LogresDog
 import logre.app.ui.Wag
 import logre.app.ui.WholePage
+import logre.app.ui.lastsAWhile
 import logre.domain.household.InviteCode
 import logre.domain.household.personName
 
@@ -117,13 +118,15 @@ internal fun JoinedScreen(onGoOn: () -> Unit) {
     }
 }
 
-/** The dog of the start picture, in the same place, so that it only seems to start wagging. */
+/** The dog of the start picture, in the same place. */
 @Composable
-internal fun StartLoading() =
+internal fun StartLoading(lasts: Boolean = lastsAWhile()) =
     Surface(Modifier.fillMaxSize()) {
         Box(contentAlignment = Alignment.Center) {
-            LogresDog(Wag.WHILE_SHOWN, 191.dp, Modifier.offset((-13).dp, (-12).dp))
-            Box(Modifier.offset(y = 120.dp)) { LoadingWord() }
+            if (lasts) {
+                LogresDog(Wag.WHILE_SHOWN, 191.dp, Modifier.offset((-13).dp, (-12).dp))
+                Box(Modifier.offset(y = 120.dp)) { LoadingWord() }
+            }
         }
     }
 

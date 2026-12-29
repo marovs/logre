@@ -22,6 +22,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.ui.LOGRES_DOG
+import logre.app.ui.LoadingPage
 import logre.app.ui.LogreTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -92,13 +93,35 @@ class StartPagesTest {
         compose.onAllNodesWithTag(LOGRES_DOG, useUnmergedTree = true).assertCountEquals(1)
     }
 
+    @Test
+    fun aShortStartIsNotKeptWaitingByTheDog() {
+        compose.mainClock.autoAdvance = false
+        show { StartLoading() }
+        compose.mainClock.advanceTimeBy(250)
+        dogs().assertCountEquals(0)
+        compose.mainClock.advanceTimeBy(150)
+        dogs().assertCountEquals(1)
+        text(R.string.loading).assertIsDisplayed()
+    }
+
+    @Test
+    fun aPageThatLoadsShowsTheDogOnlyWhenItLasts() {
+        compose.mainClock.autoAdvance = false
+        show { LoadingPage() }
+        compose.mainClock.advanceTimeBy(250)
+        dogs().assertCountEquals(0)
+        compose.mainClock.advanceTimeBy(150)
+        dogs().assertCountEquals(1)
+        text(R.string.loading).assertIsDisplayed()
+    }
+
     /** Android draws the start picture 288 dp wide, in the middle. */
     @Test
     fun theDogStandsWhereTheStartPictureHadIt() {
         val picture = context.getDrawable(R.drawable.start_dog) as InsetDrawable
         picture.setBounds(0, 0, 28_800, 28_800)
         val before = checkNotNull(picture.drawable).bounds
-        show { StartLoading() }
+        show { StartLoading(lasts = true) }
         val page = compose.onRoot().getUnclippedBoundsInRoot()
         val dog = compose.onNodeWithTag(LOGRES_DOG).getUnclippedBoundsInRoot()
         val pairs =
