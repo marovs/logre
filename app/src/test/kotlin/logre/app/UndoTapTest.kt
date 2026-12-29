@@ -6,17 +6,26 @@ import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.data.Session
+import logre.app.dog.DogForm
+import logre.app.dog.DogFormScreen
 import logre.app.dog.DogScreen
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
@@ -28,15 +37,21 @@ import logre.app.food.FoodViewModel
 import logre.app.food.MealsForm
 import logre.app.ui.LogreTheme
 import logre.app.ui.Now
+import logre.domain.dog.AdultWeight
+import logre.domain.dog.Amount
+import logre.domain.dog.DogDraft
+import logre.domain.dog.Setting
 import logre.domain.dog.WeightDraft
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -171,6 +186,81 @@ class UndoTapTest {
         pass()
         touch(place)
         compose.onAllNodes(remove).assertCountEquals(0)
+    }
+
+    /** The page gets shorter, so the button of the meal before comes where the last one was. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun aSecondTapDoesNotRemoveTheMealBeforeTheLastOne() {
+        val form = FoodForm(FoodForm.Kind.MEALS, session, record())
+        show { MealsForm(form, Now(record(), today), {}, {}, {}) }
+        val remove = hasText(text(R.string.remove_meal))
+        val meals = compose.onAllNodes(remove).fetchSemanticsNodes().size
+        compose.onNode(hasText(text(R.string.sum).substringBefore("%"), substring = true)).performScrollTo()
+        pass()
+        val last = compose.onAllNodes(remove)[meals - 1].assertIsDisplayed()
+        val place = last.fetchSemanticsNode().boundsInWindow
+        touch(place.center)
+        val before = compose.onAllNodes(remove)[meals - 2].fetchSemanticsNode().boundsInWindow
+        assertTrue("$before isn't where $place was", before.contains(place.center))
+        touch(place.center)
+        compose.onAllNodes(remove).assertCountEquals(meals - 1)
+    }
+
+    private val save get() =
+        compose
+            .onNodeWithText(text(R.string.save))
+            .fetchSemanticsNode()
+            .boundsInWindow.center
+
+    /** The first tap only tells what somebody else has changed, and turns *Save* into *Save anyway*. */
+    @Test
+    fun aDoubleTapDoesNotReplaceTheAmountFromSomebodyElse() {
+        show { FoodScreen({}, {}, food) }
+        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodState.Ready)?.record != null }
+        food.open("Ada", FoodForm.Kind.AMOUNT)
+        compose.waitForIdle()
+        compose.onNodeWithText(text(R.string.amount_less)).performScrollTo().performClick()
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.percent))).performTextReplacement("5")
+        val at = clock.now.plusSeconds(5)
+        val byBo = Setting("bo", Amount.Calculated(-10), at, at, updatedBy = "bo")
+        dogs.records.value = listOf(record().copy(settings = record().settings + byBo))
+        pass()
+        val place = save
+        touch(place)
+        assertEquals(true, food.form.value?.isWarned)
+        touch(place)
+        assertEquals(Amount.Calculated(-10), record().amount)
+        pass()
+        touch(place)
+        assertEquals(Amount.Calculated(-5), record().amount)
+    }
+
+    @Test
+    fun aDoubleTapDoesNotReplaceTheAdultWeightFromSomebodyElse() {
+        val before = record()
+        val seen =
+            before.copy(
+                settings =
+                    before.settings + Setting("bo", AdultWeight(10_000, 12_000), clock.now, clock.now),
+            )
+        var form by mutableStateOf(DogForm(session, today, before))
+        var saves = 0
+        show {
+            val onSave = { _: DogDraft, _: WeightDraft? ->
+                saves++
+                form = form.copy(seen = seen)
+            }
+            DogFormScreen(form, seen, today, canSave = true, onSave, {}, {})
+        }
+        pass()
+        val place = save
+        touch(place)
+        touch(place)
+        assertEquals(1, saves)
+        pass()
+        touch(place)
+        assertEquals(2, saves)
     }
 
     /** A food from another phone may push the others down. */

@@ -23,7 +23,8 @@ import java.time.LocalDate
 
 /**
  * [save] at the bottom, and what stops it at the top, as [FormPage] says. The parameters it shares with
- * [AsksBeforeLeaving] are explained there.
+ * [AsksBeforeLeaving] are explained there. [decidesSave] is everything but the typed values that decides what a tap on
+ * [save] does. When it changes, a second tap must not reach *Save anyway*.
  */
 @Composable
 internal fun Form(
@@ -31,8 +32,8 @@ internal fun Form(
     onClose: () -> Unit,
     save: String,
     onSave: () -> Unit,
+    decidesSave: Any,
     isChanged: () -> Boolean,
-    modifier: Modifier = Modifier,
     mistake: String? = null,
     obstacle: (@Composable ColumnScope.() -> Unit)? = null,
     question: @Composable () -> Modifier = { Modifier },
@@ -45,7 +46,7 @@ internal fun Form(
         save,
         onSave,
         leave,
-        modifier,
+        Modifier.ignoresTapsForOthers(decidesSave),
         isSaveEnabled = obstacle == null,
         mistake = mistake,
         obstacle = obstacle,

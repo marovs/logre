@@ -69,8 +69,8 @@ internal fun AdultFormScreen(
             isChecked = true
             if (problems.isEmpty()) onSave(draft)
         },
+        decidesSave = form to now?.record,
         isChanged = typed::isChanged,
-        modifier = Modifier.ignoresTapsForOthers(form to now?.record),
         obstacle = obstacle.takeIf { now == null },
         question = { Modifier.ignoresTapsForOthers(now?.record) },
         meanwhile = meanwhile,

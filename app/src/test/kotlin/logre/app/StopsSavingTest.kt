@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -28,9 +29,17 @@ import logre.app.today.MealFields
 import logre.app.today.MealForm
 import logre.app.ui.LogreTheme
 import logre.app.ui.Now
+import logre.domain.dog.Activity
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
+import logre.domain.dog.LifeStage
+import logre.domain.dog.MealSlots
 import logre.domain.dog.Setting
+import logre.domain.dog.SettingValue
+import logre.domain.food.Food
+import logre.domain.food.savedMealSlots
 import logre.domain.meal.Meal
 import logre.domain.meal.MealKey
 import logre.domain.meal.mealToLog
@@ -72,11 +81,22 @@ class StopsSavingTest {
         @StringRes said: Int,
     ) = compose.onNode(hasText(text(said).substringBefore("%"), substring = true)).assertIsDisplayed()
 
-    private fun changedByBo() =
-        ada.copy(
-            settings =
-                ada.settings + Setting("bo", Amount.Calculated(-10), noon, noon, updatedBy = "bo"),
-        )
+    private fun changedByBo(value: SettingValue) =
+        ada.copy(settings = ada.settings + Setting("bo", value, noon, noon, updatedBy = "bo"))
+
+    private fun ada(change: (Food) -> Food) = ada.copy(foods = ada.foods.map(change))
+
+    /** What stopped it is at the top, so [last] in the form is scrolled to first. */
+    private fun assertStops(
+        last: SemanticsMatcher,
+        vararg said: Int,
+    ) {
+        compose.onNode(last).performScrollTo()
+        tapSave()
+        compose.onNodeWithText(text(R.string.save_anyway)).assertIsDisplayed()
+        assertSeen(R.string.changed_meanwhile)
+        for (text in said) assertSeen(text)
+    }
 
     private fun foodForm(kind: FoodForm.Kind) = FoodForm(kind, session, ada)
 
@@ -115,12 +135,83 @@ class StopsSavingTest {
         var form by mutableStateOf(foodForm(FoodForm.Kind.AMOUNT))
         show { AmountForm(form, Now(now, today), { form = form.copy(seen = now) }, {}, {}) }
         compose.onNodeWithText(text(R.string.amount_less)).performScrollTo().performClick()
-        now = changedByBo()
+        now = changedByBo(Amount.Calculated(-10))
         field(R.string.percent).performTextReplacement("5")
         tapSave()
         compose.onNodeWithText(text(R.string.save_anyway)).assertIsDisplayed()
         assertSeen(R.string.changed_meanwhile)
         assertSeen(R.string.save_again)
+    }
+
+    @Test
+    fun sharesThatSomebodyElseHasChanged() {
+        val now = changedByBo(FoodMix(listOf(FoodPart("dry", 60), FoodPart("wet", 40))))
+        var form by mutableStateOf(foodForm(FoodForm.Kind.SHARES))
+        show { SharesForm(form, Now(now, today), { form = form.copy(seen = now) }, {}, {}) }
+        assertStops(hasSetTextAction() and hasText("30"), R.string.save_again)
+    }
+
+    /** Bo gives only the dry food now, and has deleted the wet one. */
+    @Test
+    fun sharesWithAFoodThatSomebodyElseHasDeleted() {
+        val changed = changedByBo(FoodMix(listOf(FoodPart("dry", 100))))
+        val foods =
+            changed.foods.map {
+                if (it.id ==
+                    "wet"
+                ) {
+                    it.copy(deleted = true, updatedAt = noon, updatedBy = "bo")
+                } else {
+                    it
+                }
+            }
+        val now = changed.copy(foods = foods)
+        var form by mutableStateOf(foodForm(FoodForm.Kind.SHARES))
+        show { SharesForm(form, Now(now, today), { form = form.copy(seen = now) }, {}, {}) }
+        tapSave()
+        assertSeen(R.string.stopped_food_deleted)
+        compose.onNode(hasSetTextAction() and hasText("70")).performScrollTo()
+        compose.onNodeWithText(text(R.string.save_anyway)).performClick()
+        assertSeen(R.string.stopped_food_deleted)
+    }
+
+    @Test
+    fun mealsThatSomebodyElseHasChanged() {
+        val slots = checkNotNull(ada.savedMealSlots).slots
+        val now =
+            changedByBo(MealSlots(slots.zip(listOf(50, 25, 25)) { slot, percent -> slot.copy(percent = percent) }))
+        var form by mutableStateOf(foodForm(FoodForm.Kind.MEALS))
+        show { MealsForm(form, Now(now, today), { form = form.copy(seen = now) }, {}, {}) }
+        assertStops(hasText(text(R.string.share_equally)), R.string.save_again)
+    }
+
+    @Test
+    fun aFoodThatSomebodyElseHasChanged() {
+        val now = ada { if (it.id == "dry") it.copy(kcalPerKg = 4_000, updatedAt = noon, updatedBy = "bo") else it }
+        var form by mutableStateOf(foodForm(FoodForm.Kind.FOOD).copy(food = ada.foods.first { it.id == "dry" }))
+        show { FoodFields(form, Now(now, today), { form = form.copy(seen = now) }, { _, _, _ -> }, {}, {}) }
+        assertStops(hasSetTextAction() and hasText(text(R.string.bag_kilos)))
+    }
+
+    @Test
+    fun feedingAsAnAdultThatSomebodyElseHasChanged() {
+        val now = changedByBo(LifeStage.Adult(7_500, Activity.LOW))
+        var form by mutableStateOf(AdultForm(session, ada))
+        show { AdultFormScreen(form, Samples.ready(now, today), { form = form.copy(seen = now.lifeStage) }, {}, {}) }
+        val moderate = hasText(text(R.string.activity_moderate))
+        compose.onNode(moderate).performScrollTo().performClick()
+        assertStops(moderate, R.string.save_again)
+    }
+
+    @Test
+    fun aLogThatSomebodyElseHasCorrected() {
+        val entry = Samples.given("ann", 60)
+        val corrected = entry.copy(foods = entry.foods.map { it.copy(grams = 80) })
+        val day = Samples.ready(ada, today, listOf(Meal(MealKey(today, "a"), listOf(corrected))))
+        val meal = ada.mealToLog(checkNotNull(Samples.ready(ada, today).shown).meals.first(), entry, "ann", noon)
+        var form by mutableStateOf(MealForm(session, "Ada", meal, seen = emptySet()))
+        show { MealFields(form, day, { noon }, { form = form.copy(seenEntry = corrected) }, {}, {}, {}) }
+        assertStops(hasText(text(R.string.undo_log)))
     }
 
     @Test

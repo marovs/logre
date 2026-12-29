@@ -91,6 +91,7 @@ fun DogFormScreen(
                 onSave(draft, weight.takeIf { before == null })
             }
         },
+        decidesSave = form to now,
         mistake = if (hasProblems) stringResource(R.string.form_has_problems) else null,
         obstacle = if (canSave) null else obstacle,
         isChanged = { typed.isChangedAs { it.asShown(today, before) } || typedWeight.isChanged },

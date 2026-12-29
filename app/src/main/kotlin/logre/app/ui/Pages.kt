@@ -133,6 +133,15 @@ internal class PageScroll(
         movedAt = SystemClock.uptimeMillis()
         state.scrollTo(0)
     }
+
+    /** When the page gets shorter than where it stands, it moves up under the finger. */
+    suspend fun noticesWhenCutShort() {
+        var before = state.value
+        snapshotFlow { state.value to state.maxValue }.collect { (now, end) ->
+            if (before > end) movedAt = SystemClock.uptimeMillis()
+            before = now
+        }
+    }
 }
 
 /**
@@ -148,6 +157,7 @@ internal fun rememberPageScroll(
     val state = rememberScrollState()
     val scroll = remember(state) { PageScroll(state) }
     val warnsNow by rememberUpdatedState(warns)
+    LaunchedEffect(scroll) { scroll.noticesWhenCutShort() }
     LaunchedEffect(scroll) {
         val warned = warnsAtOnce || withTimeoutOrNull(1.seconds) { snapshotFlow { warnsNow }.first { it } } == true
         if (warned) scroll.toTop()

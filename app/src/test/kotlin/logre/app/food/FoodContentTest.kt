@@ -119,6 +119,14 @@ class FoodContentTest {
         @StringRes id: Int,
     ) = compose.onNodeWithText(text(id)).performScrollTo().performClick()
 
+    @Test
+    fun newMealsSayThatTheyApplyFromTomorrow() {
+        assertShown(R.string.meals_from_tomorrow, 0)
+        val slots = checkNotNull(puppy.savedMealSlots).slots.reversed()
+        state = ready(puppy.with(MealSlots(slots)))
+        assertShown(R.string.meals_from_tomorrow, 1)
+    }
+
     /** Otherwise TalkBack reads the share as something of its own. */
     @Test
     fun aMealIsReadTogetherWithItsShare() {

@@ -98,8 +98,8 @@ internal fun MealFields(
             isChecked = true
             onSave(draft)
         },
+        decidesSave = form to latest,
         isChanged = typed::isChanged,
-        modifier = Modifier.ignoresTapsForOthers(form to latest),
         obstacle = obstacle.takeIf { latest == null },
         question = { Modifier.ignoresTapsForOthers(latest) },
         meanwhile = meanwhile,

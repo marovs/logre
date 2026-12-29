@@ -35,6 +35,7 @@ internal fun SharesForm(
     var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
+    val isFoodDeleted = problem == null && now != null && draft.check(now.record) == null
     FoodPage(
         stringResource(R.string.change_shares),
         form,
@@ -47,7 +48,7 @@ internal fun SharesForm(
         onTryAgain,
         onClose,
         value = { shares(it) },
-        isWrong = isChecked && problem != null,
+        isWrong = isFoodDeleted || (isChecked && problem != null),
     ) {
         Text(stringResource(R.string.shares_help))
         for ((foodId, share) in draft.shares) {
@@ -66,9 +67,7 @@ internal fun SharesForm(
         }
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
         Preview(now) { record -> draft.check(record)?.let { record.with(it) } }
-        if (problem == null && now != null && draft.check(now.record) == null) {
-            FormMistake(stringResource(R.string.stopped_food_deleted))
-        }
+        if (isFoodDeleted) FormMistake(stringResource(R.string.stopped_food_deleted))
         if (isChecked && problem != null) {
             FormMistake(
                 stringResource(

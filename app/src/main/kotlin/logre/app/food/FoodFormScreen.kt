@@ -63,6 +63,7 @@ internal fun FoodPage(
         onClose,
         save = stringResource(if (form.isWarned) R.string.save_anyway else R.string.save),
         onSave = onSave,
+        decidesSave = form to now?.record,
         isChanged = typed::isChanged,
         mistake = mistake,
         obstacle = obstacle.takeIf { now == null },
