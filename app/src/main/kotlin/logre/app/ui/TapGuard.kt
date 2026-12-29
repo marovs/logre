@@ -177,6 +177,7 @@ internal class KeyboardMoves {
     private var bottom: Float? = null
     private var movedAt: Long? = null
     private var cameUpAt: Long? = null
+    private var cameUpFrom = 0f
 
     fun placed(button: LayoutCoordinates) {
         val now = button.positionInWindow().y + button.size.height
@@ -184,7 +185,12 @@ internal class KeyboardMoves {
         bottom = now
         if (before == null || now == before) return
         movedAt = SystemClock.uptimeMillis()
-        if (now < before) cameUpAt = movedAt
+        if (now < before) {
+            if (cameUpAt == null) cameUpFrom = before
+            cameUpAt = movedAt
+        } else if (now >= cameUpFrom) {
+            cameUpAt = null
+        }
     }
 
     fun isJustAfterMove(

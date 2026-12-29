@@ -125,13 +125,29 @@ class FormTapTest {
     fun saveCountsAtOnceWhereItStandsWhenTheKeyboardHasClosed() {
         show()
         keyboard(HEIGHT)
-        assertEquals(listOf("save"), tapJustAfterKeyboard(0) { place(save) })
+        keyboard(0)
+        millisToReact = LONG
+        compose.waitForIdle()
+        compose.touch(place(save), SystemClock.uptimeMillis())
+        assertEquals(listOf("save"), calls)
     }
 
     @Test
     fun saveDoesNothingJustAfterItHasComeUpOverSomethingElse() {
         show()
         assertEquals(emptyList<String>(), tapJustAfterKeyboard(HEIGHT) { place(save) })
+        assertEquals(listOf("save"), tapLater(place(save)))
+    }
+
+    @Test
+    fun saveStillWaitsWhenTheKeyboardOnlyGetsALittleLower() {
+        show()
+        keyboard(HEIGHT)
+        keyboard(HEIGHT - 50)
+        millisToReact = LONG
+        compose.waitForIdle()
+        compose.touch(place(save), SystemClock.uptimeMillis())
+        assertEquals(emptyList<String>(), calls)
         assertEquals(listOf("save"), tapLater(place(save)))
     }
 
@@ -160,5 +176,8 @@ class FormTapTest {
     private companion object {
         const val HEIGHT = 900
         const val LOW = 200
+
+        /** Longer than the test takes, so that the keyboard also opened just before the tap. */
+        const val LONG = 60_000L
     }
 }
