@@ -240,10 +240,10 @@ class StillMealsTest {
     fun theQuestionAboutFeedingIsNotCutOffWithLargeText() {
         showOnASmallPhone(fontScale = 2f)
         state = messages.getValue("everything")
-        val question = hasText(text(R.string.asks_fed_twice), substring = true) and hasAnyAncestor(sign)
+        val question = hasText(text(R.string.asks_fed_twice), substring = true)
         val layouts = mutableListOf<TextLayoutResult>()
         compose
-            .onNode(question and hasClickAction().not(), useUnmergedTree = true)
+            .onNode(question and hasAnyAncestor(hasClickAction()), useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
         assertFalse(layouts.single().hasVisualOverflow)
     }
