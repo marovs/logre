@@ -171,6 +171,8 @@ class LogreTest {
         compose.waitForIdle()
     }
 
+    private fun assertWeightsAreShown() = compose.onNodeWithText(text(R.string.weights)).assertExists()
+
     private fun arrow() = compose.onNodeWithContentDescription(text(R.string.back)).performClick()
 
     private fun tap(text: String) = compose.onNodeWithText(text).performScrollTo().performClick()
@@ -356,6 +358,10 @@ class LogreTest {
         choose(Part.DOG)
         assertHiddenWhile(dogs::startAdding, ::arrow)
         assertHiddenWhile({ dogs.startEditing("Ada", reviewsAdultWeight = false) }, ::back)
+        tap(text(R.string.weight_and_growth))
+        assertHiddenWhile({ dogs.startEditing("Ada", reviewsAdultWeight = true) }, ::back)
+        assertWeightsAreShown()
+        back()
         tap(text(R.string.food_and_meals))
         waitFor { shownFood() != null }
         for (kind in FoodForm.Kind.entries) assertHiddenWhile({ food.open("Ada", kind) }, ::back)
@@ -501,6 +507,11 @@ class LogreTest {
         choose(Part.DOG)
         lose(dogs::tryAgain)
         waitFor { shownDog() != null }
+        tap(text(R.string.weight_and_growth))
+        lose(dogs::tryAgain)
+        waitFor { shownDog() != null }
+        assertWeightsAreShown()
+        back()
         tap(text(R.string.food_and_meals))
         waitFor { shownFood() != null }
         lose(food::tryAgain)
@@ -559,6 +570,20 @@ class LogreTest {
         stored.note = CompletableDeferred(Unit)
         dogs.log("Ada", "low", WeightDraft("2.0", day))
         choose(Part.DOG)
+        assertSeen(R.string.weight_needs_answer)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun aQuestionIsSeenWhenThePersonComesBackToTheWeights() {
+        show()
+        choose(Part.DOG)
+        tap(text(R.string.weight_and_growth))
+        compose.onNodeWithText(text(R.string.weight_in_use)).performScrollTo()
+        choose(Part.HOUSEHOLD)
+        dogs.log("Ada", "low", WeightDraft("2.0", day))
+        choose(Part.DOG)
+        assertWeightsAreShown()
         assertSeen(R.string.weight_needs_answer)
     }
 
