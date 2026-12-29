@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,9 +49,9 @@ import logre.app.ui.LogreDialog
 import logre.app.ui.LogreTheme
 import logre.app.ui.LostAccess
 import logre.app.ui.NoDogYet
+import logre.app.ui.PageFrame
 import logre.app.ui.SectionHeading
 import logre.app.ui.StatusLine
-import logre.app.ui.TitleBar
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.day
 import logre.app.ui.holds
@@ -113,14 +112,10 @@ fun TodayContent(
     val isOld = (state as? TodayState.Ready)?.contact is Contact.NotUpToDate
     val page = rememberPageScroll(warnsAtOnce = isOld)
     val scroll = page.state
-    Scaffold(
-        topBar = {
-            TitleBar(
-                title = shown?.record?.dog?.name ?: stringResource(R.string.today),
-                onBack = null,
-                subtitle = shown?.let { stringResource(R.string.today_and_date, shortDay(it.date)) },
-            )
-        },
+    PageFrame(
+        title = shown?.record?.dog?.name ?: stringResource(R.string.today),
+        onBack = null,
+        subtitle = shown?.let { stringResource(R.string.today_and_date, shortDay(it.date)) },
     ) { padding ->
         GuardedCards(page) { cards ->
             Column(

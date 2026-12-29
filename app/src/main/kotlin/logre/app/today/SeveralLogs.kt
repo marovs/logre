@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import logre.app.R
 import logre.app.ui.ButtonRow
 import logre.app.ui.CardTextButtons
@@ -46,7 +45,7 @@ internal fun SeveralLogs(
             Others(status.skipped, card)
         }
         is MealStatus.GivenTwice -> {
-            Text(stringResource(R.string.was_fed_twice), fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.was_fed_twice), style = LogreTheme.text.strong)
             for (entry in status.entries) key(entry.key) { Log(entry, card) }
             Others(status.skipped, card)
             ChangeAnswer(card)
@@ -65,7 +64,7 @@ private fun FedTwiceQuestion(card: CardActions) {
     val error = MaterialTheme.colorScheme.error
     Row(horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
         Sign(R.drawable.ic_error, tint = error)
-        Text(stringResource(R.string.logged_by_several), color = error, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.logged_by_several), color = error, style = LogreTheme.text.strong)
     }
     ButtonRow {
         Answer(card, stringResource(R.string.same_meal), Resolution.Answer.SAME)
@@ -93,7 +92,7 @@ private fun Log(
     card: CardActions,
 ) = Column {
     LogLabel(card.state, entry)
-    FoodLines(entry.foods, MaterialTheme.colorScheme.onSurfaceVariant)
+    FoodLines(entry.foods, isQuiet = true)
     CardTextButtons { LogButtons(card, entry, isOneOfSeveral = true) }
 }
 
