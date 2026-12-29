@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_background">#7C87D4</color>
+    <color name="start_background">#F8EFDC</color>
+
+    <style name="Theme.Logre.Start" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/start_background</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/start_dog</item>
+        <item name="android:windowSplashScreenBackground">@color/start_background</item>
+    </style>
+</resources>
