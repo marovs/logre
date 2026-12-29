@@ -210,6 +210,37 @@ class TodaySavedTwiceTest {
         }
 
     @Test
+    fun `an answer that can't be noted is told about, and can be given again`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            val before = record()
+            hold()
+            viewModel.answer("Ada", question, use = true)
+            assertFalse(viewModel.refused.value)
+            dogs.note.completeExceptionally(NotNotedException())
+            runCurrent()
+            assertTrue(viewModel.refused.value)
+            assertEquals(before, record())
+            assertEquals(question, viewModel.day().record.weightQuestion)
+            dogs.note = CompletableDeferred(Unit)
+            viewModel.answer("Ada", question, use = true)
+            assertFalse(viewModel.refused.value)
+            assertEquals(3_200, used())
+        }
+
+    @Test
+    fun `the same answer again after it was stored is not told as not saved, but another one is`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            repeat(2) { viewModel.answer("Ada", question, use = true) }
+            assertFalse(viewModel.refused.value)
+            assertEquals(1, dogs.changes.size)
+            viewModel.answer("Ada", question, use = false)
+            assertTrue(viewModel.refused.value)
+            assertEquals(3_200, used())
+        }
+
+    @Test
     fun `the last of two answers right after each other counts`() =
         runTest {
             val (viewModel, question) = openWithQuestion()

@@ -46,6 +46,7 @@ import logre.domain.dog.WeightQuestion
 import logre.domain.dog.adultWeightQuestions
 import logre.domain.dog.answer
 import logre.domain.dog.check
+import logre.domain.dog.isAnswered
 import logre.domain.food.PlanChange
 import logre.domain.food.foodsBefore
 import logre.domain.food.isUndone
@@ -302,6 +303,7 @@ class TodayViewModel(
         val ready = state.value as? TodayState.Ready ?: return
         forgetNotSaved()
         val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return tellNotSaved()
+        if (day.expected.isAnswered(question, use, ready.session.uid)) return
         val change = day.expected.answer(question, use, stored = day.record) ?: return tellNotSaved()
         store { dogs.change(ready.session, dogId, change) }
     }

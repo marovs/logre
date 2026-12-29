@@ -26,3 +26,14 @@ fun DogRecord.answer(
     if (stored.weightQuestion != question || unanswered.weightQuestion != question) return null
     return changeWeight(weight.decided(use))
 }
+
+/** Whether [by] has just given this answer, such as with the first of two quick taps. Then there is nothing to tell. */
+fun DogRecord.isAnswered(
+    question: WeightQuestion,
+    use: Boolean,
+    by: String,
+): Boolean {
+    val weight = weights.find { it.id == question.weightId } ?: return false
+    val isByThem = weight.changedBy == by && weight.decidedAt == weight.changedAt
+    return isByThem && weight.grams == question.grams && weight.use == use
+}

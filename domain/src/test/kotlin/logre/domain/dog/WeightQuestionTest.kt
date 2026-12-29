@@ -8,6 +8,7 @@ import logre.domain.weight
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -77,6 +78,19 @@ class WeightQuestionTest {
             val other = assertNotNull(expected.answered(!first, stored = asked))
             assertEquals(!first, expected.with(other).weighing("low").use)
         }
+    }
+
+    @Test
+    fun `only the same answer about the same figures by the same person is given already`() {
+        val approved = asked.does(low.decided(true), later)
+        assertTrue(approved.isAnswered(question, use = true, by = "ann"))
+        assertFalse(approved.isAnswered(question, use = false, by = "ann"))
+        assertFalse(approved.isAnswered(question, use = true, by = "bo"))
+        assertFalse(asked.isAnswered(question, use = true, by = "ann"))
+        val afterwards = later.plusSeconds(1)
+        val corrected = approved.does(approved.weighing("low").copy(grams = 4_100), afterwards)
+        val deleted = approved.does(approved.weighing("low").copy(deleted = true), afterwards)
+        for (now in listOf(corrected, deleted)) assertFalse(now.isAnswered(question, use = true, by = "ann"))
     }
 
     @Test

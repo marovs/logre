@@ -54,6 +54,7 @@ import logre.domain.dog.changeWeight
 import logre.domain.dog.check
 import logre.domain.dog.corrected
 import logre.domain.dog.decided
+import logre.domain.dog.isAnswered
 import logre.domain.dog.measuredAt
 import logre.domain.dog.parseWeight
 import logre.domain.dog.problems
@@ -434,6 +435,7 @@ class DogViewModel(
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
         val stored = ready.shown ?: return tellNotSaved()
+        if (record.isAnswered(question, use, ready.session.uid)) return
         store(dogId, ready, record.answer(question, use, stored) ?: return tellNotSaved())
     }
 

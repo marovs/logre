@@ -42,7 +42,15 @@ class SameAnswerTest {
     private val start = Instant.parse("2026-12-28T17:00:00Z")
     private val today = LocalDate.of(2026, 12, 28)
 
-    private enum class Before { NOTHING, OWN_WEIGHT, OWN_ANSWER, THEIR_ANSWER, THEIR_WEIGHT, THEIR_CORRECTION }
+    private enum class Before {
+        NOTHING,
+        OWN_WEIGHT,
+        SAME_ANSWER,
+        OTHER_ANSWER,
+        THEIR_ANSWER,
+        THEIR_WEIGHT,
+        THEIR_CORRECTION,
+    }
 
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -110,7 +118,8 @@ class SameAnswerTest {
                 val draft = WeightDraft(kilosText(grams, '.'), today.minusDays(random.nextLong(8)))
                 dog.log("Ada", "own", draft)
             }
-            Before.OWN_ANSWER -> answer(first)
+            Before.SAME_ANSWER -> answer(second)
+            Before.OTHER_ANSWER -> answer(!second)
             Before.THEIR_ANSWER -> theirs { it.decided(first) }
             Before.THEIR_WEIGHT ->
                 theirs { Weight("theirs", grams, clock.now, clock.now, usedBefore = emptyList()) }
@@ -140,10 +149,11 @@ class SameAnswerTest {
                 val (_, onDog) = answered(seed, puppy, question, onToday = false)
                 assertEquals(onDog, onToday, "Seed $seed, $before")
                 if (onToday.isRefused) assertEquals(0, onToday.writes, "Seed $seed, $before")
+                if (before == Before.SAME_ANSWER) assertEquals(0, onToday.writes, "Seed $seed")
                 if (before == Before.THEIR_ANSWER) assertTrue(onToday.isRefused, "Seed $seed")
                 (if (onToday.isRefused) refused else stored).merge(before, 1, Int::plus)
             }
             assertEquals(Before.entries.toSet() - Before.THEIR_ANSWER, stored.keys.toSet())
-            assertEquals(Before.entries.toSet() - Before.NOTHING, refused.keys.toSet())
+            assertEquals(Before.entries.toSet() - Before.NOTHING - Before.SAME_ANSWER, refused.keys.toSet())
         }
 }
