@@ -3,12 +3,10 @@ package logre.app.ui
 import android.os.SystemClock
 import android.view.View
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -64,7 +62,6 @@ class FormTapTest {
                         Choice("Choice", listOf(1 to "One"), null, { calls += "choice" })
                         PickerField("Picker", "", { calls += "picker" })
                         Confirmation("Confirm", false, { calls += "confirm" })
-                        repeat(20) { LogreButton("More $it", { calls += "more" }, Modifier.fillMaxWidth()) }
                     }
                 }
             }
@@ -116,12 +113,12 @@ class FormTapTest {
     @Test
     fun aTapWhereSaveWasDoesNothingWhenTheKeyboardCloses() {
         show()
-        val other = place(hasText("More 0"))
+        val row = place(hasText("Row"))
         keyboard(HEIGHT)
-        keyboard(HEIGHT + (place(save).y - other.y).roundToInt())
-        assertEquals(other.y, place(save).y, 2f)
-        assertEquals(emptyList<String>(), tapJustAfterKeyboard(0) { other })
-        assertEquals(listOf("more"), tapLater(other))
+        keyboard(HEIGHT + (place(save).y - row.y).roundToInt())
+        assertEquals(row.y, place(save).y, 2f)
+        assertEquals(emptyList<String>(), tapJustAfterKeyboard(0) { row })
+        assertEquals(listOf("row"), tapLater(row))
     }
 
     @Test
