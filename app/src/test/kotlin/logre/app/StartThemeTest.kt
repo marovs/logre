@@ -3,15 +3,18 @@ package logre.app
 import android.content.Context
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import logre.app.ui.darkColors
+import logre.app.ui.lightColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The colours are `surface` and the middle blueberry in docs/design.md. */
 @RunWith(AndroidJUnit4::class)
 class StartThemeTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -29,14 +32,19 @@ class StartThemeTest {
         }
     }
 
+    private fun assertStartsWith(page: Color) {
+        val expected = hex(page.toArgb())
+        assertEquals(listOf(expected, expected), colorsAtStart())
+    }
+
     private fun hex(color: Int) = "#%08X".format(color)
 
     @Test
-    fun theStartHasTheColourOfThePage() = assertEquals(listOf("#FFF8EFDC", "#FFF8EFDC"), colorsAtStart())
+    fun theStartHasTheColourOfThePage() = assertStartsWith(lightColors.surface)
 
     @Test
     @Config(qualifiers = "+night")
-    fun theStartHasTheColourOfThePageInDarkMode() = assertEquals(listOf("#FF291C13", "#FF291C13"), colorsAtStart())
+    fun theStartHasTheColourOfThePageInDarkMode() = assertStartsWith(darkColors.surface)
 
     @Test
     fun theIconIsBlueberryAndHasAOneColourVersion() {
