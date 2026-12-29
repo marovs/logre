@@ -42,15 +42,17 @@ echo
 [[ -n $password ]] || stop "The password for the signing key is missing"
 keytool -list -keystore "$key" <<< "$password" &> /dev/null || stop "That isn't the password for $key"
 
-./gradlew --quiet :app:assembleRelease
+echo "Building. This takes a few minutes."
+./gradlew --quiet --console=plain :app:assembleRelease
 apk=app/build/outputs/apk/release/app-release-unsigned.apk
 python3 release/check_apk.py "$apk" "$services" gradle.properties "$tools/aapt2"
 
 new=$built/new.apk
-trap 'rm -f "$new" "$new.idsig"' EXIT
-"$tools/apksigner" sign --ks "$key" --ks-pass stdin --v4-signing-enabled false --out "$new" "$apk" <<< "$password"
+trap 'rm -f "$new"' EXIT
+"$tools/apksigner" sign --ks "$key" --ks-pass stdin --v4-signing-enabled false --out "$new" "$apk" <<< "$password" \
+  &> "$built/signing.log" || stop "Signing failed. The reason is in $built/signing.log"
 unset password
-signer() { "$tools/apksigner" verify --print-certs "$1" | sed -n 's/^.*certificate SHA-256 digest: //p'; }
+signer() { "$tools/apksigner" verify --print-certs "$1" 2> /dev/null | sed -n 's/^.*certificate SHA-256 digest: //p'; }
 now=$(signer "$new")
 [[ -n $now ]] || stop "The signature can't be read"
 [[ -z $last || $now == $(signer "$built/logre-$last.apk") ]] ||
