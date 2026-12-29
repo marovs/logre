@@ -348,8 +348,15 @@ class UnsavedLogsTest {
 
     private fun Side.members() = FirestoreMemberRepository(phone.firestore, clock)
 
+    private suspend fun Side.readDogs() =
+        phone
+            .dogs()
+            .observeDogs(session)
+            .first { it.current && it.value.isNotEmpty() }
+
     private suspend fun Side.removedWithAnUnsentMeal(by: Side): Side {
-        record()
+        readDogs()
+        assertTrue(knowsTheDogOffline())
         offline()
         coroutineScope {
             val left = async { runCatching { give() } }
@@ -376,7 +383,7 @@ class UnsavedLogsTest {
             assertTrue(removed.all().removedFrom.isEmpty())
             assertFalse(removed.phone.localCopy.isToBeCleared)
             assertEquals(bo.session, checked.open())
-            removed.record()
+            removed.readDogs()
 
             val back = removed.restarted()
             back.phone.localCopy.clearIfAsked(back.phone.firestore, back.phone.saved)
