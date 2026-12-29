@@ -164,7 +164,7 @@ private fun ShownDog(
         Text(stringResource(R.string.food_and_meals_help))
         Button(onClick = { onFood(dogId) }) { Text(stringResource(R.string.food_and_meals)) }
     }
-    if (review != null) Weights(record, state.today, actions)
+    if (review != null) Weights(record, state.expected ?: record, state.today, actions)
     if (missing == null || missing == MissingSettings.NOT_STORED) {
         OutlinedButton(onClick = { actions.startEditing(dogId, reviewsAdultWeight = false) }) {
             Text(stringResource(R.string.edit_dog, record.dog.name))

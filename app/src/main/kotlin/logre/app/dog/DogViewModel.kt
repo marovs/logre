@@ -347,7 +347,7 @@ class DogViewModel(
         val grams = parseWeight(draft.kilos)
         if (grams == null || !draft.isValidFor(record, ready.session)) return@changeWeight null
         val measuredAt = measuredAt(draft.date, clock.instant(), ready.session.timeZone, shown.measuredAt)
-        record.latest(shown)?.corrected(shown, grams, measuredAt)
+        record.latest(shown)?.corrected(shown, grams, measuredAt, ready.session.uid)
     }
 
     override fun setDeleted(
@@ -376,6 +376,8 @@ class DogViewModel(
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
         val change = changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved()
+        val isOnItsWay = ready.shown?.latest(change.after) != change.after
+        if (change.changesNothing && isOnItsWay) return
         val before = change.before
         val canUndo = before == null || before.deleted != change.after.deleted
         val undo = if (canUndo) change.after.copy(deleted = !change.after.deleted) else null

@@ -125,4 +125,13 @@ class ChangedByTest {
         assertEquals(ChangedBy.SOMEBODY_ELSE, theirs.dogChangedBy(mine, "ann"))
         assertEquals(ChangedBy.NOBODY, stored.dogChangedBy(mine, "ann"))
     }
+
+    @Test
+    fun `everything shown in a correction is stored when the one before it was lost`() {
+        val old = Weight("w", 3_470, at(-90), at(-90), changedBy = "bo")
+        val shown = old.copy(grams = 3_600, changedAt = at(-1), changedBy = "ann")
+        assertEquals(3_600, old.corrected(shown, 3_600, at(-50), me = "ann").grams)
+        val theirs = old.copy(grams = 3_500, changedAt = at(1), changedBy = "bo")
+        assertEquals(3_500, theirs.corrected(shown, 3_600, at(-50), me = "ann").grams)
+    }
 }

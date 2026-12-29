@@ -20,6 +20,7 @@ import logre.app.fedPuppy
 import logre.app.puppyWithQuestions
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.ChangedBy
+import logre.domain.dog.WeightDraft
 import logre.domain.dog.settingChangedBy
 import logre.domain.dog.toDraft
 import java.time.Instant
@@ -29,6 +30,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -120,6 +122,61 @@ class DogSavedTwiceTest {
             viewModel.save(draft, null)
             assertEquals("Renamed" to "Mixed", record().dog.name to record().dog.breed)
             assertEquals(AdultWeight(8_000, 9_000), record().adultWeight)
+        }
+
+    @Test
+    fun `a deleted weight comes back when undo is pressed at once`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.setDeleted("Ada", first(), deleted = true)
+            viewModel.setDeleted("Ada", first(), deleted = true)
+            val undo = assertNotNull(viewModel.notice.value?.undo)
+            viewModel.setDeleted("Ada", undo, undo.deleted)
+            noted()
+            assertFalse(first().deleted)
+            assertEquals(3_470, record().review?.inUse?.grams)
+        }
+
+    @Test
+    fun `a new weight can be undone at once`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.log("Ada", WeightDraft("3.6", today))
+            val undo = assertNotNull(viewModel.notice.value?.undo)
+            viewModel.setDeleted("Ada", undo, undo.deleted)
+            noted()
+            assertFalse(viewModel.refused.value)
+            assertTrue(record().weights.last().deleted)
+            assertEquals(3_470, record().review?.inUse?.grams)
+        }
+
+    @Test
+    fun `a weight can be corrected back at once`() =
+        runTest {
+            val viewModel = open()
+            val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
+            hold()
+            viewModel.correct("Ada", first(), WeightDraft("3.6", day))
+            val shown = assertNotNull(viewModel.ready().expected).weights.first()
+            assertEquals(3_600, shown.grams)
+            viewModel.correct("Ada", shown, WeightDraft("3.47", day))
+            noted()
+            assertEquals(3_470, first().grams)
+        }
+
+    @Test
+    fun `an answer about a figure that has just been corrected does not count for the new one`() =
+        runTest {
+            val viewModel = open()
+            val shown = first()
+            hold()
+            viewModel.correct("Ada", shown, WeightDraft("3.6", shown.measuredAt.atZone(session.timeZone).toLocalDate()))
+            viewModel.decide("Ada", shown, use = false)
+            noted()
+            assertEquals(3_600, first().grams)
+            assertNull(first().use)
         }
 
     @Test

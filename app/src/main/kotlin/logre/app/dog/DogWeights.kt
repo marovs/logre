@@ -59,6 +59,7 @@ internal fun LogWeight(
 @Composable
 internal fun Weights(
     record: DogRecord,
+    expected: DogRecord,
     today: LocalDate,
     actions: DogActions,
 ) {
@@ -97,7 +98,7 @@ internal fun Weights(
             onClose = { openId = null },
         )
     }
-    record.weights.find { it.id == correctedId }?.let {
+    expected.weights.find { it.id == correctedId }?.let {
         key(it.id) { CorrectWeight(it, record, today, actions) { correctedId = null } }
     }
 }
