@@ -80,13 +80,13 @@ class TodayViewModel(
     TodayActions {
     private val attempts = MutableStateFlow(0)
     private val selected = saved.getMutableStateFlow<String?>("dog", null)
-    private val lastLogRefused = MutableStateFlow(false)
+    private val lastChangeRefused = MutableStateFlow(false)
 
     private val openMeal = saved.savedValue<MealForm>("meal")
     private val openQuestion = saved.savedValue<DayQuestion>("question")
     private val openAdult = saved.savedValue<AdultForm>("adult")
 
-    val refused: StateFlow<Boolean> = lastLogRefused.asStateFlow()
+    val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val mealForm: StateFlow<MealForm?> = openMeal.flow
     val question: StateFlow<DayQuestion?> = openQuestion.flow
     val adultForm: StateFlow<AdultForm?> = openAdult.flow
@@ -138,7 +138,8 @@ class TodayViewModel(
         if (latest.current.any { it.by == ready.session.uid }) return
         if (latest.status != MealStatus.NotLogged) return open(ready, dogId, shown.copy(meal = latest), null, at)
         val entry = shown.givenAsPlanned(ready.session.uid, at).copy(loggedAt = clock.instant())
-        store { meals.log(ready.session, dogId, shown.meal.key, entry) }
+        forgetNotSaved()
+        storeMeal { meals.log(ready.session, dogId, shown.meal.key, entry) }
     }
 
     override fun undo(
@@ -167,7 +168,8 @@ class TodayViewModel(
         after: MealEntry,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
-        store { meals.correct(ready.session, dogId, shown.meal.key, before, after) }
+        forgetNotSaved()
+        storeMeal { meals.correct(ready.session, dogId, shown.meal.key, before, after) }
     }
 
     override fun answer(
@@ -179,7 +181,8 @@ class TodayViewModel(
         val question = shown.meal.status as? MealStatus.LoggedBySeveral
         if (answer != null && question == null) return
         val resolution = answer?.let { question?.answered(it, ready.session.uid, clock.instant()) }
-        store { meals.answer(ready.session, dogId, shown.meal.key, resolution) }
+        forgetNotSaved()
+        storeMeal { meals.answer(ready.session, dogId, shown.meal.key, resolution) }
     }
 
     override fun open(
@@ -227,13 +230,13 @@ class TodayViewModel(
             }
             before != null -> {
                 val shown = before.copy(deleted = now?.deleted == true)
-                store { meals.correct(form.session, form.dogId, key, shown, entry) }
+                storeMeal { meals.correct(form.session, form.dogId, key, shown, entry) }
             }
             !form.seen.containsAll(logged) -> {
                 openMeal.value = form.copy(seen = form.seen + logged)
                 return
             }
-            else -> store { meals.log(form.session, form.dogId, key, entry) }
+            else -> storeMeal { meals.log(form.session, form.dogId, key, entry) }
         }
         closeMeal()
     }
@@ -245,6 +248,7 @@ class TodayViewModel(
         val ready = state.value as? TodayState.Ready ?: return
         val record = ready.shown?.expected?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
         if (record.isUndone(change)) return
+        forgetNotSaved()
         when (change) {
             is PlanChange.BySetting -> {
                 val undone = record.undo(change, ready.shown.date, clock.instant()) ?: return tellNotSaved()
@@ -279,6 +283,7 @@ class TodayViewModel(
         val isAnswered = record != day.record && record.poorAppetite(day.logged, day.date) == null
         if (isAnswered && record.amount == amount) return
         if (isAnswered || record.amount != appetite.amount) return tellNotSaved()
+        forgetNotSaved()
         store { dogs.addSetting(ready.session, dogId, amount) }
     }
 
@@ -307,12 +312,16 @@ class TodayViewModel(
     }
 
     private fun tellNotSaved() {
-        lastLogRefused.value = true
+        lastChangeRefused.value = true
+    }
+
+    /** Only for taps on Today itself. A change may have failed while a form hid the message. */
+    private fun forgetNotSaved() {
+        lastChangeRefused.value = false
     }
 
     /** Never waits for the server, which may be out of reach. What was stored shows in [state] at once. */
     private fun store(write: suspend () -> Unit) {
-        lastLogRefused.value = false
         viewModelScope.launch {
             try {
                 write()
@@ -322,6 +331,15 @@ class TodayViewModel(
             }
         }
     }
+
+    /** The list of unsaved logs tells about a meal that failed, however it failed. */
+    private fun storeMeal(write: suspend () -> Unit) =
+        store {
+            try {
+                write()
+            } catch (_: NotNotedException) {
+            }
+        }
 
     private fun observe(): Flow<TodayState> =
         flow {

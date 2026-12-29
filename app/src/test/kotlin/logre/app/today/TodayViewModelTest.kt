@@ -117,24 +117,49 @@ class TodayViewModelTest {
         }
 
     @Test
-    fun `a log that the phone could not note is shown until the next one`() =
+    fun `a meal that failed is left to the list of unsaved logs, however it failed`() =
         runTest {
             val viewModel = open()
-            meals.writeFails = NotNotedException()
-            viewModel.given("Ada", viewModel.day().meals.first())
-            runCurrent()
-            assertTrue(viewModel.refused.value)
-            meals.writeFails = null
-            viewModel.given("Ada", viewModel.day().meals.first())
-            runCurrent()
-            assertFalse(viewModel.refused.value)
+            for (error in listOf(NotNotedException(), RefusedException())) {
+                meals.writeFails = error
+                viewModel.given("Ada", viewModel.day().meals.first())
+                runCurrent()
+                assertFalse(viewModel.refused.value)
+            }
         }
 
+    private fun TestScope.undoThatFailsBehind(
+        viewModel: TodayViewModel,
+        openForm: () -> Unit,
+    ) {
+        dogs.note = CompletableDeferred()
+        viewModel.undo("Ada", viewModel.day().changes.first())
+        openForm()
+        dogs.note.completeExceptionally(NotNotedException())
+        runCurrent()
+        dogs.note = CompletableDeferred(Unit)
+        assertTrue(viewModel.refused.value)
+    }
+
     @Test
-    fun `a refused log is left to the list of unsaved logs`() =
+    fun `a change that failed while a form covered Today is told about after the form is saved`() =
         runTest {
             val viewModel = open()
-            meals.writeFails = RefusedException()
+            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            runCurrent()
+            undoThatFailsBehind(viewModel) { viewModel.openAdultForm("Ada") }
+            viewModel.save(AdultDraft("8.2", Activity.LOW))
+            runCurrent()
+            assertNull(viewModel.adultForm.value)
+            assertTrue(viewModel.refused.value)
+
+            val dinner = viewModel.day().meals.last()
+            undoThatFailsBehind(viewModel) { viewModel.open("Ada", dinner) }
+            viewModel.save(assertNotNull(viewModel.mealForm.value).meal.toDraft())
+            runCurrent()
+            assertNull(viewModel.mealForm.value)
+            assertTrue(viewModel.refused.value)
+
             viewModel.given("Ada", viewModel.day().meals.first())
             runCurrent()
             assertFalse(viewModel.refused.value)

@@ -9,7 +9,8 @@ import java.time.LocalDate
 
 /**
  * The writes return once the server has answered, which offline may be never. The change shows at once in [observe].
- * They throw [RefusedException] if the server says no.
+ * They throw [RefusedException] if the server says no, and [NotNotedException] if the phone couldn't note it. Either way
+ * [LogKeeper] tells about it.
  */
 interface MealRepository {
     /** Every meal that somebody has logged on [from] or later. */
