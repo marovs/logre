@@ -36,7 +36,7 @@ The emulators forget everything when they stop, but the app remembers its househ
 
 | What | Command |
 |---|---|
-| Domain logic and screen states | `./gradlew :domain:test :app:testDebugUnitTest` |
+| Domain logic, screen states and screens without a phone | `./gradlew :domain:test :app:testDebugUnitTest` |
 | Style and Android Lint | `./gradlew ktlintCheck :app:lintDebug` |
 | Security rules | `npm test` in `firebase/` |
 | Tests of the security tests | `npm run sabotage` in `firebase/` |
