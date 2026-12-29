@@ -7,15 +7,11 @@ import android.content.Context
 import android.os.PersistableBundle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -26,11 +22,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.app.data.NewInvite
+import logre.app.ui.ButtonKind
+import logre.app.ui.ButtonRow
 import logre.app.ui.HiddenAmongRecentApps
+import logre.app.ui.LogreButton
 import logre.app.ui.Small
 import logre.app.ui.day
 import logre.app.ui.time
@@ -39,7 +37,6 @@ import logre.domain.household.qrCode
 import java.time.ZoneId
 import kotlin.math.floor
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InviteCard(
     invite: NewInvite,
@@ -52,16 +49,17 @@ internal fun InviteCard(
     Text(stringResource(R.string.invite_warning))
     Text(
         invite.code.grouped,
-        style = MaterialTheme.typography.headlineSmall,
-        fontFamily = FontFamily.Monospace,
+        autoSize = TextAutoSize.StepBased(maxFontSize = MaterialTheme.typography.headlineMedium.fontSize),
+        maxLines = 1,
+        style = MaterialTheme.typography.headlineMedium,
     )
     QrCode(invite.code)
     Text(stringResource(R.string.invite_how))
     Text(stringResource(R.string.invite_has_household))
     Small(stringResource(R.string.invite_until, day(until.toLocalDate()), time(until.toLocalTime())))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { context.copy(invite.code) }) { Text(stringResource(R.string.copy_code)) }
-        TextButton(onClick = onClose) { Text(stringResource(R.string.hide_code)) }
+    ButtonRow {
+        LogreButton(stringResource(R.string.copy_code), { context.copy(invite.code) }, kind = ButtonKind.FILLED)
+        LogreButton(stringResource(R.string.hide_code), onClose, kind = ButtonKind.TEXT)
     }
 }
 
