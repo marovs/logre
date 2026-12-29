@@ -1,10 +1,14 @@
 package logre.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +54,18 @@ internal fun LoadingPage(
         LoadingWord()
     }
 }
+
+/** The dog of the start picture, in the same place. */
+@Composable
+internal fun StartLoading(lasts: Boolean = lastsAWhile()) =
+    Surface(Modifier.fillMaxSize()) {
+        Box(contentAlignment = Alignment.Center) {
+            if (lasts) {
+                LogresDog(Wag.WHILE_SHOWN, 191.dp, Modifier.offset((-13).dp, (-12).dp))
+                Box(Modifier.offset(y = 120.dp)) { LoadingWord() }
+            }
+        }
+    }
 
 @Composable
 internal fun lastsAWhile(): Boolean {

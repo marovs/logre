@@ -6,16 +6,23 @@ import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
@@ -24,6 +31,7 @@ import logre.app.R
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreTheme
+import logre.app.ui.StartLoading
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -91,6 +99,30 @@ class StartPagesTest {
         show { FoundScreen("Ann", null, isWorking = true, {}, {}) }
         text(R.string.found_now).assertIsNotEnabled()
         compose.onAllNodesWithTag(LOGRES_DOG, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    /** 280 dp for the keyboard and 24 for Android's own bar. */
+    @Test
+    @Config(qualifiers = "+nb-w360dp-h336dp", fontScale = 1.3f)
+    fun aFailureIsSeenAndLeavesRoomToCorrectTheCode() = assertFailureLeavesRoom()
+
+    @Test
+    @Config(qualifiers = "+nb-w360dp-h336dp", fontScale = 2f)
+    fun aFailureLeavesRoomWithTheLargestTextToo() = assertFailureLeavesRoom()
+
+    private fun assertFailureLeavesRoom() {
+        var problem by mutableStateOf<Int?>(null)
+        show { JoinScreen("Bo", problem, false, { _, _ -> }, {}) }
+        val code = compose.onNode(hasSetTextAction() and hasText(context.getString(R.string.invite_code)))
+        code.performScrollTo()
+        problem = R.string.join_wrong_code
+        text(R.string.join_wrong_code).assertIsDisplayed()
+        val field = code.performScrollTo().fetchSemanticsNode()
+        assertEquals(field.size.height.toFloat(), field.boundsInRoot.height, 1f)
+        code.performTextReplacement("ABCD-EFGH-2345")
+        code.performScrollTo()
+        text(R.string.join_now).performClick()
+        text(R.string.join_wrong_code).assertIsDisplayed()
     }
 
     @Test

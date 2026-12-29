@@ -1,6 +1,5 @@
 package logre.app.household
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,12 +32,12 @@ import logre.app.ui.RowCard
 import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.day
+import logre.app.ui.rememberPageScroll
 import logre.domain.household.personName
 import java.time.ZoneId
 
 @Composable
 fun HouseholdScreen(
-    onBack: () -> Unit,
     onJoin: () -> Unit,
     viewModel: HouseholdViewModel,
 ) {
@@ -46,8 +45,7 @@ fun HouseholdScreen(
     val problem by viewModel.problem.collectAsStateWithLifecycle()
     val isWorking by viewModel.isWorking.collectAsStateWithLifecycle()
     val removal by viewModel.removal.collectAsStateWithLifecycle()
-    BackHandler(onBack = onBack)
-    HouseholdContent(state, problem, isWorking, removal, viewModel, onJoin, onBack)
+    HouseholdContent(state, problem, isWorking, removal, viewModel, onJoin)
 }
 
 @Composable
@@ -58,8 +56,14 @@ fun HouseholdContent(
     removal: Removal?,
     actions: HouseholdActions,
     onJoin: () -> Unit,
-    onBack: () -> Unit,
-) = Page(stringResource(R.string.household), onBack = onBack) {
+) = Page(
+    stringResource(R.string.household),
+    scroll =
+        rememberPageScroll(
+            warns = problem != null || (state as? HouseholdState.Ready)?.incomplete == true,
+            warnsAtOnce = (state as? HouseholdState.Ready)?.current == false,
+        ),
+) {
     when (state) {
         HouseholdState.Loading -> LoadingPage()
         HouseholdState.CannotStart ->

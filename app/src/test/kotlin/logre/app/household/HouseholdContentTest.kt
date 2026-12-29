@@ -91,7 +91,7 @@ class HouseholdContentTest {
     fun setUp() =
         screen.setContent {
             LogreTheme {
-                HouseholdContent(state, null, isWorking, removal, actions, onJoin = { calls += "join" }, onBack = {})
+                HouseholdContent(state, null, isWorking, removal, actions, onJoin = { calls += "join" })
             }
         }
 

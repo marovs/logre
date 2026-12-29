@@ -150,7 +150,6 @@ class TodayContentTest {
                     actions = actions,
                     onDogs = { calls += "dogs $it" },
                     onFood = { calls += "food $it" },
-                    onHousehold = { calls += "household" },
                     onJoin = { calls += "join" },
                     question = question,
                 )

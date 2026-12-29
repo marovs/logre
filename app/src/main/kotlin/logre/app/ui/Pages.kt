@@ -1,19 +1,23 @@
 package logre.app.ui
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -21,24 +25,39 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.R
+import kotlin.time.Duration.Companion.seconds
 
 private const val LARGEST_IN_BAR = 1.3f
+private const val LARGEST_WITH_SUBTITLE = 1.25f
+private val heightWithSubtitle = 56.dp
 
 /** Without [onBack], it is one of the parts in the [BottomBar]. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,23 +66,36 @@ internal fun TitleBar(
     title: String,
     onBack: (() -> Unit)?,
     subtitle: String? = null,
-    actions: @Composable RowScope.() -> Unit = {},
 ) = TopAppBar(
     title = {
-        if (subtitle == null) Text(title, Modifier.semantics { heading() }) else TitleAndSubtitle(title, subtitle)
+        if (subtitle == null) OnlyTitle(title) else TitleAndSubtitle(title, subtitle)
     },
     navigationIcon = {
         if (onBack != null) LogreIconButton(R.drawable.ic_arrow_back, stringResource(R.string.back), onBack)
     },
-    actions = actions,
+    expandedHeight = if (subtitle == null) TopAppBarDefaults.TopAppBarExpandedHeight else heightWithSubtitle,
 )
 
-/** The bar has a fixed height, so the letters only grow until there is no more room. */
+/** A long one gets smaller letters, because a second line would run into Android's own bar. */
+@Composable
+private fun OnlyTitle(title: String) =
+    WordsInBar {
+        val style = LocalTextStyle.current
+        Text(
+            title,
+            Modifier.semantics { heading() },
+            autoSize = TextAutoSize.StepBased(MaterialTheme.typography.titleSmall.fontSize, style.fontSize),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+
+/** Lower than the others, because Today needs the room for the meals. */
 @Composable
 private fun TitleAndSubtitle(
     title: String,
     subtitle: String,
-) = WordsInBar {
+) = WordsInBar(LARGEST_WITH_SUBTITLE) {
     Column {
         Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
@@ -76,39 +108,75 @@ private fun TitleAndSubtitle(
     }
 }
 
-/** In a [TitleBar]. */
-@Composable
-internal fun BarButton(
-    text: String,
-    onClick: () -> Unit,
-) = WordsInBar { LogreButton(text, onClick, kind = ButtonKind.TEXT) }
-
-/** [bottom] is for the [BottomBar]. */
 @Composable
 internal fun Page(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    bottom: @Composable () -> Unit = {},
+    scroll: PageScroll = rememberPageScroll(),
     content: @Composable ColumnScope.() -> Unit,
-) = Scaffold(modifier, topBar = { TitleBar(title, onBack) }, bottomBar = bottom) { padding ->
-    PageContent(Modifier.padding(padding), content)
+) = Scaffold(modifier, topBar = { TitleBar(title, onBack) }) { padding ->
+    PageContent(Modifier.padding(padding), scroll.state, content)
 }
+
+/** How far a page has been scrolled, and when it last moved by itself, which the tap guard must know. */
+internal class PageScroll(
+    val state: ScrollState,
+) {
+    var movedAt = 0L
+        private set
+
+    suspend fun toTop() {
+        if (state.value == 0 || state.isScrollInProgress) return
+        movedAt = SystemClock.uptimeMillis()
+        state.scrollTo(0)
+    }
+}
+
+/**
+ * Where the page was left, but at the top when something there must be seen. [warnsAtOnce] counts only when the page
+ * opens. [warns] may also come a moment later, if the page hasn't been read for a while. Never use it where a meal is
+ * logged, because the page then moves under the finger.
+ */
+@Composable
+internal fun rememberPageScroll(
+    warns: Boolean = false,
+    warnsAtOnce: Boolean = false,
+): PageScroll {
+    val state = rememberScrollState()
+    val scroll = remember(state) { PageScroll(state) }
+    val warnsNow by rememberUpdatedState(warns)
+    LaunchedEffect(scroll) {
+        val warned = warnsAtOnce || withTimeoutOrNull(1.seconds) { snapshotFlow { warnsNow }.first { it } } == true
+        if (warned) scroll.toTop()
+    }
+    return scroll
+}
+
+/** Without a title, for the first pages. */
+@Composable
+internal fun BarePage(content: @Composable ColumnScope.() -> Unit) =
+    Scaffold { padding -> PageContent(Modifier.padding(padding), rememberScrollState(), content) }
 
 @Composable
 private fun PageContent(
     modifier: Modifier,
+    scroll: ScrollState,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
     modifier
         .fillMaxSize()
-        .verticalScroll(rememberScrollState())
+        .verticalScroll(scroll)
         .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.s),
     verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
     content = content,
 )
 
-/** [save] is always in sight, above the keyboard. When something is wrong, the page moves to the first mistake. */
+/**
+ * [save] is always in sight, above the keyboard. [problem] says why it didn't work. It stands at the top, and the page
+ * moves there when it comes, because beside [save] it takes the room from the field that must be corrected. When
+ * something is wrong in a field, the page moves to the first mistake.
+ */
 @Composable
 internal fun FormPage(
     title: String,
@@ -118,11 +186,16 @@ internal fun FormPage(
     modifier: Modifier = Modifier,
     isSaveEnabled: Boolean = true,
     isSaving: Boolean = false,
+    problem: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mistakes = remember { Mistakes() }
     val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    var taps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(problem, taps) { if (problem != null) scroll.scrollTo(0) }
     val onTap: () -> Unit = {
+        taps++
         onSave()
         scope.launch { mistakes.showFirst() }
     }
@@ -135,10 +208,10 @@ internal fun FormPage(
                     save,
                     onTap,
                     Modifier
-                        .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.m),
+                        .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.m)
+                        .fillMaxWidth(),
                     ButtonKind.FILLED,
                     isLarge = true,
                     isEnabled = isSaveEnabled,
@@ -147,7 +220,14 @@ internal fun FormPage(
             }
         },
     ) { padding ->
-        CompositionLocalProvider(LocalMistakes provides mistakes) { PageContent(Modifier.padding(padding), content) }
+        CompositionLocalProvider(LocalMistakes provides mistakes) {
+            PageContent(Modifier.padding(padding), scroll) {
+                if (problem != null) {
+                    Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(problem) }
+                }
+                content()
+            }
+        }
     }
 }
 
@@ -158,6 +238,7 @@ internal class BarPart(
     @DrawableRes val chosenIcon: Int,
 )
 
+/** A second tap on the part that was just chosen does nothing. A later one may lead to its first page. */
 @Composable
 internal fun BottomBar(
     parts: List<BarPart>,
@@ -170,6 +251,7 @@ internal fun BottomBar(
         NavigationBarItem(
             selected = isChosen,
             onClick = { onChoose(index) },
+            modifier = Modifier.ignoresTapsForOthers(isChosen),
             icon = { Icon(painterResource(if (isChosen) part.chosenIcon else part.icon), contentDescription = null) },
             label = {
                 WordsInBar {
@@ -187,9 +269,12 @@ internal fun BottomBar(
 
 /** Words in a bar can't wrap, so they only grow until there is no more room. */
 @Composable
-internal fun WordsInBar(content: @Composable () -> Unit) {
+internal fun WordsInBar(
+    largest: Float = LARGEST_IN_BAR,
+    content: @Composable () -> Unit,
+) {
     val density = LocalDensity.current
-    val scale = minOf(density.fontScale, LARGEST_IN_BAR)
+    val scale = minOf(density.fontScale, largest)
     CompositionLocalProvider(LocalDensity provides Density(density.density, scale), content = content)
 }
 
