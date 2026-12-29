@@ -1,0 +1,137 @@
+package logre.app
+
+import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import logre.app.data.Session
+import logre.app.dog.DogScreen
+import logre.app.dog.DogState
+import logre.app.dog.DogViewModel
+import logre.app.food.FoodForm
+import logre.app.food.FoodScreen
+import logre.app.food.FoodState
+import logre.app.food.FoodViewModel
+import logre.app.ui.LogreTheme
+import logre.domain.dog.WeightDraft
+import logre.domain.food.AmountDraft
+import logre.domain.food.AmountKind
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** *Restore* comes where *Undo* was. A second tap must not take back what the first one did, but a later one may. */
+@RunWith(AndroidJUnit4::class)
+class UndoTapTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val session = Session("ann", "home", ZoneId.of("Europe/Oslo"))
+    private val clock = TestClock(Instant.parse("2026-12-28T12:00:00Z"))
+    private val today = LocalDate.of(2026, 12, 28)
+    private val dogs = FakeDogs(clock).also { it.records.value = listOf(fedPuppy("Ada", today)) }
+    private val dog = DogViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
+    private val food = FoodViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
+
+    private fun record() = dogs.records.value.single()
+
+    private fun text(
+        @StringRes id: Int,
+    ) = ApplicationProvider.getApplicationContext<Context>().getString(id)
+
+    private fun pass() {
+        compose.waitForIdle()
+        clock.now = clock.now.plusSeconds(60)
+        SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + REACTED)
+    }
+
+    private fun show(screen: @Composable () -> Unit) = compose.setContent { LogreTheme { screen() } }
+
+    private fun showDog() {
+        show { DogScreen({}, {}, {}, dog) }
+        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogState.Ready)?.shown != null }
+        dog.log("Ada", "new", WeightDraft("3.6", today))
+        pass()
+    }
+
+    private fun touch(at: Offset) {
+        compose.runOnUiThread {
+            val now = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, now, action, at.x, at.y, 0)
+                compose.activity.window.decorView
+                    .dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun placeOf(
+        @StringRes button: Int,
+    ): Offset {
+        val node = compose.onNodeWithText(text(button)).performScrollTo()
+        pass()
+        return node.fetchSemanticsNode().boundsInWindow.center
+    }
+
+    /** The second tap is on the [other] one, as soon as it is there. */
+    private fun tapTwice(
+        @StringRes button: Int,
+        @StringRes other: Int,
+    ) {
+        touch(placeOf(button))
+        val there =
+            compose
+                .onNodeWithText(text(other))
+                .fetchSemanticsNode()
+                .boundsInWindow.center
+        clock.now = clock.now.plusMillis(200)
+        touch(there)
+        compose.onAllNodes(hasText(text(other))).assertCountEquals(1)
+    }
+
+    private fun isDeleted() = record().weights.single { it.id == "new" }.deleted
+
+    @Test
+    fun aSecondTapDoesNotTakeBackTheUndoOrRestoreOfAWeight() {
+        showDog()
+        tapTwice(R.string.undo, R.string.restore)
+        assertEquals(true, isDeleted())
+        touch(placeOf(R.string.restore))
+        assertEquals(false, isDeleted())
+    }
+
+    @Test
+    fun aSecondTapDoesNotTakeBackTheUndoOfAnAmount() {
+        show { FoodScreen({}, {}, food) }
+        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodState.Ready)?.record != null }
+        food.open("Ada", FoodForm.Kind.AMOUNT)
+        food.save(AmountDraft(AmountKind.LESS, "10"))
+        pass()
+        tapTwice(R.string.undo, R.string.restore)
+        assertEquals(true, record().settings.last().deletedAt != null)
+        touch(placeOf(R.string.restore))
+        assertEquals(null, record().settings.last().deletedAt)
+    }
+
+    private companion object {
+        const val TIMEOUT = 5_000L
+        const val REACTED = 1_000L
+    }
+}

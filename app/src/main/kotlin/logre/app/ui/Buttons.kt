@@ -139,16 +139,24 @@ internal fun CardTextButton(
     contentAlignment = Alignment.CenterStart,
 ) { Text(text, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
 
-/** *Undo* takes back what somebody did, and *Restore* brings back what was deleted or undone. It stands on [what]. */
+/**
+ * *Undo* takes back what somebody did, and *Restore* brings back what was deleted or undone. It stands on [what]. The
+ * other one comes where this one was, so a second tap must not reach it. [change] differs for each time.
+ */
 @Composable
 internal fun UndoButton(
     what: String,
     isRestore: Boolean,
+    change: Any,
     onClick: () -> Unit,
 ) {
     val text = stringResource(if (isRestore) R.string.restore else R.string.undo)
     val said = stringResource(R.string.label_and_value, text, what)
-    CardTextButton(text, onClick, Modifier.semantics { contentDescription = said })
+    CardTextButton(
+        text,
+        onClick,
+        Modifier.ignoresTapsForOthers(change to isRestore).semantics { contentDescription = said },
+    )
 }
 
 /** Such as *Toilet*, with how long ago it was in [status]. */

@@ -108,8 +108,8 @@ data class DogNotice(
     val dogId: String,
     val usedBefore: Weight?,
     val usedAfter: Weight?,
-    /** Storing this takes the change back. */
-    val undo: Weight? = null,
+    /** The weight that was logged, deleted or restored. */
+    val saved: Weight? = null,
 )
 
 /** A weight that got a stored yes to keep the food where it was, but that a person should look at. */
@@ -331,7 +331,7 @@ class DogViewModel(
                 return
             }
             val change = before.changeDog(checked, form.reviewsAdultWeight, now)
-            showUsed(change.after.id, change.usedBefore, change.usedAfter, undo = null)
+            showUsed(change.after.id, change.usedBefore, change.usedAfter, saved = null)
             store { dogs.change(form.session, change) }
         } else {
             if (state.value !is DogState.Ready) return
@@ -441,9 +441,8 @@ class DogViewModel(
         val isOnItsWay = ready.shown?.latest(change.after) != change.after
         if (change.changesNothing && isOnItsWay) return
         val before = change.before
-        val canUndo = before == null || before.deleted != change.after.deleted
-        val undo = if (canUndo) change.after.copy(deleted = !change.after.deleted) else null
-        showUsed(dogId, change.usedBefore, change.usedAfter, undo)
+        val saved = change.after.takeIf { before == null || before.deleted != it.deleted }
+        showUsed(dogId, change.usedBefore, change.usedAfter, saved)
         val ask = change.ask
         val kept = change.confirm
         when {
@@ -457,10 +456,10 @@ class DogViewModel(
         dogId: String,
         before: Weight?,
         after: Weight?,
-        undo: Weight?,
+        saved: Weight?,
     ) {
         val changed = before?.id != after?.id || before?.grams != after?.grams
-        lastNotice.value = DogNotice(dogId, before, after, undo).takeIf { changed || undo != null }
+        lastNotice.value = DogNotice(dogId, before, after, saved).takeIf { changed || saved != null }
     }
 
     override fun keepAdultWeight(dogId: String) {

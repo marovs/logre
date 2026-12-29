@@ -72,6 +72,7 @@ internal class LeavingTest(
         val of: String? = null,
     ) {
         NEW_DOG(R.string.name, "", "New", news = null),
+        FIRST_WEIGHT(R.string.weight, "", "3.9", news = null),
         DOG(R.string.name, "Ada", "Ada II"),
         NEW_WEIGHT(R.string.weight, "", "3.9", news = null),
         WEIGHT(R.string.weight, "3.47", "3.9", news = null),
@@ -135,7 +136,7 @@ internal class LeavingTest(
     @Composable
     private fun Screen() =
         when (place) {
-            Place.NEW_DOG, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT -> DogScreen({}, {}, {}, dog)
+            Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT -> DogScreen({}, {}, {}, dog)
             Place.NEW_FOOD, Place.FOOD, Place.SHARES, Place.MEALS, Place.AMOUNT -> FoodScreen({}, {}, food)
             Place.NEW_MEAL, Place.MEAL, Place.ADULT -> TodayScreen({}, {}, {}, {}, day)
         }
@@ -149,7 +150,9 @@ internal class LeavingTest(
         restoration.setContent { LogreTheme { Screen() } }
         compose.waitUntil(TIMEOUT) {
             when (place) {
-                Place.NEW_DOG, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT -> (dog.state.value as? DogState.Ready)?.shown
+                Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT ->
+                    (dog.state.value as? DogState.Ready)
+                        ?.shown
                 Place.NEW_FOOD, Place.FOOD, Place.SHARES, Place.MEALS, Place.AMOUNT ->
                     (food.state.value as? FoodState.Ready)?.record
                 Place.NEW_MEAL, Place.MEAL, Place.ADULT -> (day.state.value as? TodayState.Ready)?.shown
@@ -165,7 +168,7 @@ internal class LeavingTest(
 
     private fun open() {
         when (place) {
-            Place.NEW_DOG -> dog.startAdding()
+            Place.NEW_DOG, Place.FIRST_WEIGHT -> dog.startAdding()
             Place.DOG -> dog.startEditing("Ada", reviewsAdultWeight = false)
             Place.NEW_WEIGHT -> tap(R.string.log_weight)
             Place.WEIGHT -> {

@@ -24,6 +24,7 @@ import logre.app.ui.FormProblem
 import logre.app.ui.Small
 import logre.app.ui.TimeField
 import logre.app.ui.day
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.mealName
 import logre.app.ui.rememberTyped
 import logre.domain.meal.MealDraft

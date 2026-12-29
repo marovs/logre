@@ -77,6 +77,43 @@ class UndoableTest {
     }
 
     @Test
+    fun `a new weight that changed no amounts can be taken back until somebody touches it`() {
+        val late = weight(3_400, dayOld(84), id = "late").copy(createdAt = hourAgo)
+        val record = puppy.does(late, hourAgo)
+        assertEquals(emptyList(), record.recentChanges(today, now))
+        val change = assertIs<PlanChange.ByWeight>(record.undoneOnly())
+        val taken = record.with(assertNotNull(record.undo(change)))
+        assertEquals(puppy.foods(), taken.foods())
+        val logged = record.weights.single { it.id == late.id }
+        for (touched in listOf(logged.copy(grams = 3_410), logged.decided(true), logged.decided(false))) {
+            val changed = record.does(touched, now).undoable(today, now).changes
+            assertEquals(emptyList(), changed.filter { it is PlanChange.ByWeight && it.event == WeightEvent.NEW })
+        }
+        val restored =
+            record
+                .does(
+                    logged.copy(deleted = true),
+                    now,
+                ).run { does(weights.last().copy(deleted = false), now) }
+        assertEquals(emptyList(), restored.undoable(today, now).changes)
+        assertEquals(emptyList(), record.undoable(today, hourAgo + Duration.ofHours(48)).changes)
+    }
+
+    @Test
+    fun `the only weight can't be taken back`() {
+        val unfed = puppy.copy(settings = puppy.settings.filterNot { it.value is FoodMix })
+        val first = unfed.copy(weights = emptyList()).does(weight(3_470, hourAgo), hourAgo)
+        assertEquals(emptyList(), first.undoable(today, now).changes)
+        assertEquals(
+            1,
+            unfed
+                .does(weight(3_600, hourAgo), hourAgo)
+                .undoable(today, now)
+                .changes.size,
+        )
+    }
+
+    @Test
     fun `nothing is offered after two days, or when it wouldn't give what it promises`() {
         val less = setting(Amount.Calculated(-10), hourAgo)
         assertEquals(

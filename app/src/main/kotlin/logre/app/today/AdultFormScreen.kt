@@ -22,6 +22,7 @@ import logre.app.ui.Preview
 import logre.app.ui.Small
 import logre.app.ui.TargetQuestion
 import logre.app.ui.decimalSeparator
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.label
 import logre.app.ui.rememberTyped
 import logre.app.ui.stage

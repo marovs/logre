@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.ui.Failed
+import logre.app.ui.GuardedColumn
 import logre.app.ui.LoadingPage
 import logre.app.ui.LostAccess
 import logre.app.ui.NotCalculated
@@ -52,6 +53,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
+import logre.domain.dog.version
 import logre.domain.food.BAG_DIFFERENCE_PERCENT
 import logre.domain.food.BagCheck
 import logre.domain.food.DayPlan
@@ -88,7 +90,7 @@ fun FoodContent(
     onJoin: () -> Unit,
     onBack: () -> Unit,
 ) = Scaffold(topBar = { TitleBar(stringResource(R.string.food_and_meals), onBack) }) { padding ->
-    Column(
+    GuardedColumn(
         Modifier
             .fillMaxSize()
             .padding(padding)
@@ -240,7 +242,7 @@ private fun DeletedFood(
 ) = Column {
     Text(food.name)
     Small(stringResource(R.string.food_is_deleted))
-    UndoButton(food.name, isRestore = true) { actions.setDeleted(dogId, food, deleted = false) }
+    UndoButton(food.name, isRestore = true, food.version) { actions.setDeleted(dogId, food, deleted = false) }
     HorizontalDivider()
 }
 
@@ -267,7 +269,7 @@ private fun UndoOf(
             (change as? PlanChange.BySetting)?.before?.let { foods ->
                 Small(stringResource(R.string.per_day_without_change, foods.map { grams(it) }.joinToString()))
             }
-            UndoButton(stringResource(what), isUndone) { actions.undo(dogId, change) }
+            UndoButton(stringResource(what), isUndone, change.id) { actions.undo(dogId, change) }
         }
     }
 }

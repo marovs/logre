@@ -133,12 +133,12 @@ class DogViewModelTest {
             assertEquals(3_800, viewModel.used())
             val notice = assertNotNull(viewModel.notice.value)
             assertEquals(3_400 to 3_800, notice.usedBefore?.grams to notice.usedAfter?.grams)
-            val undo = assertNotNull(notice.undo)
-            viewModel.setDeleted(viewModel.id(), undo, undo.deleted)
+            val logged = assertNotNull(notice.saved)
+            viewModel.setDeleted(viewModel.id(), logged, deleted = true)
             runCurrent()
             assertEquals(3_400, viewModel.used())
-            val restore = assertNotNull(viewModel.notice.value?.undo)
-            viewModel.setDeleted(viewModel.id(), restore, restore.deleted)
+            val deleted = assertNotNull(viewModel.notice.value?.saved)
+            viewModel.setDeleted(viewModel.id(), deleted, deleted = false)
             runCurrent()
             assertEquals(3_800, viewModel.used())
         }
@@ -166,6 +166,34 @@ class DogViewModelTest {
             assertEquals(1, dogs.changes.count { it.after.deleted })
             assertFalse(viewModel.refused.value)
             assertEquals(setOf("new"), viewModel.ready().undoable.deletedIds)
+        }
+
+    @Test
+    fun `an undo of a weight that somebody else came before is not made, and that is told`() =
+        runTest {
+            dogs.records.value = listOf(fedPuppy("Ada", today))
+            val viewModel = open()
+            viewModel.log("Ada", "new", WeightDraft("3,6", today))
+            runCurrent()
+            val undo =
+                assertIs<PlanChange.ByWeight>(
+                    viewModel
+                        .ready()
+                        .undoable.changes
+                        .single(),
+                )
+            clock.now = clock.now.plusSeconds(60)
+            dogs.edit("Ada") { record ->
+                val theirs = record.weights.last().copy(grams = 3_700, changedAt = clock.now, changedBy = "bo")
+                record.copy(weights = record.weights.dropLast(1) + theirs)
+            }
+            runCurrent()
+            assertEquals(emptyList(), viewModel.ready().undoable.changes)
+            val theirs = dogs.records.value
+            viewModel.undo("Ada", undo)
+            runCurrent()
+            assertEquals(theirs, dogs.records.value)
+            assertTrue(viewModel.refused.value)
         }
 
     @Test

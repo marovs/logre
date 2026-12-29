@@ -73,9 +73,9 @@ class Tapping(
                 "delete"
             }
             5, 6 -> {
-                val undo = dogs.notice.value?.undo
+                val saved = dogs.notice.value?.saved
                 val setting = undoable.firstOrNull()
-                if (undo != null) dogs.setDeleted(id, undo, undo.deleted) else if (setting != null) food.undo(id, setting)
+                if (saved != null) dogs.setDeleted(id, saved, !saved.deleted) else if (setting != null) food.undo(id, setting)
                 "undo"
             }
             7 -> {

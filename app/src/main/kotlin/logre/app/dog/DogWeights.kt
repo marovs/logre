@@ -36,6 +36,7 @@ import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.kilosText
 import logre.domain.dog.outcomeOf
+import logre.domain.dog.version
 import logre.domain.food.PlanChange
 import java.io.Serializable
 import java.time.LocalDate
@@ -71,8 +72,6 @@ internal fun LogWeight(
 internal fun Weights(
     state: DogState.Ready,
     record: DogRecord,
-    /** Takes back the last change made on this phone. */
-    lastUndo: Weight?,
     actions: DogActions,
 ) {
     val review = record.review ?: return
@@ -95,9 +94,7 @@ internal fun Weights(
             val change = undoable.find { it.weight.id == weight.id }
             WeightRow(weight, status(outcome, weight.id == review.inUse?.id), zone, onOpen = { openId = weight.id }) {
                 if (change != null) {
-                    UndoButton(it, isRestore = false) { actions.undo(dogId, change) }
-                } else if (lastUndo?.id == weight.id) {
-                    UndoButton(it, isRestore = false) { actions.setDeleted(dogId, weight, deleted = true) }
+                    UndoButton(it, isRestore = false, change.id) { actions.undo(dogId, change) }
                 }
             }
         }
@@ -179,7 +176,7 @@ private fun DeletedWeight(
     zone: ZoneId,
     actions: DogActions,
 ) = WeightRow(weight, R.string.weight_is_deleted, zone, onOpen = null) {
-    UndoButton(it, isRestore = true) { actions.setDeleted(dogId, weight, deleted = false) }
+    UndoButton(it, isRestore = true, weight.version) { actions.setDeleted(dogId, weight, deleted = false) }
 }
 
 @Composable

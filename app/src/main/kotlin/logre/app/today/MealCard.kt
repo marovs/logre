@@ -32,6 +32,7 @@ import logre.app.ui.PartEaten
 import logre.app.ui.Small
 import logre.app.ui.eaten
 import logre.app.ui.grams
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.mealName
 import logre.app.ui.time
 import logre.domain.food.ServedFood

@@ -23,6 +23,7 @@ import logre.app.ui.amount
 import logre.app.ui.day
 import logre.app.ui.described
 import logre.app.ui.grams
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.time

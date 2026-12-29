@@ -449,11 +449,20 @@ fun DogRecord.undoable(
 
     val since = now - TOLD_FOR
     return Undoable(
-        recentChanges(today, now).filter { canUndo(it) },
+        (recentChanges(today, now) + newWeights { it > since }).filter { canUndo(it) }.distinctBy { it.id },
         weights.filter { it.deleted && it.changedAt > since }.map { it.id }.toSet() +
             foods.filter { it.deleted && it.updatedAt > since }.map { it.id },
     )
 }
+
+/** Today only tells about those that changed the food. The others can be taken back on the weight itself. */
+private fun DogRecord.newWeights(isRecent: (Instant) -> Boolean): List<PlanChange.ByWeight> =
+    weights.filter { !it.deleted && it.changedAt == it.createdAt && isRecent(it.createdAt) }.mapNotNull { weight ->
+        val inUse = UsedBefore(review?.inUse?.grams, weight.changedBy, weight.createdAt)
+        val noted = weight.usedBefore ?: return@mapNotNull null
+        val before = noted.find { it.at == weight.createdAt } ?: inUse
+        if (before.grams == null) null else PlanChange.ByWeight(weight, before, before = null, after = null)
+    }
 
 /** Only the grams of the weight in use are noted, so one that was changed since may be the one that was in use. */
 private fun DogRecord.othersAreAsTheyWere(

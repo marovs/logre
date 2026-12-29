@@ -2,7 +2,6 @@ package logre.app.dog
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
+import logre.app.ui.GuardedColumn
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreCard
 import logre.app.ui.LostAccess
@@ -90,7 +90,7 @@ fun DogContent(
 ) {
     val shown = (state as? DogState.Ready)?.shown
     Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack) }) { padding ->
-        Column(
+        GuardedColumn(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -177,7 +177,7 @@ private fun ShownDog(
         Text(stringResource(R.string.food_and_meals_help))
         Button(onClick = { onFood(dogId) }) { Text(stringResource(R.string.food_and_meals)) }
     }
-    if (review != null) Weights(state, record, notice?.takeIf { it.dogId == dogId }?.undo, actions)
+    if (review != null) Weights(state, record, actions)
     if (missing == null || missing == MissingSettings.NOT_STORED) {
         OutlinedButton(onClick = { actions.startEditing(dogId, reviewsAdultWeight = false) }) {
             Text(stringResource(R.string.edit_dog, record.dog.name))
@@ -288,11 +288,11 @@ private fun NoticeCard(
 ) = LogreCard {
     val before = notice.usedBefore
     val after = notice.usedAfter
-    val undo = notice.undo
-    if (undo != null) {
+    val saved = notice.saved
+    if (saved != null) {
         val done =
             when {
-                !undo.deleted -> R.string.weight_deleted
+                saved.deleted -> R.string.weight_deleted
                 before?.id == after?.id && before?.grams == after?.grams -> R.string.weight_logged_not_used
                 else -> null
             }
