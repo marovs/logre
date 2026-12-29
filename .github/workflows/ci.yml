@@ -35,6 +35,8 @@ jobs:
           echo "$SHA256  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint"
+      - name: Test the check that every Android test ran
+        run: python3 .github/scripts/test_every_test_once.py
       - name: Find what changed
         id: diff
         run: |
@@ -95,7 +97,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -120,8 +122,12 @@ jobs:
   android:
     needs: changes
     if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -162,10 +168,22 @@ jobs:
           emulator-boot-timeout: 300
           working-directory: firebase
           script: npm run test:android
+        env:
+          ANDROID_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-shard-${{ matrix.shard }}
+          path: app/build/shard/
+          if-no-files-found: error
+          # Running only the failed shards again replaces their earlier results.
+          overwrite: true
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: android-reports
+          name: android-reports-${{ matrix.shard }}
+          overwrite: true
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
@@ -190,3 +208,13 @@ jobs:
             and ([.build, .rules, .android] | all(.result == $expected))
             and .sabotage.result == $sabotage
           ' <<< "$NEEDS"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.code != 'false'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.changes.outputs.code != 'false'
+        with:
+          pattern: android-shard-*
+          path: shards
+      - name: Check that every Android test ran exactly once
+        if: needs.changes.outputs.code != 'false'
+        run: python3 .github/scripts/every_test_once.py shards

@@ -70,7 +70,7 @@ class FirestoreDogRepository(
                 current = all.all { it.current },
                 incomplete = incomplete,
             )
-        }
+        }.untilConfirmed(session)
     }
 
     override fun newId(): String = firestore.collection("households").document().id

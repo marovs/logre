@@ -19,7 +19,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import logre.domain.Meal
@@ -83,7 +82,7 @@ class TodayRecreationTest {
     private fun meals() = phone.meals(clock)
 
     private fun stored(date: LocalDate = today): List<Meal> =
-        waiting { meals().observe(session, "Test", date).first { it.current && it.sent }.value }
+        phone.stored(session, meals().observe(session, "Test", date))
 
     @Before
     fun setUp() {

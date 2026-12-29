@@ -37,6 +37,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
+    sourceSets {
+        for (tests in listOf("test", "androidTest")) {
+            getByName(tests).kotlin.directories += "src/sharedTest/kotlin"
+        }
+    }
+
     lint {
         warningsAsErrors = true
         // Version updates are a decision of their own, not a reason for a build to start failing.
@@ -72,8 +84,13 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.kotlinx.coroutines.play.services)
 
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.junit)
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
