@@ -194,6 +194,18 @@ class MealNotSavedTest {
         )
     }
 
+    @Test
+    fun aMealThatFailedCanBeRemovedFromTheListWhileThePhoneIsStillFull() {
+        disk.fail()
+        tap(R.string.breakfast, R.string.mark_given)
+        assertSaid(text(R.string.not_saved_title), text(R.string.breakfast))
+        disk.fail()
+        compose.onNode(hasText(text(R.string.see))).performClick()
+        compose.onNodeWithText(text(R.string.remove_from_list)).performClick()
+        waitingFor("the list to be empty") { phone.writes.observe().first { it == Unsaved() } }
+        assertTrue(!ready { true }.isLogged("a"))
+    }
+
     private companion object {
         const val LIMIT = 20_000L
     }

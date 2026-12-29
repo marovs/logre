@@ -268,7 +268,7 @@ class NotedWrites(
     }
 
     override fun forget(id: String) {
-        scope.launch { update { it.without(id) } }
+        scope.launch { saved.forget(id) }
     }
 
     /** What isn't noted now is found out again later. */

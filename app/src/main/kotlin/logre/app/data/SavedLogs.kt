@@ -58,11 +58,21 @@ class SavedLogs(
         changing.withLock {
             val more = unwritten.value
             store.edit { it[LOGS] = block(it.read().including(more)).toJson().toString() }
-            unwritten.update { it - more.toSet() }
+            forgetUnwritten(more.map { it.id }.toSet())
         }
 
+    /** One that couldn't be written can be removed also while the phone is full. One in the list can't, and stays. */
+    suspend fun forget(id: String) =
+        try {
+            change { it.without(id) }
+        } catch (_: IOException) {
+            forgetUnwritten(setOf(id))
+        }
+
+    private fun forgetUnwritten(ids: Set<String>) = unwritten.update { logs -> logs.filterNot { it.id in ids } }
+
     /** For a log that couldn't be noted, and so was never sent. Until the list can be written, only the app knows it. */
-    fun keepUnwritten(log: UnsavedLog) = unwritten.update { it + log }
+    fun keepUnwritten(log: UnsavedLog) = unwritten.update { UnsavedLogs(it).neverSent(log).logs }
 
     private fun Preferences.read() = this[LOGS]?.let { readable { unsavedLogsFrom(JSONObject(it)) } } ?: UnsavedLogs()
 

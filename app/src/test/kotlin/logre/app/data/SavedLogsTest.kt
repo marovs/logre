@@ -67,21 +67,38 @@ class SavedLogsTest {
         }
 
     @Test
-    fun `a log that could not be written stays until it is removed or sent, and does not come back`() =
+    fun `a log that could not be written can be removed while the phone is full, and does not come back`() =
+        runTest {
+            val disk = disk()
+            val saved = SavedLogs(disk)
+            saved.change { it.noted(meal("written")).with("written", State.LOST) }
+            disk.isFull = true
+            saved.keepUnwritten(meal("a"))
+            saved.keepUnwritten(meal("b"))
+            saved.keepUnwritten(meal("b").copy(id = "b again"))
+            assertEquals(setOf("written", "a", "b again"), saved.states()?.keys)
+            saved.forget("b again")
+            saved.forget("written")
+            assertEquals(setOf("written", "a"), saved.states()?.keys)
+            disk.isFull = false
+            saved.forget("written")
+            assertEquals(mapOf("a" to State.LOST), saved.states())
+            assertEquals(saved.states(), SavedLogs(disk).states())
+        }
+
+    @Test
+    fun `a log that could not be written can be sent again once there is room`() =
         runTest {
             val disk = disk()
             val saved = SavedLogs(disk)
             saved.keepUnwritten(meal("a"))
-            saved.keepUnwritten(meal("b"))
             disk.isFull = true
-            assertFailsWith<IOException> { saved.change { it.without("a") } }
-            assertEquals(setOf("a", "b"), saved.states()?.keys)
+            assertFailsWith<IOException> { saved.change { it.again("a", at) } }
+            assertEquals(mapOf("a" to State.LOST), saved.states())
             disk.isFull = false
+            saved.change { it.again("a", at) }
+            assertEquals(mapOf("a" to State.AGAIN), saved.states())
             saved.change { it.without("a") }
-            assertEquals(mapOf("b" to State.LOST), saved.states())
-            saved.change { it.again("b", at) }
-            assertEquals(mapOf("b" to State.AGAIN), saved.states())
-            saved.change { it.without("b") }
             assertEquals(emptyMap(), saved.states())
         }
 }
