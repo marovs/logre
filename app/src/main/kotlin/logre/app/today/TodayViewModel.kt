@@ -270,6 +270,10 @@ class TodayViewModel(
                 val undone = record.undo(change) ?: return tellNotSaved()
                 store { dogs.change(ready.session, dogId, undone) }
             }
+            is PlanChange.WeightNotUsed -> {
+                val undone = record.undo(change) ?: return tellNotSaved()
+                store { dogs.change(ready.session, dogId, undone) }
+            }
             is PlanChange.WeightChanged, is PlanChange.SettingChanged, is PlanChange.FoodCorrected -> Unit
         }
     }

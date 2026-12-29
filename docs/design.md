@@ -114,6 +114,7 @@ With meals at 07:00, 12:00 and 17:00:
 - The line is always there and always equally high. It says what it is about, how many there are, and whether one needs an answer. *View* goes to it.
 - Questions come before news. A question is answered where it stands, also the one about a weight.
 - The line says *A weight needs an answer*. With other messages as well, it says *2 messages, 1 to answer*. The text is this short so that the first meal can be logged without scrolling, also with the largest text.
+- After a *No* to a weight, the question becomes news for two days at most: the weight isn't used, which one is, and who said so. *Undo* asks again. After a no to a lower weight, the advice to weigh again and contact a vet stays there.
 - *Was the dog fed twice?* stands on the meal itself.
 - Red only when a question can affect the food, something wasn't saved, or the phone isn't up to date. The words always say it too.
 

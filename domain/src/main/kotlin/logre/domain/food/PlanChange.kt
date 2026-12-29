@@ -9,9 +9,11 @@ import logre.domain.dog.Setting
 import logre.domain.dog.UsedBefore
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
+import logre.domain.dog.WeightQuestion
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.dog.newestMealSlots
+import logre.domain.dog.questionWithoutAnswer
 import java.io.Serializable
 import java.time.Duration
 import java.time.Instant
@@ -19,7 +21,7 @@ import java.time.LocalDate
 
 internal val TOLD_FOR = Duration.ofHours(48)
 
-/** A recent change that gave the dog other amounts, with what it takes to undo it. */
+/** A recent change that the household is told about, most often because the food is another. */
 sealed interface PlanChange : Serializable {
     /** Differs for each time the same thing is changed. */
     val id: String
@@ -59,6 +61,21 @@ sealed interface PlanChange : Serializable {
         override val at get() = usedBefore.at
         override val by get() = usedBefore.by
         val event: WeightEvent = weight.eventAt(at)
+    }
+
+    /** Somebody said no to a weight that waited for an answer. The food is the same. */
+    data class WeightNotUsed(
+        val weight: Weight,
+        val inUseGrams: Int?,
+        /** What the app asks again if the no is taken back. */
+        val question: WeightQuestion,
+        override val at: Instant,
+    ) : PlanChange {
+        /** Another than for changed food, so that closing one of them never hides the other. */
+        override val id get() = "${weight.id}@${at.toEpochMilli()} not used"
+
+        /** Null when the weight has been changed since, because then it isn't known here who said no. */
+        override val by get() = weight.changedBy.takeIf { weight.changedAt == at }
     }
 
     /** Nobody noted what was in use before, so nobody knows whether the food changed. */
@@ -132,8 +149,27 @@ fun DogRecord.recentChanges(
         ((bySetting + byWeight).filterNot { isUnchangedSince(it.at, moments, today) } + unknown + foods).ifEmpty {
             listOfNotNull(changeKeptByLater(moments, bySetting, today))
         }
-    return (told.map { saysOnlyWhatIsKnown(it, moments, today) } + listOfNotNull(mealsTomorrow(today, now)))
+    val toldRefusals = told.filterIsInstance<PlanChange.ByWeight>().filter { it.event == WeightEvent.REFUSED }
+    val notUsed =
+        weights
+            .filter { it.decidedAt?.isRecent() == true }
+            .mapNotNull { weightNotUsed(it) }
+            .filter { no -> toldRefusals.none { it.weight.id == no.weight.id && it.at == no.at } }
+    return (told.map { saysOnlyWhatIsKnown(it, moments, today) } + notUsed + listOfNotNull(mealsTomorrow(today, now)))
         .sortedWith(compareByDescending<PlanChange> { it.at }.thenBy { it.id })
+}
+
+/**
+ * Null when the app wouldn't ask about it again, such as when a newer weight is used. Also when the [weight] was in use
+ * until the no, because that is a change of food, or when nobody noted what was.
+ */
+private fun DogRecord.weightNotUsed(weight: Weight): PlanChange.WeightNotUsed? {
+    val at = weight.decidedAt
+    val noted = weight.usedBefore
+    if (weight.use != false || at == null || noted == null) return null
+    if (noted.any { it.at == at && it.grams == weight.grams }) return null
+    val question = questionWithoutAnswer(weight) ?: return null
+    return PlanChange.WeightNotUsed(weight, review?.inUse?.grams, question, at)
 }
 
 private fun DogRecord.changesBySetting(
@@ -342,7 +378,10 @@ fun DogRecord.foodsBefore(
     val moves = changes.filter { it is PlanChange.BySetting || it is PlanChange.ByWeight }
     val firstShown = moves.minOfOrNull { it.at } ?: return null
     val shown = changes.map { it.id }.toSet()
-    val lastClosed = recentChanges(today, now).filter { it.id !in shown && it.at < firstShown }.maxOfOrNull { it.at }
+    val lastClosed =
+        recentChanges(today, now)
+            .filter { it !is PlanChange.WeightNotUsed && it.id !in shown && it.at < firstShown }
+            .maxOfOrNull { it.at }
     val since = maxOf(now - TOLD_FOR, lastClosed ?: Instant.MIN)
     val first = foodMoments { it > since && it < firstShown }.firstOrNull() ?: firstShown
     val before = foodJustBefore(first, today)?.foods
@@ -374,6 +413,7 @@ fun DogRecord.isUndone(change: PlanChange): Boolean {
         is PlanChange.BySetting -> isTurned(change.setting)
         is PlanChange.MealsTomorrow -> isTurned(change.setting)
         is PlanChange.ByWeight -> isTurned(change)
+        is PlanChange.WeightNotUsed -> weights.find { it.id == change.weight.id }?.run { use != false } == true
         is PlanChange.WeightChanged, is PlanChange.SettingChanged, is PlanChange.FoodCorrected -> false
     }
 }
@@ -428,6 +468,15 @@ fun DogRecord.undo(change: PlanChange.ByWeight): WeightChange? {
     }
 }
 
+/**
+ * Takes a no back, so that the app asks about the weight again. Null when that isn't what the notice said, as the record
+ * is now, or when it would do more than ask.
+ */
+fun DogRecord.undo(change: PlanChange.WeightNotUsed): WeightChange? {
+    val weight = weights.find { it.id == change.weight.id }?.takeIf { weightNotUsed(it) == change } ?: return null
+    return changeWeight(weight.copy(decision = null))?.takeIf { it.confirm == null && it.usedAfter == it.usedBefore }
+}
+
 /** What can be taken back now. The screens show it on the thing itself, whether the notice about it was closed or not. */
 data class Undoable(
     val changes: List<PlanChange> = emptyList(),
@@ -444,7 +493,11 @@ fun DogRecord.undoable(
             is PlanChange.BySetting -> undo(change, today, now) != null
             is PlanChange.MealsTomorrow -> undo(change, now) != null
             is PlanChange.ByWeight -> undo(change) != null
-            is PlanChange.WeightChanged, is PlanChange.SettingChanged, is PlanChange.FoodCorrected -> false
+            is PlanChange.WeightNotUsed,
+            is PlanChange.WeightChanged,
+            is PlanChange.SettingChanged,
+            is PlanChange.FoodCorrected,
+            -> false
         }
 
     val since = now - TOLD_FOR

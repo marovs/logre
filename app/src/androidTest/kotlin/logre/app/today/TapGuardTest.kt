@@ -40,6 +40,11 @@ import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
+import logre.domain.dog.changeWeight
+import logre.domain.dog.decided
+import logre.domain.dog.stored
+import logre.domain.dog.with
+import logre.domain.food.PlanChange
 import logre.domain.food.recentChanges
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -446,6 +451,16 @@ class TapGuardTest {
         return Samples.ready(record, today) { copy(meals = this.meals.take(meals)) }
     }
 
+    /** The question of [asking] after Bo has said no. */
+    private fun saidNo(): TodayState.Ready {
+        val asked = checkNotNull(asking(3_200).shown).record
+        val at = later.plusSeconds(60)
+        val no = asked.with(checkNotNull(asked.changeWeight(asked.weights.last().decided(false))).stored("bo", at))
+        val told = no.recentChanges(today, at).filterIsInstance<PlanChange.WeightNotUsed>()
+        assertEquals(1, told.size)
+        return Samples.ready(no, today) { copy(meals = emptyList(), changes = told) }
+    }
+
     private val answers = listOf(R.string.yes_use_it, R.string.no_it_is_wrong)
 
     @Test
@@ -486,6 +501,16 @@ class TapGuardTest {
         assertEquals(emptyList<String>(), calls)
         compose.touch(yes, SystemClock.uptimeMillis())
         assertEquals(listOf("answer"), calls)
+    }
+
+    /** The second half of a double tap on the no. */
+    @Test
+    fun undoOfANoThatComesWhereTheQuestionWas() {
+        state = asking(3_200)
+        show()
+        assertTooSoon("undo", R.string.undo) { state = saidNo() }
+        calls.clear()
+        assertTooSoon("answer", R.string.no_it_is_wrong) { state = asking(3_200) }
     }
 
     /** Such as when yesterday's meals go away at four in the morning, just as a weight arrives from the other phone. */

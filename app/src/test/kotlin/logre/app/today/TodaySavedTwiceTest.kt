@@ -279,6 +279,37 @@ class TodaySavedTwiceTest {
     }
 
     @Test
+    fun `undo of a no pressed twice asks again once`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            viewModel.answer("Ada", question, use = false)
+            val told = viewModel.day().changes.single()
+            hold()
+            repeat(2) { viewModel.undo("Ada", told) }
+            assertFalse(viewModel.refused.value)
+            noted()
+            assertEquals(question, viewModel.day().record.weightQuestion)
+            assertEquals(3_470, used())
+            assertEquals(2, dogs.changes.count { !it.changesNothing })
+        }
+
+    @Test
+    fun `undo of a no is not done in silence when a weight on its way has changed what would be asked`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            viewModel.answer("Ada", question, use = false)
+            val told = viewModel.day().changes.single()
+            hold()
+            log(viewModel, low.copy(id = "new", grams = 3_600, measuredAt = clock.now, createdAt = clock.now))
+            viewModel.undo("Ada", told)
+            assertTrue(viewModel.refused.value)
+            noted()
+            assertEquals(3_600, used())
+            assertEquals(false, record().weights.first { it.id == "low" }.use)
+            assertTrue(viewModel.day().changes.none { it is PlanChange.WeightNotUsed })
+        }
+
+    @Test
     fun `an answer right after a new weight builds on it, and counts only while the figures are the same`() =
         runTest {
             val (viewModel, question) = openWithQuestion()

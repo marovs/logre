@@ -26,6 +26,7 @@ import logre.domain.dog.DogDraft
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Sex
 import logre.domain.dog.Weight
+import logre.domain.dog.WeightDecision
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.settingChangedBy
 import logre.domain.dog.toDraft
@@ -274,6 +275,69 @@ class DogSavedTwiceTest {
             assertEquals(3_470, first().grams)
             viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(1)))
             assertEquals(3_600, first().grams)
+        }
+
+    /** Firestore shows what somebody else stored with my first change on top, and so with my stamp. */
+    private fun TestScope.arrivesUnderMine(change: DogRecord.() -> DogRecord) {
+        dogs.edit("Ada") { it.change() }
+        runCurrent()
+    }
+
+    @Test
+    fun `a figure that arrives under my first correction is kept when my second was lost`() =
+        runTest {
+            val viewModel = open()
+            val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
+            dogs.server = CompletableDeferred()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.47", day.minusDays(1)))
+            clock.now = clock.now.plusSeconds(1)
+            hold()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day.minusDays(1)))
+            val (shown, under) = assertNotNull(viewModel.ready().expected).weights.first() to viewModel.ready().under
+            notNoted()
+            arrivesUnderMine { firstWeight { copy(grams = 3_550) } }
+            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(2)))
+            assertEquals(3_550, first().grams)
+            assertEquals(day.minusDays(2), first().measuredAt.atZone(session.timeZone).toLocalDate())
+        }
+
+    @Test
+    fun `a figure that was lost is stored when somebody else has only approved the weight`() =
+        runTest {
+            val viewModel = open()
+            val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
+            dogs.server = CompletableDeferred()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.47", day.minusDays(1)))
+            clock.now = clock.now.plusSeconds(1)
+            hold()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day.minusDays(1)))
+            val (shown, under) = assertNotNull(viewModel.ready().expected).weights.first() to viewModel.ready().under
+            notNoted()
+            arrivesUnderMine { firstWeight { copy(decision = WeightDecision(true, grams), decidedAt = clock.now) } }
+            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(2)))
+            assertEquals(3_600, first().grams)
+            assertEquals(day.minusDays(2), first().measuredAt.atZone(session.timeZone).toLocalDate())
+        }
+
+    @Test
+    fun `a breed that arrives under my first change of the dog is kept when my second was lost`() =
+        runTest {
+            val viewModel = open()
+            dogs.server = CompletableDeferred()
+            viewModel.edit()
+            viewModel.save(viewModel.draft().copy(name = "First"), null)
+            clock.now = clock.now.plusSeconds(1)
+            hold()
+            viewModel.edit()
+            viewModel.save(viewModel.draft().copy(breed = "Mine"), null)
+            viewModel.edit()
+            val draft = viewModel.draft().copy(name = "Second")
+            assertEquals("Mine", draft.breed)
+            notNoted()
+            arrivesUnderMine { copy(dog = dog.copy(breed = "Theirs")) }
+            viewModel.save(draft, null)
+            assertNull(viewModel.form.value)
+            assertEquals("Second" to "Theirs", record().dog.name to record().dog.breed)
         }
 
     @Test
