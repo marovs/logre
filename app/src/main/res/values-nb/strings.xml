@@ -248,7 +248,7 @@
     <string name="cannot_save_yet">Du kan lagre når hunden er lest inn.</string>
     <string name="cannot_add_yet">Du kan lagre når hundelisten er lest inn.</string>
     <string name="discard_question">Vil du forkaste det du har skrevet inn?</string>
-    <string name="keep_editing">Fortsett å redigere</string>
+    <string name="keep_editing">Fortsett å endre</string>
     <string name="discard">Forkast</string>
     <string name="save_anyway">Lagre likevel</string>
     <string name="not_set">ikke satt</string>

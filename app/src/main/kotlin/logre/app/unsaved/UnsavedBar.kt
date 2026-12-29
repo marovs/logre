@@ -2,7 +2,6 @@ package logre.app.unsaved
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import logre.app.data.Unsaved
 import logre.app.ui.ButtonKind
 import logre.app.ui.ButtonRow
 import logre.app.ui.DialogButton
+import logre.app.ui.Divider
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreDialog
 import logre.app.ui.LogreTheme
@@ -59,7 +59,7 @@ internal fun UnsavedBar(
 }
 
 @Composable
-private fun UnsavedDialog(
+internal fun UnsavedDialog(
     logs: List<ToldLog>,
     onTryAgain: (String) -> Unit,
     onForget: (String) -> Unit,
@@ -73,7 +73,7 @@ private fun UnsavedDialog(
     if (logs.any { it.reason == ToldLog.Reason.LOST }) Text(stringResource(R.string.try_again_help))
     for (told in logs) {
         key(told.log.id) {
-            HorizontalDivider()
+            Divider()
             Unsaved(told, { onTryAgain(told.log.id) }, { onForget(told.log.id) })
         }
     }

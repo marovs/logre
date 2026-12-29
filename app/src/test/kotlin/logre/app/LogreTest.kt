@@ -626,13 +626,16 @@ class LogreTest {
         choose(Part.HOUSEHOLD)
         waitForContactToBeMissed { (household.state.value as? HouseholdState.Ready)?.contact }
         choose(Part.DOG)
+        waitForContactToBeMissed { (food.state.value as? FoodState.Ready)?.contact }
         assertSeen(R.string.others_may_have_changed)
         arrow()
         compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
         waitForContactToBeMissed { (dogs.state.value as? DogState.Ready)?.contact }
         choose(Part.HOUSEHOLD)
+        waitForContactToBeMissed { (household.state.value as? HouseholdState.Ready)?.contact }
         assertSeen(R.string.others_may_have_changed)
         choose(Part.DOG)
+        waitForContactToBeMissed { (dogs.state.value as? DogState.Ready)?.contact }
         assertSeen(R.string.others_may_have_changed)
     }
 

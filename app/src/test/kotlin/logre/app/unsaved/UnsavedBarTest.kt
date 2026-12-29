@@ -99,8 +99,7 @@ class UnsavedBarTest {
     )
 
     private val entry =
-        Samples.given("ann", 60).copy(
-            at = at,
+        Samples.given("ann", 60, at).copy(
             planned = PlannedServing(emptyList(), MealName.Usual(UsualMeal.DINNER), 500, null, emptyList()),
         )
 

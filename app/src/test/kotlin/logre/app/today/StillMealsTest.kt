@@ -77,6 +77,7 @@ class StillMealsTest {
     val compose = createComposeRule()
 
     private val today = LocalDate.of(2026, 12, 28)
+    private val fedAt = today.atTime(17, 5).toInstant(ZoneOffset.UTC)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val later = puppy.dog.createdAt.plusSeconds(86_400)
 
@@ -96,7 +97,7 @@ class StillMealsTest {
         slotId: String = "c",
     ): ShownMeal {
         val key = MealKey(today.minusDays(daysAgo), slotId)
-        val meal = Meal(key, listOf(Samples.given("ann", 60), Samples.given("bo", 61)))
+        val meal = Meal(key, listOf(Samples.given("ann", 60, fedAt), Samples.given("bo", 61, fedAt)))
         return puppy.mealsOn(key.date, listOf(meal)).single { it.meal.key == key }
     }
 

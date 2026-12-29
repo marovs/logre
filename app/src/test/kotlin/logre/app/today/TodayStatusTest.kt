@@ -52,7 +52,7 @@ class TodayStatusTest {
         slotId: String,
         vararg logs: Pair<String, String>,
     ): Meal {
-        val entries = logs.map { (by, at) -> Samples.given(by, 60).copy(at = Instant.parse("${at}Z")) }
+        val entries = logs.map { (by, at) -> Samples.given(by, 60, Instant.parse("${at}Z")) }
         val date = LocalDate.parse(logs.first().second.substringBefore("T"))
         return Meal(MealKey(date, slotId), entries)
     }

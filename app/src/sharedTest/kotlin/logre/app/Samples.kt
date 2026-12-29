@@ -1,8 +1,8 @@
 package logre.app
 
+import java.time.Instant
 import androidx.lifecycle.SavedStateHandle
 import com.google.firebase.firestore.FirebaseFirestore
-import logre.app.data.AppClock
 import logre.app.data.FirestoreDogRepository
 import logre.app.data.NotedWrites
 import logre.app.data.Session
@@ -118,12 +118,12 @@ object Samples {
     fun given(
         uid: String,
         grams: Int,
-        clock: Clock = AppClock(),
+        at: Instant,
     ) = MealEntry(
         by = uid,
         doneBy = uid,
         state = MealEntry.State.GIVEN,
-        at = clock.instant(),
+        at = at,
         foods = listOf(ServedFood("dry", "Dry test", grams, 3_800)),
     )
 }

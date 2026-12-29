@@ -271,6 +271,7 @@ There are no shadows. Cards have an edge instead. While the app starts, before C
 | `grams` (own) | 26 / 32 | 600 | The amount of food. The largest on a meal card |
 | `foodName` (own) | 18 / 32 | 400 | The food after the grams, on the same line |
 | `fieldText` (own) | 18 / 24 | 400 | What is typed in a field |
+| `strong` (own) | 16 / 24 | 700 | A sentence that stands out, such as when several have logged a meal |
 | `headlineMedium` | 28 / 36 | 600 | The invite code. Also the larger styles, which aren't used |
 | `headlineSmall` | 24 / 30 | 600 | Title of a dialog, and of a whole page that is empty or failed |
 | `titleLarge` | 22 / 28 | 600 | Title of a page, and *Last fed* |
@@ -361,7 +362,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
 | Keeps its height | | One helper, used by the status line, the message line and the meal card. It is built three times today |
 
-Not among the shared parts: the meal card (belongs to Today, and is built from these), the growth chart (`primary` for the dots and, at 20 %, for what is expected) and the QR code (always black on white).
+The meal card belongs to Today, and is built from the shared parts. Used in one place only: the growth chart (`primary` for the dots and, at 20 %, for what is expected) and the QR code (always black on white).
 
 **The meal card keeps its height** in every state but *logged twice*. The measures below come from the drawings, with the time, person and foods that were used there. They are a check, not values to write in the code.
 

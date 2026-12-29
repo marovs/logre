@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -117,9 +118,19 @@ internal fun Page(
     scroll: PageScroll = rememberPageScroll(),
     line: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) = Scaffold(modifier, topBar = { TitleBar(title, onBack, subtitle) }) { padding ->
+) = PageFrame(title, onBack, subtitle, modifier) { padding ->
     PageContent(Modifier.padding(padding), scroll, line, content)
 }
+
+/** Only the title, for a page that scrolls in its own way, as Today does. */
+@Composable
+internal fun PageFrame(
+    title: String,
+    onBack: (() -> Unit)?,
+    subtitle: String?,
+    modifier: Modifier = Modifier,
+    content: @Composable (PaddingValues) -> Unit,
+) = Scaffold(modifier, topBar = { TitleBar(title, onBack, subtitle) }, content = content)
 
 /** How far a page has been scrolled, and when it last moved by itself, which the tap guard must know. */
 internal class PageScroll(

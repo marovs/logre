@@ -78,7 +78,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 |---|---|---|
 | `logre.app` | Start, wiring, moving between screens, `ConfirmWorker` | everything |
 | `logre.app.today`, `.dog`, `.food`, `.household`, `.start`, `.unsaved` | One part of the app each: screen, view model and what only they use | `ui`, `data`, `:domain` |
-| `logre.app.ui` | The theme, and what several parts show | `:domain` |
+| `logre.app.ui` | The theme, what several parts show, and everything that sets a colour, text style or size | `:domain` |
 | `logre.app.data` | Everything that stores or reads. With `logre.app` the only place for Firebase | `:domain` |
 | `logre.domain.dog`, `.food` | The dog and its settings, the food and the plan. `DogRecord` ties them together | each other |
 | `logre.domain.meal` | Meals and logs | `dog`, `food` |
@@ -96,7 +96,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 
 - `docs/design.md`, *How it should look*, has every value and part. `HouseholdScreen` and `DogScreen` show how a screen uses them, and `DogFormScreen` how a form does.
 - A page that says whether it is up to date gives `Page` a `ContactLine` as its `line`. A form gives `FormPage` its `mistake`, `problem` and `obstacle`, and never shows them beside *Save*. What stops *Save* lies in `MayStopSaving` or is a `FormMistake`, so that the form moves there after a tap. `StopsSavingTest` goes through the forms. `Form` needs `decidesSave`, everything that decides what *Save* does, or a double tap would go straight through *Save anyway*.
-- A screen is put together from the parts in `logre.app.ui`. It never sets a colour, text size, corner or spacing that isn't in `LogreTheme`, and never uses Material's own buttons, cards, dialogs or fields.
+- A screen is put together from the parts in `logre.app.ui`. It never sets a colour, text size, corner or spacing that isn't in `LogreTheme`, and never uses Material's own buttons, cards, dialogs or fields. `LookRulesTest` fails when one does, and has no exceptions. What it stops belongs in a part in `ui`.
 - Use `KeepsHeight` for a line that changes above the meals, or above anything else that must not move.
 - A new part, or a new state of one, gets a sample in `PartSheets.kt`. The picture tests and the gallery draw from there. `ScreenPicturesTest` draws whole screens.
 
