@@ -37,9 +37,9 @@ import logre.domain.dog.SettingValue
 import logre.domain.dog.Sex
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.asShown
+import logre.domain.dog.birthDateChangedBy
 import logre.domain.dog.changesAdultWeight
 import logre.domain.dog.changesLifeStage
-import logre.domain.dog.dogChangedBy
 import logre.domain.dog.needsAdultFields
 import logre.domain.dog.problems
 import logre.domain.dog.settingChangedBy
@@ -208,7 +208,7 @@ private fun DogForm.news(now: DogRecord): News {
     val stage = stage(now.lifeStage)
     return News(
         birthDate =
-            New(day(now.dog.birthDate), now.dogChangedBy(shown, under, session.uid))
+            New(day(now.dog.birthDate), now.birthDateChangedBy(shown, under, session.uid))
                 .takeIf { now.dog.birthDate != shown.dog.birthDate },
         adultWeight = New(range, by { it is AdultWeight }).takeIf { now.adultWeight != shown.adultWeight },
         lifeStage = New(stage, by { it is LifeStage }).takeIf { now.lifeStage != shown.lifeStage },

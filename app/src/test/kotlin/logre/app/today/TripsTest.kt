@@ -534,7 +534,8 @@ class TripsTest {
     fun `the trips stay on the screen while they are read again`() =
         runTest {
             events.put("Ada", Samples.trip("a", clock.now.minusSeconds(300)))
-            val viewModel = open()
+            var watching: Job? = null
+            val viewModel = open { watching = backgroundScope.launch { it.state.collect {} } }
             events.neverAnswers = true
             viewModel.select("Bob")
             runCurrent()
@@ -545,11 +546,35 @@ class TripsTest {
             viewModel.select("Ada")
             runCurrent()
             assertTrue(viewModel.shownTrips().isRead)
+            watching?.cancel()
+            advanceTimeBy(1.minutes)
+            clock.now += Duration.ofHours(24)
             events.neverAnswers = true
-            after(24 * 60)
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
             assertEquals(LocalDate.of(2026, 12, 29), viewModel.ready().shown?.date)
             assertEquals(listOf("a"), viewModel.shownTrips().recent.map { it.id })
             assertFalse(viewModel.shownTrips().isRead)
+        }
+
+    @Test
+    fun `the trips are still there when Today moves to a new day and nothing answers`() =
+        runTest {
+            clock.now = Instant.parse("2026-12-28T22:50:00Z")
+            events.put("Ada", Samples.trip("a", clock.now.minusSeconds(300)))
+            val viewModel = open()
+            meals.neverAnswers = true
+            events.neverAnswers = true
+            after(20)
+            assertEquals(LocalDate.of(2026, 12, 29), viewModel.ready().shown?.date)
+            assertEquals(
+                25,
+                viewModel
+                    .shownTrips()
+                    .last.trip
+                    ?.minutesAgo,
+            )
+            assertEquals(listOf("a"), viewModel.shownTrips().recent.map { it.id })
         }
 
     @Test

@@ -39,7 +39,7 @@ import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
 import logre.domain.dog.DogDraft
 import logre.domain.dog.DogRecord
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
 import logre.domain.dog.WeightDraft
@@ -90,7 +90,7 @@ sealed interface DogState {
         val incomplete: Boolean,
         /** [shown] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = shown,
-        val under: Set<Version> = emptySet(),
+        val under: Set<Versioned> = emptySet(),
         /** New dogs that have been saved here but aren't stored yet. */
         val coming: List<Dog> = emptyList(),
         val undoable: Undoable = Undoable(),
@@ -137,7 +137,7 @@ data class DogForm(
     /** The newest that the person has been told about. */
     val seen: DogRecord? = before,
     /** What this person's own changes were built on, and are back at if they are never stored. */
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
     /** Becomes the ID of a new dog, so that the same form can't add two. */
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
@@ -172,7 +172,7 @@ interface DogActions {
     fun correct(
         dogId: String,
         shown: Weight,
-        under: Set<Version>,
+        under: Set<Versioned>,
         draft: WeightDraft,
     )
 
@@ -406,7 +406,7 @@ class DogViewModel(
     override fun correct(
         dogId: String,
         shown: Weight,
-        under: Set<Version>,
+        under: Set<Versioned>,
         draft: WeightDraft,
     ) = changeWeight(dogId) { ready, record ->
         val grams = parseWeight(draft.kilos)

@@ -44,7 +44,7 @@ import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Sex
 import logre.domain.dog.UsedBefore
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
@@ -94,7 +94,7 @@ class DogContentTest {
             override fun correct(
                 dogId: String,
                 shown: Weight,
-                under: Set<Version>,
+                under: Set<Versioned>,
                 draft: WeightDraft,
             ) = record("correct ${shown.id}")
 

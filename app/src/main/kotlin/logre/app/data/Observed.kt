@@ -11,11 +11,10 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.onTopOf
 import logre.domain.unsaved.under
-import java.time.Instant
 
 /** Something read from Firestore, and how far to trust it. */
 data class Observed<out T>(
@@ -31,22 +30,22 @@ data class Observed<out T>(
      * stored, because that may still fail.
      */
     val expected: T = value,
-    /** The versions that documents go back to if a change that was made on this phone is never stored. */
-    val under: Set<Version> = emptySet(),
+    /** What documents go back to if a change that was made on this phone is never stored, and nobody else changes them. */
+    val under: Set<Versioned> = emptySet(),
 )
 
 internal fun <T : Any> Query.observe(read: (String, Map<String, Any?>) -> T?): Flow<Observed<List<T>>> =
     read().map { it.read({ true }, read) }
 
 /** With what the [unsettled] writes make of the documents as [Observed.expected]. */
-internal fun <T : Any> CollectionReference.observe(
+internal fun <T : Versioned> CollectionReference.observe(
     unsettled: Flow<Unsettled>,
     isUsed: (Map<String, Any?>) -> Boolean = { true },
     read: (String, Map<String, Any?>) -> T?,
 ): Flow<Observed<List<T>>> = observe(path, unsettled, isUsed, read)
 
 /** The same for some of the documents in the collection at [path]. Those that are on their way are never left out. */
-internal fun <T : Any> Query.observe(
+internal fun <T : Versioned> Query.observe(
     path: String,
     unsettled: Flow<Unsettled>,
     isUsed: (Map<String, Any?>) -> Boolean,
@@ -61,7 +60,7 @@ internal fun <T : Any> Query.observe(
         val under = writes.coming.under(path, documents, writes.noted)
         observed.copy(
             expected = used.mapNotNull { (id, fields) -> read(id, fields) },
-            under = under.flatMap { (id, states) -> states.mapNotNull { it.version(id) } }.toSet(),
+            under = under.flatMap { (id, all) -> all.mapNotNull { read(id, it.documentForFirestore()) } }.toSet(),
         )
     }
 
@@ -71,9 +70,6 @@ private fun Unsettled.of(collection: String): Unsettled {
     fun List<NotedWrite>.inHere() = filter { it.path.substringBeforeLast('/') == collection }
     return Unsettled(coming.inHere(), noted.inHere())
 }
-
-private fun Map<String, Any?>.version(id: String): Version? =
-    (this["updatedAt"] as? Instant)?.let { Version(id, it, this["updatedBy"] as? String) }
 
 /** The error is unwrapped here, because [combine] takes a cancelled flow for one that has nothing more to say. */
 private fun Query.read(): Flow<QuerySnapshot> =

@@ -134,11 +134,40 @@ class TripDraftTest {
     @Test
     fun `a change that is back at what it was built on was never saved`() {
         val mine = stored.copy(note = "Mine", updatedBy = "ann", updatedAt = now)
-        val under = setOf(stored.version)
+        val under = setOf(stored)
         assertEquals(ChangedBy.NOBODY, stored.changedBy(mine, under, "ann"))
-        assertEquals(stored, mine.asItCame(stored, under))
+        assertTrue(mine.asItCame(stored, under).saysTheSameAs(stored))
         val late = stored.copy(note = "Bo", updatedAt = stored.updatedAt.minusSeconds(60))
         assertEquals(ChangedBy.SOMEBODY_ELSE, late.changedBy(mine, under, "ann"))
         assertEquals(mine, mine.asItCame(late, under))
+    }
+
+    /** What Bo stored just before keeps its value under the stamp of what this phone stored. */
+    @Test
+    fun `each part of a trip is judged by itself`() {
+        fun Event.toilet(change: Toilet.() -> Toilet) = copy(details = (details as Toilet).change())
+        val poop = stored.copy(details = Toilet(pee = false, poop = true))
+        val parts =
+            listOf<Event.() -> Event>(
+                { copy(startedAt = startedAt.minusSeconds(60)) },
+                { copy(doneBy = "carl") },
+                { copy(note = "Another") },
+                { copy(deletedAt = now) },
+                { toilet { copy(pee = true) } },
+                { toilet { copy(accident = true) } },
+                { toilet { copy(stool = Stool.LOOSE) } },
+            )
+        for ((index, lost) in parts.withIndex()) {
+            val mine = poop.lost().copy(updatedBy = "ann", updatedAt = now)
+            for ((other, theirs) in parts.withIndex()) {
+                if (other == index) continue
+                val back = poop.theirs()
+                assertEquals(ChangedBy.SOMEBODY_ELSE, back.changedBy(mine, setOf(poop), "ann"), "$index, $other")
+                val came = mine.asItCame(back, setOf(poop))
+                assertTrue(came.saysTheSameAs(poop), "$index, $other")
+            }
+            assertEquals(ChangedBy.NOBODY, poop.changedBy(mine, setOf(poop), "ann"), "$index")
+            assertTrue(mine.asItCame(poop, setOf(poop)).saysTheSameAs(poop), "$index")
+        }
     }
 }

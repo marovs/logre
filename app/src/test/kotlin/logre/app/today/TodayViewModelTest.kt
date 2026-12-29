@@ -39,6 +39,7 @@ import logre.domain.dog.Weight
 import logre.domain.dog.adultDraft
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
+import logre.domain.dog.weightQuestion
 import logre.domain.food.DayPlan
 import logre.domain.food.NotCalculatedReason
 import logre.domain.food.PlanChange
@@ -47,6 +48,7 @@ import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.MealStatus
 import logre.domain.meal.Resolution
+import logre.domain.meal.ShownMeal
 import logre.domain.meal.givenAsPlanned
 import logre.domain.meal.mealsOn
 import logre.domain.meal.toDraft
@@ -55,6 +57,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.TimeZone
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -445,6 +448,190 @@ class TodayViewModelTest {
             assertIs<Contact.Checking>(viewModel.ready().contact)
         }
 
+    /** Left with [state] at one time and opened at another, with the phone in different time zones. */
+    private fun reopened(
+        left: String,
+        opened: String,
+        meanwhile: TestScope.() -> Unit,
+        check: TestScope.(TodayViewModel) -> Unit,
+    ) {
+        val phones = TimeZone.getDefault()
+        try {
+            for (zone in listOf("Europe/Oslo", "Pacific/Honolulu", "Pacific/Auckland")) {
+                TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                meals.neverAnswers = false
+                meals.stored.value = emptyMap()
+                clock.now = Instant.parse(left)
+                runTest {
+                    val viewModel =
+                        TodayViewModel(
+                            sessions,
+                            dogs,
+                            meals,
+                            events,
+                            members,
+                            closedNotices,
+                            contacts(),
+                            clock,
+                            SavedStateHandle(),
+                        )
+                    val open = launch { viewModel.state.collect {} }
+                    runCurrent()
+                    assertEquals(today, viewModel.day().date)
+                    open.cancel()
+                    advanceTimeBy(1.minutes)
+                    clock.now = Instant.parse(opened)
+                    meanwhile()
+                    backgroundScope.launch { viewModel.state.collect {} }
+                    runCurrent()
+                    check(viewModel)
+                }
+            }
+        } finally {
+            TimeZone.setDefault(phones)
+        }
+    }
+
+    private val tomorrow = today.plusDays(1)
+
+    @Test
+    fun `Today opened in the morning shows and logs the new day, also when the server never answers`() =
+        reopened("2026-12-28T21:00:00Z", "2026-12-29T06:10:00Z", { meals.neverAnswers = true }) { viewModel ->
+            val day = viewModel.day()
+            assertEquals(tomorrow, day.date)
+            assertEquals(setOf(tomorrow), day.meals.map { it.meal.key.date }.toSet())
+            assertEquals(
+                day.meals
+                    .first()
+                    .meal.key,
+                day.next,
+            )
+            assertIs<Contact.Checking>(viewModel.ready().contact)
+            viewModel.given("Ada", day.meals.first())
+            runCurrent()
+            assertEquals(
+                listOf(MealKey(tomorrow, "slot0")),
+                meals.stored.value.keys
+                    .map { it.second },
+            )
+        }
+
+    @Test
+    fun `Today opened in the morning shows the new day while the household is being opened`() =
+        reopened("2026-12-28T21:00:00Z", "2026-12-29T06:10:00Z", { sessions.opens = CompletableDeferred() }) {
+            assertEquals(tomorrow, it.day().date)
+            sessions.opens.complete(Unit)
+            runCurrent()
+            assertEquals(tomorrow, it.day().date)
+            assertEquals(Contact.UpToDate, it.ready().contact)
+        }
+
+    @Test
+    fun `Today left at night and opened in the morning no longer offers yesterday's meals`() =
+        reopened("2026-12-28T00:30:00Z", "2026-12-28T06:10:00Z", { meals.neverAnswers = true }) { viewModel ->
+            assertEquals(today, viewModel.day().date)
+            assertFalse(viewModel.day().isNight)
+        }
+
+    @Test
+    fun `a tap on a page from a day that is over logs and opens nothing, but moves the page`() {
+        val taps =
+            listOf<Pair<String, TodayViewModel.(ShownMeal) -> Unit>>(
+                "2026-12-29T06:10:00Z" to { given("Ada", it) },
+                "2026-12-29T06:10:00Z" to { open("Ada", it, null) },
+                "2026-12-28T23:00:10Z" to { given("Ada", it) },
+            )
+        for ((time, tap) in taps) {
+            clock.now = Instant.parse("2026-12-28T17:00:00Z")
+            meals.neverAnswers = false
+            runTest {
+                val viewModel = open()
+                val old = viewModel.day().meals.first()
+                clock.now = Instant.parse(time)
+                meals.neverAnswers = true
+                viewModel.tap(old)
+                runCurrent()
+                assertEquals(emptyMap(), meals.stored.value)
+                assertNull(viewModel.mealForm.value)
+                assertEquals(tomorrow, viewModel.day().date)
+            }
+        }
+    }
+
+    @Test
+    fun `a meal from a day that is over can't be given from the new page either`() =
+        runTest {
+            val viewModel = open()
+            val old = viewModel.day().meals.first()
+            clock.now = Instant.parse("2026-12-29T06:10:00Z")
+            advanceTimeBy(31_000)
+            assertEquals(tomorrow, viewModel.day().date)
+            viewModel.given("Ada", old)
+            runCurrent()
+            assertEquals(emptyMap(), meals.stored.value)
+        }
+
+    @Test
+    fun `a change on its way is still known after the page has moved to the new day`() =
+        runTest {
+            val low = Weight("low", 3_200, clock.now, clock.now)
+            dogs.edit("Ada") { it.copy(weights = it.weights + low) }
+            val viewModel = open()
+            dogs.note = CompletableDeferred()
+            viewModel.answer("Ada", assertNotNull(viewModel.day().record.weightQuestion), use = true)
+            runCurrent()
+            val before = viewModel.day()
+            assertTrue(before.expected != before.record)
+            clock.now = Instant.parse("2026-12-29T06:10:00Z")
+            advanceTimeBy(31_000)
+            assertEquals(tomorrow, viewModel.day().date)
+            assertEquals(before.expected, viewModel.day().expected)
+            assertEquals(before.under, viewModel.day().under)
+        }
+
+    @Test
+    fun `an open page moves to the new day at midnight without reading the meals again`() =
+        runTest {
+            clock.now = Instant.parse("2026-12-28T22:59:50Z")
+            val viewModel = open()
+            assertEquals(today, viewModel.day().date)
+            meals.neverAnswers = true
+            clock.now = Instant.parse("2026-12-28T23:00:20Z")
+            advanceTimeBy(31_000)
+            assertEquals(tomorrow, viewModel.day().date)
+            assertTrue(viewModel.day().isNight)
+            val dinner = viewModel.day().yesterday.last()
+            assertEquals(MealKey(today, "slot2"), dinner.meal.key)
+            viewModel.given("Ada", dinner)
+            runCurrent()
+            assertEquals(
+                listOf(dinner.meal.key),
+                meals.stored.value.keys
+                    .map { it.second },
+            )
+        }
+
+    @Test
+    fun `a form that was open over midnight still saves the meal it was opened for`() =
+        runTest {
+            val viewModel = open()
+            val dinner = viewModel.day().meals.last()
+            viewModel.open("Ada", dinner, null)
+            meals.neverAnswers = true
+            clock.now = Instant.parse("2026-12-29T06:10:00Z")
+            advanceTimeBy(31_000)
+            assertEquals(tomorrow, viewModel.day().date)
+            val draft = assertNotNull(viewModel.mealForm.value).meal.toDraft()
+            viewModel.save(draft)
+            runCurrent()
+            assertNull(viewModel.mealForm.value)
+            assertEquals(
+                listOf(dinner.meal.key),
+                meals.stored.value.keys
+                    .map { it.second },
+            )
+        }
+
     @Test
     fun `turning the phone does not start Today again`() =
         runTest {
@@ -814,6 +1001,53 @@ class TodayViewModelTest {
             viewModel.undo("Ada", change)
             runCurrent()
             assertEquals(before, viewModel.breakfast().planned)
+        }
+
+    @Test
+    fun `a no to a weight that waited is told about, also when the other person said it, and undo asks again`() =
+        runTest {
+            dogs.changeWeight { Weight("low", 3_200, clock.now, clock.now) }
+            val viewModel = open()
+            val before = viewModel.breakfast().planned
+            val question = assertNotNull(viewModel.day().record.weightQuestion)
+            for (saysNo in listOf<suspend () -> Unit>(
+                { viewModel.answer("Ada", question, use = false) },
+                { dogs.changeWeight { record -> record.weights.last().decided(false) } },
+            )) {
+                saysNo()
+                runCurrent()
+                assertNull(viewModel.day().record.weightQuestion)
+                val told = assertIs<PlanChange.WeightNotUsed>(viewModel.day().changes.single())
+                assertEquals(question, told.question)
+                assertEquals(before, viewModel.breakfast().planned)
+                viewModel.undo("Ada", told)
+                runCurrent()
+                assertEquals(question, viewModel.day().record.weightQuestion)
+                assertEquals(emptyList(), viewModel.day().changes)
+                assertEquals(before, viewModel.breakfast().planned)
+                clock.now += Duration.ofMinutes(1)
+            }
+            assertFalse(viewModel.refused.value)
+        }
+
+    @Test
+    fun `a notice about a no that was closed stays closed, and the next no is told about`() =
+        runTest {
+            dogs.changeWeight { Weight("low", 3_200, clock.now, clock.now) }
+            val viewModel = open()
+            val question = assertNotNull(viewModel.day().record.weightQuestion)
+            viewModel.answer("Ada", question, use = false)
+            runCurrent()
+            val told = viewModel.day().changes.single()
+            viewModel.close(told)
+            runCurrent()
+            assertEquals(emptyList(), viewModel.day().changes)
+            clock.now += Duration.ofMinutes(1)
+            viewModel.undo("Ada", told)
+            runCurrent()
+            viewModel.answer("Ada", question, use = false)
+            runCurrent()
+            assertIs<PlanChange.WeightNotUsed>(viewModel.day().changes.single())
         }
 
     private fun leaveATenthForThreeDays(viewModel: TodayViewModel) {

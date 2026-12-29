@@ -52,6 +52,17 @@ class YesterdayTest {
     }
 
     @Test
+    fun `one tap gives a meal of today, and one of yesterday only until four on the household's clock`() {
+        val today = LocalDate.of(2026, 3, 10)
+        val inNewYork = at(today, "03:59").atZone(ZoneId.of("America/New_York")).toLocalDate()
+        assertEquals(today.minusDays(1), inNewYork)
+        for ((time, days) in listOf("00:00" to 0L..1L, "03:59" to 0L..1L, "04:00" to 0L..0L, "23:59" to 0L..0L)) {
+            val possible = (-1L..3L).filter { canBeGiven(today.minusDays(it), at(today, time), oslo) }
+            assertEquals(days.toList(), possible, time)
+        }
+    }
+
+    @Test
     fun `a log at night of a meal that wasn't logged yesterday may be about yesterday`() {
         val today = LocalDate.of(2026, 3, 10)
         val now = at(today, "00:30")

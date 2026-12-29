@@ -17,7 +17,9 @@ data class Setting(
     val deletedAt: Instant? = null,
     val updatedBy: String? = null,
     val updatedAt: Instant = maxOf(createdAt, deletedAt ?: createdAt),
-) : Serializable
+) : Versioned {
+    override val version get() = Version(id, updatedAt, updatedBy)
+}
 
 sealed interface SettingValue : Serializable
 

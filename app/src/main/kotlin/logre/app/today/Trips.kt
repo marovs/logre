@@ -10,7 +10,7 @@ import logre.app.data.Observed
 import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.ui.savedValue
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.event.Event
 import logre.domain.event.Happened
 import logre.domain.event.LastTrip
@@ -46,7 +46,7 @@ data class ShownTrips(
     val incomplete: Boolean = false,
     /** Only for forms and what is saved. */
     val expected: List<Event> = stored,
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
 )
 
 /** Until they have been read again, those that were [known] stay on the screen. */
@@ -65,9 +65,6 @@ internal fun Observed<List<Event>?>.shown(known: ShownTrips?): ShownTrips {
     }
 }
 
-/** On the outside of everything that waits for an answer, so that the time never stands still on an old page. */
-internal fun TodayState.Ready.withTripsAt(now: Instant) = copy(shown = shown?.run { copy(trips = trips.at(now)) })
-
 internal fun ShownTrips.at(now: Instant) = copy(recent = stored.recent(now), last = stored.lastTrip(now))
 
 /** The sheet, and the page for what isn't in it. */
@@ -78,7 +75,7 @@ data class TripForm(
     val trip: TripToLog,
     /** The trip being corrected, as far as this person has been told. */
     val seen: Event? = trip.before,
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
     val isPage: Boolean = false,
     /** Chosen in the sheet before the page was opened. */
     val isAccident: Boolean = false,

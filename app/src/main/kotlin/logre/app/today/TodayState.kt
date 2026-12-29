@@ -5,7 +5,7 @@ import logre.domain.contact.Contact
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
-import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.WeightQuestion
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
@@ -44,6 +44,8 @@ data class ShownDay(
     /** Yesterday's meals can still be given. */
     val isNight: Boolean = false,
     val changes: List<PlanChange> = emptyList(),
+    /** The notices that have been closed on this phone, which aren't among the [changes]. */
+    val closed: Set<String> = emptySet(),
     /** What the dog got before the first of several [changes], when that is known. */
     val foodsBefore: List<ServedFood>? = null,
     val appetite: PoorAppetite? = null,
@@ -55,7 +57,7 @@ data class ShownDay(
     val notYet: Set<MealKey> = emptySet(),
     /** [record] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
     val expected: DogRecord = record,
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
     val trips: ShownTrips = ShownTrips(),
 )
 
@@ -68,6 +70,7 @@ internal fun ShownDay.at(now: Instant): ShownDay =
                 .filter { it.unlogged(now, record.householdZone) == Unlogged.NOT_GIVEN_YET }
                 .map { it.meal.key }
                 .toSet(),
+        trips = trips.at(now),
     )
 
 /** A log that somebody writes or corrects. */
@@ -107,7 +110,7 @@ data class AdultForm(
     /** The newest that the person has been told about. */
     val seen: LifeStage? = before.lifeStage,
     /** What this person's own changes were built on, and are back at if they are never stored. */
-    val under: Set<Version> = emptySet(),
+    val under: Set<Versioned> = emptySet(),
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     /** The person has pressed save once, and been told what has changed. */

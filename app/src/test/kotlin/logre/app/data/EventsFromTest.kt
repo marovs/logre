@@ -9,7 +9,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import logre.app.Samples
-import logre.domain.dog.Version
 import logre.domain.event.Event
 import java.time.Instant
 import kotlin.test.Test
@@ -70,13 +69,12 @@ class EventsFromTest {
     @Test
     fun `what is true of one query is true of both`() =
         runTest {
-            val version = Version("old", at, "bo")
-            val less = read(old) { copy(sent = false, current = false, incomplete = true, under = setOf(version)) }
+            val less = read(old) { copy(sent = false, current = false, incomplete = true, under = setOf(old)) }
             for (all in listOf(last(read(new), less), last(less, read(new)))) {
                 assertFalse(all.sent)
                 assertFalse(all.current)
                 assertTrue(all.incomplete)
-                assertEquals(setOf(version), all.under)
+                assertEquals(setOf(old), all.under)
             }
         }
 

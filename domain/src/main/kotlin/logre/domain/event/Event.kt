@@ -2,6 +2,7 @@ package logre.domain.event
 
 import logre.domain.dog.ChangedBy
 import logre.domain.dog.Version
+import logre.domain.dog.Versioned
 import logre.domain.dog.changedBy
 import logre.domain.dog.isBackFrom
 import java.io.Serializable
@@ -17,10 +18,10 @@ data class Event(
     val updatedBy: String?,
     val note: String? = null,
     val deletedAt: Instant? = null,
-) : Serializable {
+) : Versioned {
     val deleted: Boolean get() = deletedAt != null
 
-    val version get() = Version(id, updatedAt, updatedBy)
+    override val version get() = Version(id, updatedAt, updatedBy)
 }
 
 sealed interface EventDetails : Serializable
@@ -79,7 +80,7 @@ private fun EventDetails.isReplacedBy(
 fun Event.comparedWith(
     corrected: Event,
     now: Event,
-    under: Set<Version>,
+    under: Set<Versioned>,
 ): Event {
     val before = asItCame(now, under)
     val isWhole = before.details.isReplacedBy(corrected.details, now.details)
@@ -89,12 +90,33 @@ fun Event.comparedWith(
 /** Only for an event that is no longer as it was [shown]. */
 fun Event.changedBy(
     shown: Event,
-    under: Set<Version>,
+    under: Set<Versioned>,
     me: String,
-): ChangedBy = changedBy(shown.version, version, under, me)
+): ChangedBy {
+    val parts = parts().indices.map { part -> { event: Event -> event.parts()[part] } }
+    return changedBy(shown, this, under.filterIsInstance<Event>(), me, parts + { it.deleted })
+}
 
 /** What a correction is compared with, as for the food. */
 fun Event.asItCame(
     now: Event,
-    under: Set<Version>,
-): Event = if (now.version.isBackFrom(version, under)) now else this
+    under: Set<Versioned>,
+): Event {
+    fun <V> came(field: (Event) -> V) = field(if (now.isBackFrom(this, under, field)) now else this)
+    return copy(
+        startedAt = came { it.startedAt },
+        doneBy = came { it.doneBy },
+        note = came { it.note },
+        deletedAt = came { it.deletedAt },
+        details =
+            when (details) {
+                is Toilet -> {
+                    val (pee, poop) = came { event -> event.toilet().run { pee to poop } }
+                    Toilet(pee, poop, came { it.toilet().accident }, came { it.toilet().stool })
+                }
+            },
+    )
+}
+
+/** The type of an event never changes. */
+private fun Event.toilet() = details as Toilet
