@@ -706,6 +706,39 @@ class UnsavedLogsTest {
     }
 
     @Test
+    fun twoLostChangesOfTheSameWeightAreBothSentWhenTheLastIsTriedAgain() =
+        test { _, bo ->
+            val old = bo.record().weights.single()
+            val moved = old.measuredAt.minus(Duration.ofDays(1))
+            bo.offline()
+
+            suspend fun change(weight: Weight) =
+                with(bo) {
+                    val known = phone.dogs(clock).observeRecord(session, puppy.dog)
+                    val change = checkNotNull(known.first().value.changeWeight(weight))
+                    val saving = start { phone.dogs(clock).change(session, "Test", change) }
+                    known.first { read ->
+                        read.value.weights
+                            .single()
+                            .grams == weight.grams
+                    }
+                    saving
+                }
+            val changes =
+                listOf(old.copy(grams = 3_500, measuredAt = moved), old.copy(grams = 3_600, measuredAt = moved))
+            val saving = changes.map { change(it) }
+            bo.become("removed")
+            bo.online()
+            assertTrue(saving.awaitAll().all { it.isFailure })
+            bo.become("active")
+            bo.until { all -> all.logs.map { it.state } == listOf(State.LOST, State.LOST) }
+            bo.phone.writes.tryAgain(bo.logs().last().id)
+            bo.until { it.logs.isEmpty() }
+            val stored = bo.record { it.weights.single().grams == 3_600 }.weights.single()
+            assertEquals(moved, stored.measuredAt)
+        }
+
+    @Test
     fun aLostRefusalIsSentAgainWithWhatWasInUseBeforeAndTheNewTime() =
         test { ann, bo ->
             val lost = lostRefusal(ann, bo)

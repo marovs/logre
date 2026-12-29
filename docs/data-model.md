@@ -315,7 +315,7 @@ A form, and everything that is worked out when something is saved, builds on wha
 - When it can't be told whether a write was refused or changed back, the app says that it wasn't saved. Asking once too often is better than losing a log in silence.
 
 **Trying again** is a transaction, so it is stored once or not at all. It gives up, and says so, when
-- the document has been changed since, or your own entry for a log in a meal
+- the document has been changed since, or your own entry for a log in a meal. The stamp alone doesn't tell: what somebody else stored just before an earlier change from this phone is under this phone's stamp. Every field that would be written must therefore also be as it was when the change was made
 - somebody has changed another weight, for a weight, an amount, an adult weight or a life stage. The food depends on them, so the person has to look first. A fixed amount from 1.5 kg must not come back at 2.6 kg
 - somebody has changed a setting of the same kind, for a setting
 

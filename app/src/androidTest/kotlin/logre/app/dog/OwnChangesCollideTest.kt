@@ -159,6 +159,41 @@ class OwnChangesCollideTest {
         assertEquals(3_550 to measuredOn.minusDays(2), stored().run { grams to day(session.timeZone) })
     }
 
+    /** Refused for who sends it and not for what is in it, so that the server would take it the next time. */
+    @Test
+    fun whatSomebodyElseStoredIsKeptWhenITryMyRefusedChangeAgain() {
+        setOnline(false)
+        save(open { true }, "3.47", daysBefore = 1)
+        val first = open { it.day(session.timeZone) == measuredOn.minusDays(1) }
+        waitingFor("the note") { ready { it.weight() == first.weight } }
+        disk.hold()
+        save(first, "3.6", daysBefore = 1)
+        open { it.grams == 3_600 }
+        changedByBo(3_550)
+        setOnline(true)
+        waitingFor("the first change to be stored") { phone.firestore.waitForPendingWrites().await() }
+        val now = waitingFor("Bo's figure") { ready { it.weight().grams == 3_550 } }.weight()
+        assertEquals(true, now.isLeftBy(first.weight))
+        Admin.setMember(session.householdId, session.uid, "paused")
+        disk.release()
+
+        suspend fun logs(until: (List<UnsavedLog>) -> Boolean) =
+            checkNotNull(phone.saved.observe().first { it != null && until(it.logs) }).logs
+        val lost =
+            waitingFor("the refusal") { logs { all -> all.any { it.state == UnsavedLog.State.LOST } } }
+                .single { it.state == UnsavedLog.State.LOST }
+        Admin.setMember(session.householdId, session.uid, "active")
+        waitingFor("the first change to be confirmed") {
+            phone.writes.confirm()
+            logs { it.size == 1 }
+        }
+        phone.writes.tryAgain(lost.id)
+        val unsettled = setOf(UnsavedLog.State.LOST, UnsavedLog.State.AGAIN)
+        val after = waitingFor("the answer") { logs { all -> all.none { it.state in unsettled } } }
+        assertEquals(3_550, stored().grams)
+        assertEquals(listOf(UnsavedLog.State.OVERTAKEN), after.map { it.state })
+    }
+
     @Test
     fun whatSomebodyElseStoredIsKeptWhenMySecondChangeCouldNotBeNoted() {
         setOnline(false)
