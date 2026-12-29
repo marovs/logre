@@ -310,6 +310,12 @@ data class UnsavedLog(
 
     fun canBeWrittenOver(stored: Map<String, Map<String, Any?>?>): Boolean =
         writes.all { it.canBeWrittenOver(stored[it.path]) }
+
+    /** The same form was saved again after the app was ended, so [newer] takes its place. */
+    internal fun isMadeAgainBy(newer: UnsavedLog): Boolean {
+        val new = newer.writes.filter { it.kind == NotedWrite.Kind.NEW }.map { it.path }
+        return writes.any { it.kind == NotedWrite.Kind.NEW && it.path in new }
+    }
 }
 
 /** Something a person has to be told about, and why. */
@@ -368,6 +374,7 @@ data class UnsavedLogs(
             )
         val older =
             logs
+                .filterNot { it.isMadeAgainBy(log) }
                 .map { old ->
                     val writes = log.writes.fold(old.writes) { all, new -> all.map { it.replacedBy(new) } }
                     old.copy(writes = writes.filterNot { it.isReplaced })

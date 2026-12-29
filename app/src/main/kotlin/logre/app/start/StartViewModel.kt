@@ -102,7 +102,7 @@ class StartViewModel(
 
     fun close() = open(null)
 
-    fun found(name: String) = run(R.string.cannot_start) { households.found(name) }
+    fun found(name: String) = run(R.string.cannot_start_problem) { households.found(name) }
 
     fun join(
         code: InviteCode,
@@ -122,7 +122,7 @@ class StartViewModel(
                 } catch (_: NoConnectionException) {
                     lastProblem.value = noConnection
                 } catch (_: StorageException) {
-                    lastProblem.value = R.string.no_storage
+                    lastProblem.value = R.string.no_storage_problem
                 } catch (_: AccessLostException) {
                     lastProblem.value = R.string.access_lost
                 } catch (e: JoinException) {

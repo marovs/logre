@@ -286,6 +286,50 @@ class FoodSavedTwiceTest {
         }
 
     @Test
+    fun `a new food is told about from the tap until it is stored`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.open("Ada", FoodForm.Kind.FOOD)
+            viewModel.save(FoodDraft("New", FoodKind.DRY, "3800"))
+            runCurrent()
+            assertEquals(listOf("New"), viewModel.ready().coming.map { it.name })
+            assertEquals(
+                2,
+                viewModel
+                    .ready()
+                    .record
+                    ?.foods
+                    ?.size,
+            )
+            noted()
+            assertEquals(emptyList(), viewModel.ready().coming)
+            assertEquals(
+                3,
+                viewModel
+                    .ready()
+                    .record
+                    ?.foods
+                    ?.size,
+            )
+        }
+
+    @Test
+    fun `a form for a new food that comes back after it was saved closes, and the food stays as somebody made it`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada", FoodForm.Kind.FOOD)
+            val before = saved.writtenAndRead()
+            viewModel.save(FoodDraft("New", FoodKind.DRY, "3800"))
+            dogs.edit("Ada") { it.copy(foods = it.foods.dropLast(1) + it.foods.last().copy(kcalPerKg = 4_200)) }
+            saved = before
+            val again = open()
+            assertNull(again.form.value)
+            again.save(FoodDraft("New", FoodKind.DRY, "3800"))
+            assertEquals(listOf(3_800, 900, 4_200), record().foods.map { it.kcalPerKg })
+        }
+
+    @Test
     fun `the first food keeps its share when another is added at once`() =
         runTest {
             dogs.edit("Ada") {

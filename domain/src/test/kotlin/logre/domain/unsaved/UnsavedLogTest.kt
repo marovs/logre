@@ -516,6 +516,15 @@ class UnsavedLogTest {
     private fun NotedWrite.with(vararg more: Pair<FieldPath, Any?>) = copy(fields = fields + more)
 
     @Test
+    fun `a lost new document is gone once the same form is saved again, with all that was stored with it`() {
+        val dog = weight("dog", at(0)).copy(path = DOG)
+        val lost = log("lost", dog, weight("first", at(0)), state = UnsavedLog.State.LOST)
+        val other = log("other", weight("other", at(1)), state = UnsavedLog.State.LOST)
+        val again = log("again", dog.copy(fields = dog.fields + stamps("ann", at(5))), weight("second", at(5)))
+        assertEquals(listOf("other", "again"), UnsavedLogs(listOf(lost, other)).noted(again).logs.map { it.id })
+    }
+
+    @Test
     fun `a lost log is gone once the same thing is done again, whatever it noted about the weight in use`() {
         val again = change(at(5), refusal.before.orEmpty(), listOf("decision"), mapOf("use" to false, "at" to at(5)))
         val lost = UnsavedLogs(listOf(log("lost", refusal, state = UnsavedLog.State.LOST)))

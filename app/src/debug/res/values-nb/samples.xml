@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only for pictures of the shared parts. -->
+<resources>
+    <string name="sample_given">Gitt 07:05 av Bo</string>
+    <string name="sample_not_logged">Ikke logget</string>
+    <string name="sample_fed_you">Sist matet 12:10 av deg</string>
+    <string name="sample_fed_long">Sist matet i går 17:02 av Alexandra-Marie</string>
+    <string name="sample_known">Sist kjent: matet 12:10 av deg</string>
+    <string name="sample_up_to_date">Oppdatert</string>
+    <string name="sample_checking">Sjekker. Sist oppdatert 14:02</string>
+    <string name="sample_not_sent">Ikke sendt ennå</string>
+    <string name="sample_old">Ikke oppdatert siden 14:02. Andre kan ha gitt hunden mat.</string>
+    <string name="sample_old_not_sent">Ikke oppdatert siden 14:02. Andre kan ha gitt hunden mat. Ikke sendt ennå.</string>
+    <string name="sample_no_messages">Ingen beskjeder</string>
+    <string name="sample_news">2 beskjeder</string>
+    <string name="sample_not_saved">Ikke lagret: Middag, gitt 17:02</string>
+    <string name="sample_not_saved_two">2 logger ble ikke lagret</string>
+    <string name="sample_sending_again">Sender på nytt: Middag, gitt 17:02</string>
+    <string name="sample_fed_twice_text">Middag ble logget 17:02 av deg og 17:10 av Bo.</string>
+    <string name="sample_bag">Posen sier noe annet</string>
+    <string name="sample_bag_text">Sjekk at energien er skrevet riktig.</string>
+    <string name="sample_changed">Mengden fôr er endret</string>
+    <string name="sample_changed_text">10 % mindre enn beregnet. Endret av Bo.</string>
+    <string name="sample_toilet">Tur ut</string>
+    <string name="sample_toilet_ago">2 t 10 min siden</string>
+    <string name="sample_pee">Tiss</string>
+    <string name="sample_poo">Bæsj</string>
+    <string name="sample_both">Begge deler</string>
+    <string name="sample_remove">Fjern</string>
+    <string name="sample_remove_title">Fjerne Bo?</string>
+    <string name="sample_remove_text">Bo kan ikke lenger se eller logge noe. Alt Bo har logget, blir værende.</string>
+    <string name="sample_growth">Vekt og vekst</string>
+    <string name="sample_growth_text">3,47 kg, innenfor forventet</string>
+    <string name="sample_meals_a_day">Måltider per dag</string>
+    <string name="sample_reminders">Påminnelser</string>
+    <string name="sample_reminders_text">Når et måltid ikke er logget</string>
+    <string name="sample_who">Hvem er med</string>
+    <string name="sample_grams">Tørrfôr (gram)</string>
+    <string name="sample_grams_wrong">Skriv hele gram, høyst 5000.</string>
+    <string name="sample_code">Invitasjonskode</string>
+    <string name="sample_no_dog">Ingen hund her ennå</string>
+    <string name="sample_no_dog_text">Legg til hunden, så kan alle i husstanden se og logge måltidene.</string>
+    <string name="sample_sure">Ja, dette stemmer</string>
+    <string name="sample_all_eaten">Alt</string>
+    <string name="sample_half_eaten">Omtrent halvparten</string>
+    <string name="sample_none_eaten">Ingenting</string>
+    <string name="sample_meal">Hvilket måltid?</string>
+</resources>

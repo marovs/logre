@@ -2,11 +2,9 @@ package logre.app.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import logre.app.R
 
 /** Takes the same space whether or not there is something to say, so that no button moves away under a finger. */
@@ -24,4 +22,4 @@ internal fun SyncLines(
 private fun Line(
     @StringRes text: Int,
     isShown: Boolean,
-) = Small(stringResource(text), if (isShown) Modifier else Modifier.alpha(0f).clearAndSetSemantics {})
+) = KeepsHeight(alternatives = { Text(stringResource(text)) }) { if (isShown) Text(stringResource(text)) }

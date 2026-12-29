@@ -13,17 +13,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.app.ui.KeepsHeight
 import logre.app.ui.NotCalculated
 import logre.domain.dog.canBecomeAdult
 import logre.domain.dog.question
@@ -83,9 +82,12 @@ internal fun MessageSign(
     val fedTwice = stringResource(R.string.asks_fed_twice)
     val notSaved = stringResource(R.string.not_saved_title)
     val noAmounts = stringResource(R.string.no_amounts)
-    val hidden = Modifier.alpha(0f).clearAndSetSemantics {}
-    for (text in listOf(fedTwice, notSaved, noAmounts)) SignText(withMore(text, 88), hidden)
-    SignText(pluralStringResource(R.plurals.messages_count, 88, 88), hidden)
+    KeepsHeight(
+        alternatives = {
+            for (text in listOf(fedTwice, notSaved, noAmounts)) SignText(withMore(text, 88))
+            SignText(pluralStringResource(R.plurals.messages_count, 88, 88))
+        },
+    ) {}
     val count = messages.count
     if (count > 0 || messages.asksAboutFeeding) {
         val colors = MaterialTheme.colorScheme
@@ -113,20 +115,18 @@ private fun withMore(
 ) = if (others > 0) stringResource(R.string.and_more, text, others) else text
 
 @Composable
-private fun SignText(
-    text: String,
-    modifier: Modifier = Modifier,
-) = Row(
-    modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-    Text(
-        stringResource(R.string.see),
-        Modifier.padding(start = 16.dp),
-        style = MaterialTheme.typography.labelLarge,
-    )
-}
+private fun SignText(text: String) =
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            stringResource(R.string.see),
+            Modifier.padding(start = 16.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
 
 /** Those about the feeding first, because they matter most and [MessageSign] leads here. */
 @Composable

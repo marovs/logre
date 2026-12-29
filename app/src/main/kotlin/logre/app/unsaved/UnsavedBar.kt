@@ -4,17 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,13 +18,15 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.app.data.Unsaved
+import logre.app.ui.ButtonKind
+import logre.app.ui.LogreButton
+import logre.app.ui.NotSavedLine
 import logre.app.ui.Small
 import logre.app.ui.day
 import logre.app.ui.time
@@ -45,26 +42,22 @@ internal fun UnsavedBar(
     val logs = unsaved.logs
     if (logs.isEmpty() && !unsaved.isUnreadable) return
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    Surface(color = MaterialTheme.colorScheme.errorContainer) {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val only = logs.singleOrNull()
-            Text(
-                when {
-                    unsaved.isUnreadable -> stringResource(R.string.unsaved_unreadable)
-                    only == null -> pluralStringResource(R.plurals.not_saved_count, logs.size, logs.size)
-                    only.reason == ToldLog.Reason.SENT_AGAIN ->
-                        stringResource(R.string.sending_again, whatWas(only.log))
-                    else -> stringResource(R.string.not_saved_one, whatWas(only.log))
-                },
-                Modifier.weight(1f).padding(vertical = 8.dp),
+    val only = logs.singleOrNull()
+    NotSavedLine(
+        when {
+            unsaved.isUnreadable -> stringResource(R.string.unsaved_unreadable)
+            only == null -> pluralStringResource(R.plurals.not_saved_count, logs.size, logs.size)
+            only.reason == ToldLog.Reason.SENT_AGAIN -> stringResource(R.string.sending_again, whatWas(only.log))
+            else -> stringResource(R.string.not_saved_one, whatWas(only.log))
+        },
+    ) {
+        if (logs.isNotEmpty()) {
+            LogreButton(
+                stringResource(R.string.see),
+                onClick = { isOpen = true },
+                kind = ButtonKind.TEXT,
+                isOnColour = true,
             )
-            if (logs.isNotEmpty()) {
-                TextButton(onClick = { isOpen = true }) { Text(stringResource(R.string.see)) }
-            }
         }
     }
     if (isOpen && logs.isNotEmpty()) UnsavedDialog(logs, onTryAgain, onForget) { isOpen = false }

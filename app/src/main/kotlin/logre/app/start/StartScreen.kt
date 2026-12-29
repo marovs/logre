@@ -9,10 +9,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,6 +31,8 @@ import logre.app.ui.Failed
 import logre.app.ui.Field
 import logre.app.ui.Form
 import logre.app.ui.HiddenAmongRecentApps
+import logre.app.ui.Loading
+import logre.app.ui.LoadingPage
 import logre.domain.household.InviteCode
 import logre.domain.household.personName
 
@@ -51,8 +51,14 @@ fun StartScreen(
     val name = (household as? SavedHousehold.Unfinished)?.name.orEmpty()
     when {
         state == StartState.NoStorage ->
-            Plain { Failed(stringResource(R.string.no_storage), viewModel::readAgain) }
-        household == null -> Plain { CircularProgressIndicator() }
+            Plain {
+                Failed(
+                    stringResource(R.string.no_storage),
+                    stringResource(R.string.no_storage_help),
+                    viewModel::readAgain,
+                )
+            }
+        household == null -> Plain { LoadingPage() }
         step == StartStep.JOIN -> JoinScreen(name, problem, isWorking, viewModel::join, viewModel::close)
         present != null -> key(present) { content(present) }
         step == StartStep.FOUND -> FoundScreen(name, problem, isWorking, viewModel::found, viewModel::close)
@@ -122,17 +128,13 @@ fun JoinScreen(
     Form(stringResource(R.string.join_household), onClose) {
         Text(stringResource(R.string.join_help))
         val isWrong = isChecked && InviteCode.from(code) == null
-        OutlinedTextField(
+        Field(
+            label = stringResource(R.string.invite_code),
             value = code,
-            onValueChange = { code = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(stringResource(R.string.invite_code)) },
-            supportingText = {
-                Text(stringResource(if (isWrong) R.string.invite_code_problem else R.string.invite_code_help))
-            },
-            isError = isWrong,
-            singleLine = true,
-            keyboardOptions =
+            onChange = { code = it },
+            problem = if (isWrong) stringResource(R.string.invite_code_problem) else null,
+            help = stringResource(R.string.invite_code_help),
+            options =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,
                     autoCorrectEnabled = false,
@@ -170,5 +172,5 @@ private fun Attempt(
 ) {
     if (problem != null) Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
     Button(enabled = !isWorking, onClick = onStart) { Text(label) }
-    if (isWorking) CircularProgressIndicator()
+    if (isWorking) Loading()
 }
