@@ -17,14 +17,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.toSize
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import logre.domain.Activity
 import logre.domain.Amount
 import logre.domain.DayPlan
+import logre.domain.LifeStage
 import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
@@ -58,6 +63,8 @@ class TapGuardTest {
     private var form by mutableStateOf<MealForm?>(null)
     private var millisToReact by mutableLongStateOf(0)
     private var isInFront = false
+    private var seemsInFront by mutableStateOf<Boolean?>(null)
+    private var adultForm by mutableStateOf<AdultForm?>(null)
 
     private fun text(
         @StringRes id: Int,
@@ -65,19 +72,30 @@ class TapGuardTest {
 
     private fun show() {
         compose.setContent {
-            isInFront = LocalWindowInfo.current.isWindowFocused
-            CompositionLocalProvider(LocalMillisToReact provides millisToReact) { Screen() }
+            val real = LocalWindowInfo.current
+            isInFront = real.isWindowFocused
+            val window =
+                object : WindowInfo by real {
+                    override val isWindowFocused get() = seemsInFront ?: real.isWindowFocused
+                }
+            CompositionLocalProvider(
+                LocalMillisToReact provides millisToReact,
+                LocalWindowInfo provides window,
+            ) { Screen() }
         }
-        if (question == null) compose.waitUntil(10_000) { isInFront }
+        compose.waitUntil(10_000) { isInFront }
     }
 
     @Composable
     private fun Screen() =
         Column {
             Box(Modifier.weight(1f)) {
-                when (val open = form) {
-                    null -> TodayContent(state, false, actions, {}, {}, {}, {}, question)
-                    else -> MealFields(open, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
+                val meal = form
+                val adult = adultForm
+                when {
+                    meal != null -> MealFields(meal, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
+                    adult != null -> AdultFormScreen(adult, state, { calls += "save" }, {}, {})
+                    else -> TodayContent(state, false, actions, {}, {}, {}, {}, question)
                 }
             }
             UnsavedBar(unsaved, {}, {})
@@ -285,9 +303,76 @@ class TapGuardTest {
 
     @Test
     fun theMealsWhenTheQuestionAboutWhichDayHasClosed() {
-        question = whichDay()
         show()
+        question = whichDay()
+        compose.waitUntil(10_000) { !isInFront }
         assertTooSoon("given a", R.string.mark_given) { question = null }
+    }
+
+    /** Taps as long after the last change as a person needs, and returns when that was. */
+    private fun tapWhenSettled(waitMillis: Long): Long {
+        compose.waitForIdle()
+        SystemClock.sleep(waitMillis)
+        return SystemClock.uptimeMillis().also { tap(R.string.mark_given, 0, it) }
+    }
+
+    /** Such as a floating window that lets touches beside it through. */
+    @Test
+    fun mealsCanBeLoggedAlthoughAnotherAppStaysInFront() {
+        show()
+        millisToReact = 50
+        seemsInFront = false
+        tapWhenSettled(100)
+        assertEquals(emptyList<String>(), calls)
+        tapWhenSettled(100)
+        assertEquals(listOf("given a"), calls)
+    }
+
+    @Test
+    fun theFirstTapIsIgnoredAgainEachTimeSomethingComesInFront() {
+        show()
+        millisToReact = 50
+        seemsInFront = false
+        tapWhenSettled(100)
+        seemsInFront = true
+        compose.waitForIdle()
+        seemsInFront = false
+        tapWhenSettled(100)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun aTapThatHasWaitedBehindOtherWork() {
+        show()
+        millisToReact = 50
+        state = logged(given("a", "bo"))
+        compose.waitForIdle()
+        SystemClock.sleep(100)
+        tap(R.string.mark_given, 0, SystemClock.uptimeMillis() - 5_000)
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun theServerAnsweringKeepsNobodyFromLoggingAtOnce() {
+        state = state.copy(sent = false, current = false)
+        show()
+        assertEquals(
+            listOf("given a"),
+            tapJustAfter(R.string.mark_given) { state = state.copy(sent = true, current = true) },
+        )
+    }
+
+    @Test
+    fun theAdultFormWhenTheOtherPhoneChangesTheDog() {
+        adultForm = AdultForm(state.session, puppy)
+        show()
+        nodes(R.string.activity_moderate)[0].performScrollTo().performClick()
+        nodes(R.string.save)[0].performScrollTo()
+        assertTooSoon("save", R.string.save) {
+            val at = puppy.dog.createdAt.plusSeconds(86_400)
+            val adult = Setting("adult", LifeStage.Adult(8_000, Activity.LOW), at, at, updatedBy = "bo")
+            state = Samples.ready(puppy.copy(settings = puppy.settings + adult), today)
+        }
     }
 
     @Test

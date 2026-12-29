@@ -165,7 +165,7 @@ internal fun AdultFormScreen(
     val now = state?.shown?.takeIf { it.record.dog.id == form.before.dog.id }?.let { Now(it.record, it.date) }
     val expected = now?.record?.adultWeight
     val problems = draft.problems(expected)
-    Form(stringResource(R.string.feed_as_adult), onClose, Modifier.ignoresTapsForOthers(form)) {
+    Form(stringResource(R.string.feed_as_adult), onClose, Modifier.ignoresTapsForOthers(form to now?.record)) {
         if (now != null && now.record.lifeStage != form.before.lifeStage) {
             ChangedMeanwhile(stage(now.record.lifeStage))
             Text(stringResource(R.string.save_again))

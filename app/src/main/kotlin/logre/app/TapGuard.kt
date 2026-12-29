@@ -26,11 +26,11 @@ internal val LocalMillisToReact = staticCompositionLocalOf { 700L }
 /** The list that the guarded cards are in. Places are measured in it, so that scrolling is no movement. */
 internal class CardList {
     var coordinates: LayoutCoordinates? = null
-    var isInFront = true
-        private set
     var uncoveredAt = 0L
         private set
 
+    private var isInFront = true
+    private var refusedBehindAt: Long? = null
     private var size: IntSize? = null
 
     private fun uncovered() {
@@ -43,10 +43,25 @@ internal class CardList {
         size = now
     }
 
-    /** Behind a dialog or a menu, until the phone says that it has gone. */
     fun isInFront(now: Boolean) {
-        if (now != isInFront) uncovered()
+        if (now != isInFront) {
+            uncovered()
+            refusedBehindAt = null
+        }
         isInFront = now
+    }
+
+    /**
+     * A dialog that has just gone still counts as in front for a moment. Something that stays in front, such as a
+     * floating window from another app, must not keep anybody from logging a meal.
+     */
+    fun isTooSoonBehind(
+        at: Long,
+        millisToReact: Long,
+    ): Boolean {
+        if (isInFront) return false
+        val first = refusedBehindAt ?: at.also { refusedBehindAt = it }
+        return at < first + millisToReact
     }
 }
 
@@ -84,13 +99,18 @@ private class Guard(
         bounds = now
     }
 
-    /** A touch may be a little older than the change and still come after it. */
+    /** A touch may be older than the change and still come after it. Android drops those that are 10 seconds old. */
     fun isTooSoon(
         at: Long,
         millisToReact: Long,
     ): Boolean {
         val last = maxOf(changedAt, cards?.uncoveredAt ?: 0)
-        return at > last - 1_000 && (at < last + millisToReact || cards?.isInFront == false)
+        if (at <= last - OLDEST_TOUCH) return false
+        return at < last + millisToReact || cards?.isTooSoonBehind(at, millisToReact) == true
+    }
+
+    private companion object {
+        const val OLDEST_TOUCH = 10_000L
     }
 }
 
