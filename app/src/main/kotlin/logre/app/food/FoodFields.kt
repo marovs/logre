@@ -107,10 +107,11 @@ internal fun FoodFields(
         if (food == null) {
             if (form.before.foodMix != null) Small(stringResource(R.string.new_food_not_used))
         } else {
-            val changed = now?.let { draft.check(food, food.id, it.today) }?.takeIf { it.kcalPerKg != food.kcalPerKg }
+            val old = now?.let { form.foodBefore(it.record) } ?: food
+            val changed = now?.let { draft.check(old, food.id, it.today) }?.takeIf { it.kcalPerKg != old.kcalPerKg }
             if (changed != null) {
                 Preview(now) { record ->
-                    val foods = record.foods.map { if (it.id == food.id) it.withChanges(food, changed) else it }
+                    val foods = record.foods.map { if (it.id == food.id) it.withChanges(old, changed) else it }
                     record.copy(foods = foods)
                 }
             }

@@ -2,6 +2,7 @@ package logre.app.food
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
@@ -122,9 +124,10 @@ class FoodRecreationTest {
         @StringRes label: Int,
     ) = compose.onNode(hasSetTextAction() and hasText(text(label))).performScrollTo()
 
+    /** Without a touch, which misses the button while the keyboard slides in. */
     private fun saveForm() {
         compose.waitUntilAtLeastOneExists(hasText(text(R.string.save)) and isEnabled(), 20_000)
-        tap(text(R.string.save))
+        compose.onNodeWithText(text(R.string.save)).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
     }
 
@@ -159,8 +162,9 @@ class FoodRecreationTest {
     fun anOpenFormTellsWhatSomebodyElseChangedBeforeItReplacesIt() {
         tap(text(R.string.change_amount))
         waiting {
-            phone.dogs(clock).addSetting(session, "Bob", Amount.Calculated(-10))
-            phone.firestore.waitForPendingWrites().await()
+            val other = phones.start()
+            Admin.setMember(session.householdId, other.uid, "active")
+            other.dogs(clock).addSetting(session.copy(uid = other.uid), "Bob", Amount.Calculated(-10))
         }
         endTheProcess()
         val theirs = text(R.string.changed_meanwhile, text(R.string.amount_percent_less, 10))
@@ -181,6 +185,7 @@ class FoodRecreationTest {
         compose.runOnIdle { viewModel.open("Bob", FoodForm.Kind.FOOD, dry) }
         waitFor(text(R.string.bag_grams))
         waiting { phone.dogs(clock).saveFood(session, "Bob", dry, read) }
+        waitFor(text(R.string.changed_by_myself, "").trim())
         waitFor(text(R.string.only_yours_saved))
         compose.onAllNodes(hasText(text(R.string.bag_replaced))).assertCountEquals(0)
         field(R.string.bag_grams).performTextInput("180")
@@ -245,6 +250,28 @@ class FoodRecreationTest {
         assertEquals(listOf(UnsavedLog.State.LOST), waiting { phone.saved.now() }?.logs?.map { it.state })
         compose.waitUntilDoesNotExist(isNotSynced(), 20_000)
         waitFor("40")
+    }
+
+    @Test
+    fun aFormOpenedAgainAtOnceShowsWhatWasSavedAndTellsWhenItWasNotNoted() {
+        changeMeals()
+        disk.hold()
+        saveForm()
+        compose.waitUntilExactlyOneExists(isNotSynced(), 20_000)
+        waitFor(text(R.string.meals))
+        compose
+            .onNode(
+                hasText("40", substring = true) and hasText(text(R.string.breakfast), substring = true),
+            ).assertExists()
+        tap(text(R.string.change_meals))
+        compose.onNode(hasSetTextAction() and hasText("45")).performScrollTo().assertExists()
+        compose.onNode(hasSetTextAction() and hasText("30")).performScrollTo().assertExists()
+        disk.fail()
+        waitFor(text(R.string.earlier_not_saved, "").trim())
+        saveForm()
+        tap(text(R.string.save_anyway))
+        compose.waitForIdle()
+        assertEquals(listOf(45, 30, 25), stored("Bob").savedMealSlots?.slots?.map { it.percent })
     }
 
     @Test

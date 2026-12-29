@@ -90,16 +90,22 @@ fun Weight.decided(
     shownGrams: Int = grams,
 ): Weight = copy(decision = WeightDecision(use, shownGrams))
 
-/** Changes only what the person changed from what they were [shown], so that a newer correction is not undone. */
+/**
+ * Changes only what the person changed from what they were [shown], so that a newer correction is not undone. If
+ * they were shown an own correction that was never saved, everything they see is stored.
+ */
 fun Weight.corrected(
     shown: Weight,
     grams: Int,
     measuredAt: Instant,
-): Weight =
-    copy(
+    under: Set<Version> = emptySet(),
+): Weight {
+    if (version.isBackFrom(shown.version, under)) return copy(grams = grams, measuredAt = measuredAt)
+    return copy(
         grams = if (grams == shown.grams) this.grams else grams,
         measuredAt = if (measuredAt == shown.measuredAt) this.measuredAt else measuredAt,
     )
+}
 
 /** The newest weight that waits for an answer. Older ones no longer matter for the weight in use. */
 val WeightReview.question: ReviewedWeight?
