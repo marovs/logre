@@ -61,10 +61,6 @@ interface LogKeeper {
     fun forget(id: String)
 }
 
-/**
- * The only way to write what a person has logged or changed. Each write is noted on the phone first, and the note stays
- * until the document has been read back from the server.
- */
 internal data class Unsettled(
     /** From the tap until Firestore has answered, in the order they were made. */
     val coming: List<NotedWrite>,
@@ -72,6 +68,10 @@ internal data class Unsettled(
     val noted: List<NotedWrite>,
 )
 
+/**
+ * The only way to write what a person has logged or changed. Each write is noted on the phone first, and the note stays
+ * until the document has been read back from the server.
+ */
 class NotedWrites(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore,

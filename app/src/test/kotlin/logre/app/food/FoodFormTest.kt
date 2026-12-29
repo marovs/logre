@@ -96,6 +96,9 @@ class FoodFormTest {
         now = mine
         compose.setContent { FoodFields(form, Now(now, today), {}, { _, _, _ -> }, {}, {}) }
         assertTold(null)
+        now = mine.dry(4_200, "ann", at)
+        assertTold(R.string.changed_meanwhile)
+        assertShown(R.string.only_yours_saved, 1)
         now = mine.dry(4_000, "bo", at.plusSeconds(1))
         assertTold(R.string.changed_meanwhile)
         assertShown(R.string.only_yours_saved, 1)

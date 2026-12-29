@@ -1,6 +1,7 @@
 package logre.domain.unsaved
 
 import java.time.Instant
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,6 +84,30 @@ class ComingWritesTest {
         val noted = coming.last().copy(before = second, earlier = listOf(dry, null))
         assertEquals(mapOf("dry" to listOf(dry, second)), emptyList<NotedWrite>().under(foods, shown, listOf(noted)))
         assertEquals(emptyMap(), coming.under("households/home/dogs/dog/weights", emptyMap(), listOf(noted)))
+    }
+
+    @Test
+    fun `whichever of three own writes are refused, the document ends at the last one or at a version under it`() {
+        fun Map<String, Any?>.version() = this["updatedBy"] to this["updatedAt"]
+
+        fun List<NotedWrite>.on(document: Map<String, Any?>) =
+            fold(document) { all, write -> write.copy(before = all).after }
+        val dry = stored.getValue("dry")
+        for (fields in listOf(listOf("name", "name", "name"), listOf("name", "kcal", "kind"))) {
+            val writes = fields.mapIndexed { index, field -> write("dry", at(index + 1L), field to "$index") }
+            val logs =
+                writes.foldIndexed(UnsavedLogs()) { index, all, write ->
+                    val known = write.copy(before = writes.take(index).on(dry))
+                    all.noted(UnsavedLog("$index", "ann", "home", at(index + 1L), ZoneOffset.UTC, listOf(known)))
+                }
+            val shown = mapOf("dry" to writes.on(dry))
+            val states = emptyList<NotedWrite>().under(foods, shown, logs.logs.flatMap { it.writes }).getValue("dry")
+            val under = states.map { it.version() }
+            for (accepted in 0 until 8) {
+                val end = writes.filterIndexed { index, _ -> accepted shr index and 1 == 1 }.on(dry).version()
+                assertEquals(accepted < 4, end in under, "$fields, accepted $accepted")
+            }
+        }
     }
 
     @Test

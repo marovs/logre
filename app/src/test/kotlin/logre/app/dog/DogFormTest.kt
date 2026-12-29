@@ -89,6 +89,18 @@ class DogFormTest {
     }
 
     @Test
+    fun aBirthDateThatSomebodyElseChangedUnderMyWaitingChangeIsSaidToBeTheirs() {
+        now = adult.copy(dog = adult.dog.copy(birthDate = adult.dog.birthDate.minusDays(20)))
+
+        fun shown(
+            @StringRes id: Int,
+        ) = compose.onAllNodesWithText(text(id).substringBefore("%1"), substring = true)
+        shown(R.string.changed_meanwhile).assertCountEquals(1)
+        shown(R.string.earlier_not_saved).assertCountEquals(0)
+        assertShown(R.string.only_yours_saved, 1)
+    }
+
+    @Test
     fun aTargetFarFromTheExpectedWeightIsAskedAboutBeforeItIsSaved() {
         assertShown(R.string.target_is_meant, 0)
         val target = hasSetTextAction() and hasText(text(R.string.target_weight))

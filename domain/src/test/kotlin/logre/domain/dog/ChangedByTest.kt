@@ -125,6 +125,21 @@ class ChangedByTest {
     }
 
     @Test
+    fun `what somebody else changed under my change that waits for an answer is theirs, although it has my stamp`() {
+        val under = setOf(stored.dry().version, stored.dog.version)
+        val mine =
+            stored.food { copy(name = "Mine", updatedAt = at(-1), updatedBy = "ann") }.run {
+                copy(dog = dog.copy(name = "Mine", changedAt = at(-1), changedBy = "ann"))
+            }
+        val theirs = mine.food { copy(kcalPerKg = 4_200) }.run { copy(dog = dog.copy(breed = "Theirs")) }
+        assertEquals(ChangedBy.SOMEBODY_ELSE, theirs.foodChangedBy(mine, under, "ann", "dry"))
+        assertEquals(ChangedBy.SOMEBODY_ELSE, theirs.dogChangedBy(mine, under, "ann"))
+        val again = theirs.food { copy(updatedAt = at(1)) }.run { copy(dog = dog.copy(changedAt = at(1))) }
+        assertEquals(ChangedBy.MYSELF, again.foodChangedBy(mine, under, "ann", "dry"))
+        assertEquals(ChangedBy.MYSELF, again.dogChangedBy(mine, under, "ann"))
+    }
+
+    @Test
     fun `the same goes for the dog, and for its settings`() {
         val mine =
             stored.copy(dog = stored.dog.copy(name = "Mine", changedAt = at(-1), changedBy = "ann")).run {

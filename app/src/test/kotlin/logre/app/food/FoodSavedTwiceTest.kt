@@ -390,4 +390,22 @@ class FoodSavedTwiceTest {
             repeat(2) { viewModel.save(draft) }
             assertEquals("Second" to 3_800, dry().name to dry().kcalPerKg)
         }
+
+    @Test
+    fun `figures that arrive under my change that waits for an answer are theirs, and are kept`() =
+        runTest {
+            val viewModel = open()
+            dogs.server = CompletableDeferred()
+            viewModel.open("Ada", FoodForm.Kind.FOOD, dry())
+            viewModel.save(dry().toDraft('.').copy(name = "First"))
+            viewModel.open("Ada", FoodForm.Kind.FOOD, dry())
+            val draft = assertNotNull(viewModel.form.value?.food).toDraft('.').copy(name = "Second")
+            dogs.edit("Ada") { record ->
+                record.copy(foods = record.foods.map { if (it.id == "dry") it.copy(kcalPerKg = 4_200) else it })
+            }
+            runCurrent()
+            assertEquals(ChangedBy.SOMEBODY_ELSE, viewModel.by())
+            repeat(2) { viewModel.save(draft) }
+            assertEquals("Second" to 4_200, dry().name to dry().kcalPerKg)
+        }
 }

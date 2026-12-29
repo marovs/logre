@@ -41,38 +41,45 @@ fun DogRecord.settingChangedBy(
     me: String,
     isAbout: (SettingValue) -> Boolean,
 ): ChangedBy {
-    fun DogRecord.versions() = settings.filter { isAbout(it.value) }.map { it.version }
-    return changedBy(before.versions(), versions() - under, me)
-}
-
-fun DogRecord.foodChangedBy(
-    before: DogRecord,
-    under: Set<Version>,
-    me: String,
-    foodId: String,
-): ChangedBy {
-    fun DogRecord.versions() = foods.filter { it.id == foodId }.map { it.version }
-    return changedBy(before.versions(), versions() - under, me)
-}
-
-fun DogRecord.dogChangedBy(
-    before: DogRecord,
-    under: Set<Version>,
-    me: String,
-): ChangedBy = changedBy(listOf(before.dog.version), listOf(dog.version) - under, me)
-
-private fun changedBy(
-    before: List<Version>,
-    now: List<Version>,
-    me: String,
-): ChangedBy {
-    val changed = now - before.toSet()
+    fun DogRecord.versions() = settings.filter { isAbout(it.value) }.map { it.version }.toSet()
+    val changed = versions() - under - before.versions()
     return when {
         changed.any { it.by != me } -> ChangedBy.SOMEBODY_ELSE
         changed.isNotEmpty() -> ChangedBy.MYSELF
         else -> ChangedBy.NOBODY
     }
 }
+
+/** Only for a food that is no longer as it was in [before]. */
+fun DogRecord.foodChangedBy(
+    before: DogRecord,
+    under: Set<Version>,
+    me: String,
+    foodId: String,
+): ChangedBy {
+    fun DogRecord.versionOfFood() = foods.find { it.id == foodId }?.version
+    return changedBy(before.versionOfFood(), versionOfFood(), under, me)
+}
+
+/** Only for a dog that is no longer as it was in [before]. */
+fun DogRecord.dogChangedBy(
+    before: DogRecord,
+    under: Set<Version>,
+    me: String,
+): ChangedBy = changedBy(before.dog.version, dog.version, under, me)
+
+/** Firestore lays an own change that waits for an answer on what others have stored, so theirs can show with its stamp. */
+private fun changedBy(
+    shown: Version?,
+    now: Version?,
+    under: Set<Version>,
+    me: String,
+): ChangedBy =
+    when {
+        now != null && shown != null && now.isBackFrom(shown, under) -> ChangedBy.NOBODY
+        now != shown && now?.by == me -> ChangedBy.MYSELF
+        else -> ChangedBy.SOMEBODY_ELSE
+    }
 
 /** This person's own change, as they were [shown] it, was never saved: it is back at what that was built on. */
 internal fun Version.isBackFrom(
