@@ -105,7 +105,7 @@ class MealNotSavedTest {
         compose.setContent {
             LogreTheme {
                 Column {
-                    Box(Modifier.weight(1f)) { TodayScreen({}, {}, {}, {}, viewModel) }
+                    Box(Modifier.weight(1f)) { TodayScreen({}, {}, {}, viewModel) }
                     val unsaved by remember { phone.writes.observe() }.collectAsState(Unsaved())
                     UnsavedBar(unsaved, phone.writes::tryAgain, phone.writes::forget)
                 }

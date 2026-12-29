@@ -111,7 +111,7 @@ class DogRecreationTest {
 
     private fun open() {
         viewModel = newViewModel()
-        screen.setContent { LogreTheme { DogScreen(onBack = {}, onFood = {}, onJoin = {}, viewModel) } }
+        screen.setContent { LogreTheme { DogScreen(onFood = {}, onJoin = {}, viewModel) } }
     }
 
     /** The view model is lost, and what was saved has been written out and read back. */

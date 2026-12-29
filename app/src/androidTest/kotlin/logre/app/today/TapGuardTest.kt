@@ -108,7 +108,7 @@ class TapGuardTest {
                 when {
                     meal != null -> MealFields(meal, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
                     adult != null -> AdultFormScreen(adult, state, { calls += "save" }, {}, {})
-                    else -> TodayContent(state, false, actions, {}, {}, {}, {}, question)
+                    else -> TodayContent(state, false, actions, {}, {}, {}, question)
                 }
             }
             UnsavedBar(unsaved, {}, {})

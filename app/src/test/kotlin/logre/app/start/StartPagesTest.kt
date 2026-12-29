@@ -24,6 +24,7 @@ import logre.app.R
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreTheme
+import logre.app.ui.StartLoading
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

@@ -2,18 +2,20 @@ package logre.app.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -21,6 +23,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -30,15 +33,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import logre.app.R
 
 private const val LARGEST_IN_BAR = 1.3f
+private const val LARGEST_WITH_SUBTITLE = 1.25f
+private val heightWithSubtitle = 56.dp
 
 /** Without [onBack], it is one of the parts in the [BottomBar]. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,23 +55,36 @@ internal fun TitleBar(
     title: String,
     onBack: (() -> Unit)?,
     subtitle: String? = null,
-    actions: @Composable RowScope.() -> Unit = {},
 ) = TopAppBar(
     title = {
-        if (subtitle == null) Text(title, Modifier.semantics { heading() }) else TitleAndSubtitle(title, subtitle)
+        if (subtitle == null) OnlyTitle(title) else TitleAndSubtitle(title, subtitle)
     },
     navigationIcon = {
         if (onBack != null) LogreIconButton(R.drawable.ic_arrow_back, stringResource(R.string.back), onBack)
     },
-    actions = actions,
+    expandedHeight = if (subtitle == null) TopAppBarDefaults.TopAppBarExpandedHeight else heightWithSubtitle,
 )
 
-/** The bar has a fixed height, so the letters only grow until there is no more room. */
+/** A long one gets smaller letters, because a second line would run into Android's own bar. */
+@Composable
+private fun OnlyTitle(title: String) =
+    WordsInBar {
+        val style = LocalTextStyle.current
+        Text(
+            title,
+            Modifier.semantics { heading() },
+            autoSize = TextAutoSize.StepBased(MaterialTheme.typography.titleSmall.fontSize, style.fontSize),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+
+/** Lower than the others, because Today needs the room for the meals. */
 @Composable
 private fun TitleAndSubtitle(
     title: String,
     subtitle: String,
-) = WordsInBar {
+) = WordsInBar(LARGEST_WITH_SUBTITLE) {
     Column {
         Text(title, Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
@@ -76,24 +97,20 @@ private fun TitleAndSubtitle(
     }
 }
 
-/** In a [TitleBar]. */
-@Composable
-internal fun BarButton(
-    text: String,
-    onClick: () -> Unit,
-) = WordsInBar { LogreButton(text, onClick, kind = ButtonKind.TEXT) }
-
-/** [bottom] is for the [BottomBar]. */
 @Composable
 internal fun Page(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    bottom: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) = Scaffold(modifier, topBar = { TitleBar(title, onBack) }, bottomBar = bottom) { padding ->
+) = Scaffold(modifier, topBar = { TitleBar(title, onBack) }) { padding ->
     PageContent(Modifier.padding(padding), content)
 }
+
+/** Without a title, for the first pages. */
+@Composable
+internal fun BarePage(content: @Composable ColumnScope.() -> Unit) =
+    Scaffold { padding -> PageContent(Modifier.padding(padding), content) }
 
 @Composable
 private fun PageContent(
@@ -108,7 +125,10 @@ private fun PageContent(
     content = content,
 )
 
-/** [save] is always in sight, above the keyboard. When something is wrong, the page moves to the first mistake. */
+/**
+ * [save] is always in sight, above the keyboard, and so is [problem], which says why it didn't work. When something is
+ * wrong in a field, the page moves to the first mistake.
+ */
 @Composable
 internal fun FormPage(
     title: String,
@@ -118,6 +138,7 @@ internal fun FormPage(
     modifier: Modifier = Modifier,
     isSaveEnabled: Boolean = true,
     isSaving: Boolean = false,
+    problem: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mistakes = remember { Mistakes() }
@@ -131,19 +152,26 @@ internal fun FormPage(
         topBar = { TitleBar(title, onBack) },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                LogreButton(
-                    save,
-                    onTap,
+                Column(
                     Modifier
-                        .fillMaxWidth()
                         .navigationBarsPadding()
                         .imePadding()
                         .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.m),
-                    ButtonKind.FILLED,
-                    isLarge = true,
-                    isEnabled = isSaveEnabled,
-                    isSaving = isSaving,
-                )
+                    verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
+                ) {
+                    if (problem != null) {
+                        Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(problem) }
+                    }
+                    LogreButton(
+                        save,
+                        onTap,
+                        Modifier.fillMaxWidth(),
+                        ButtonKind.FILLED,
+                        isLarge = true,
+                        isEnabled = isSaveEnabled,
+                        isSaving = isSaving,
+                    )
+                }
             }
         },
     ) { padding ->
@@ -187,9 +215,12 @@ internal fun BottomBar(
 
 /** Words in a bar can't wrap, so they only grow until there is no more room. */
 @Composable
-internal fun WordsInBar(content: @Composable () -> Unit) {
+internal fun WordsInBar(
+    largest: Float = LARGEST_IN_BAR,
+    content: @Composable () -> Unit,
+) {
     val density = LocalDensity.current
-    val scale = minOf(density.fontScale, LARGEST_IN_BAR)
+    val scale = minOf(density.fontScale, largest)
     CompositionLocalProvider(LocalDensity provides Density(density.density, scale), content = content)
 }
 

@@ -1,0 +1,59 @@
+package logre.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PlaceTest {
+    private val today = Place()
+    private val dog = today.choose(Part.DOG)
+    private val household = today.choose(Part.HOUSEHOLD)
+
+    @Test
+    fun `back from a part goes to today`() {
+        assertEquals(Page.DOG, dog.page)
+        assertEquals(today, dog.back())
+        assertEquals(Page.HOUSEHOLD, household.page)
+        assertEquals(today, household.back())
+        assertEquals(today, household.choose(Part.DOG).back())
+    }
+
+    @Test
+    fun `back from food goes to where it was opened`() {
+        assertEquals(Page.FOOD, today.openFood().page)
+        assertEquals(today, today.openFood().back())
+        assertEquals(dog, dog.openFood().back())
+    }
+
+    @Test
+    fun `food is still open when the person comes back, and then belongs to the dog`() {
+        for (food in listOf(today.openFood(), dog.openFood())) {
+            for (other in listOf(Part.TODAY, Part.HOUSEHOLD)) {
+                val elsewhere = food.choose(other)
+                assertEquals(other.name, elsewhere.page.name)
+                val again = elsewhere.choose(Part.DOG)
+                assertEquals(Page.FOOD, again.page)
+                assertEquals(dog, again.back())
+            }
+        }
+    }
+
+    @Test
+    fun `back past the household does not close the food`() {
+        val food = dog.openFood()
+        assertEquals(
+            Page.FOOD,
+            food
+                .choose(Part.HOUSEHOLD)
+                .back()
+                .choose(Part.DOG)
+                .page,
+        )
+    }
+
+    @Test
+    fun `a tap on the part that is shown goes to its first page`() {
+        assertEquals(dog, today.openFood().choose(Part.DOG))
+        assertEquals(dog, dog.choose(Part.DOG))
+        assertEquals(today, today.choose(Part.TODAY))
+    }
+}

@@ -100,7 +100,7 @@ class MealsOnAPhoneTest {
             DeviceConfigurationOverride(
                 DeviceConfigurationOverride.ForcedSize(DpSize(width.dp, HEIGHT.dp)) then
                     DeviceConfigurationOverride.FontScale(fontScale),
-            ) { LogreTheme { TodayContent(state, false, recordingActions { }, {}, {}, {}, {}) } }
+            ) { LogreTheme { TodayContent(state, false, recordingActions { }, {}, {}, {}) } }
         }
 
     private val meals = listOf(R.string.breakfast, R.string.lunch, R.string.dinner)
@@ -392,6 +392,19 @@ class MealsOnAPhoneTest {
         show()
         assertOnScreen(R.string.dinner)
         state = day(log("a", "07:05", "bo"), log("b", "12:10", "ann"))
+        assertOnScreen(R.string.dinner)
+    }
+
+    /** Somebody with a very long name makes every card higher, so that it doesn't change when they log a meal. */
+    @Test
+    fun allThreeFitOnANarrowPhoneToo() {
+        width = 360
+
+        fun withOrdinaryNames(vararg meals: Meal) = Samples.ready(puppy, today, meals.toList()) { at(at("12:40")) }
+        state = withOrdinaryNames()
+        show()
+        assertOnScreen(R.string.dinner)
+        state = withOrdinaryNames(log("a", "07:05", "bo"), log("b", "12:10", "ann"))
         assertOnScreen(R.string.dinner)
     }
 

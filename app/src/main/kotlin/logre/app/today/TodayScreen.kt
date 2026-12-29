@@ -39,7 +39,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import logre.app.R
-import logre.app.ui.BarButton
 import logre.app.ui.ButtonKind
 import logre.app.ui.DialogButton
 import logre.app.ui.DogChips
@@ -73,7 +72,6 @@ import kotlin.math.roundToInt
 fun TodayScreen(
     onDogs: (String?) -> Unit,
     onFood: (String) -> Unit,
-    onHousehold: () -> Unit,
     onJoin: () -> Unit,
     viewModel: TodayViewModel,
 ) {
@@ -83,7 +81,7 @@ fun TodayScreen(
     val meal = viewModel.mealForm.collectAsStateWithLifecycle().value
     val adult = viewModel.adultForm.collectAsStateWithLifecycle().value
     when {
-        state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onHousehold, onJoin)
+        state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin)
         meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayState.Ready, viewModel) }
         adult != null ->
             key(adult.id) {
@@ -95,7 +93,7 @@ fun TodayScreen(
                     viewModel::closeAdult,
                 )
             }
-        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onHousehold, onJoin, question)
+        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin, question)
     }
 }
 
@@ -106,7 +104,6 @@ fun TodayContent(
     actions: TodayActions,
     onDogs: (String?) -> Unit,
     onFood: (String) -> Unit,
-    onHousehold: () -> Unit,
     onJoin: () -> Unit,
     question: DayQuestion? = null,
 ) {
@@ -119,10 +116,7 @@ fun TodayContent(
                 title = shown?.record?.dog?.name ?: stringResource(R.string.today),
                 onBack = null,
                 subtitle = shown?.let { stringResource(R.string.today_and_date, shortDay(it.date)) },
-            ) {
-                BarButton(stringResource(R.string.household), onHousehold)
-                BarButton(stringResource(R.string.dogs)) { onDogs(shown?.record?.dog?.id) }
-            }
+            )
         },
     ) { padding ->
         GuardedCards { cards ->

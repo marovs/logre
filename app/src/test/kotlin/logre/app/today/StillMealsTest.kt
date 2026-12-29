@@ -171,7 +171,7 @@ class StillMealsTest {
                         DeviceConfigurationOverride.FontScale(fontScale),
                 ) {
                     Column {
-                        Box(Modifier.weight(1f)) { TodayContent(state, refused, actions, {}, {}, {}, {}) }
+                        Box(Modifier.weight(1f)) { TodayContent(state, refused, actions, {}, {}, {}) }
                         UnsavedBar(unsaved, {}, {})
                     }
                 }

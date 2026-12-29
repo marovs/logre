@@ -40,7 +40,7 @@ class TodayStatusTest {
     private var state by mutableStateOf(day())
 
     @Before
-    fun setUp() = compose.setContent { LogreTheme { TodayContent(state, false, recordingActions { }, {}, {}, {}, {}) } }
+    fun setUp() = compose.setContent { LogreTheme { TodayContent(state, false, recordingActions { }, {}, {}, {}) } }
 
     private fun day(vararg meals: Meal) = Samples.ready(puppy, today, meals.toList())
 

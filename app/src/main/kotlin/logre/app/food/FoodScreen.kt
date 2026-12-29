@@ -1,6 +1,5 @@
 package logre.app.food
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,7 +74,6 @@ fun FoodScreen(
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
     if (open == null || state is FoodState.AccessLost) {
-        BackHandler(onBack = onBack)
         FoodContent(state, refused, viewModel, onJoin, onBack)
     } else {
         key(open.id) { FoodFormScreen(open, state as? FoodState.Ready, viewModel) }

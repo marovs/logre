@@ -63,7 +63,7 @@ class UndoTapTest {
     private fun show(screen: @Composable () -> Unit) = compose.setContent { LogreTheme { screen() } }
 
     private fun showDog() {
-        show { DogScreen({}, {}, {}, dog) }
+        show { DogScreen({}, {}, dog) }
         compose.waitUntil(TIMEOUT) { (dog.state.value as? DogState.Ready)?.shown != null }
         dog.log("Ada", "new", WeightDraft("3.6", today))
         pass()

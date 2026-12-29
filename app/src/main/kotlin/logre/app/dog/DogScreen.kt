@@ -1,6 +1,5 @@
 package logre.app.dog
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -53,7 +52,6 @@ import logre.domain.dog.question
 
 @Composable
 fun DogScreen(
-    onBack: () -> Unit,
     onFood: (String) -> Unit,
     onJoin: () -> Unit,
     viewModel: DogViewModel,
@@ -65,8 +63,7 @@ fun DogScreen(
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
     if (open == null || state is DogState.AccessLost) {
-        BackHandler(onBack = onBack)
-        DogContent(state, refused, notice, kept, viewModel, onFood, onJoin, onBack)
+        DogContent(state, refused, notice, kept, viewModel, onFood, onJoin)
     } else {
         val ready = state as? DogState.Ready
         val now = ready?.expected?.takeIf { it.dog.id == open.before?.dog?.id }
@@ -87,10 +84,9 @@ fun DogContent(
     actions: DogActions,
     onFood: (String) -> Unit,
     onJoin: () -> Unit,
-    onBack: () -> Unit,
 ) {
     val shown = (state as? DogState.Ready)?.shown
-    Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack) }) { padding ->
+    Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack = null) }) { padding ->
         GuardedColumn(
             Modifier
                 .fillMaxSize()

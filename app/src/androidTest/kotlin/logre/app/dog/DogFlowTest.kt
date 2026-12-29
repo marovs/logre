@@ -2,16 +2,17 @@ package logre.app.dog
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -73,9 +74,11 @@ class DogFlowTest {
         value: String,
     ) = compose.onNode(hasSetTextAction() and hasText(text(label))).performScrollTo().performTextInput(value)
 
+    private val isInBar = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
     private fun openDogs() {
-        waitFor(text(R.string.today))
-        compose.onAllNodesWithText(text(R.string.dogs)).onFirst().performClick()
+        compose.waitUntilAtLeastOneExists(isInBar, TIMEOUT_MILLIS)
+        compose.onAllNodes(isInBar)[1].performClick()
     }
 
     private fun log(kilos: String) {

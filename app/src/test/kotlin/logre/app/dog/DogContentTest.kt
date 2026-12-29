@@ -167,7 +167,6 @@ class DogContentTest {
                         actions = actions,
                         onFood = { calls += "food $it" },
                         onJoin = { calls += "join" },
-                        onBack = {},
                     )
                 }
             }
