@@ -17,6 +17,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -26,6 +29,7 @@ import logre.domain.BagReading
 import logre.domain.DogRecord
 import logre.domain.savedMealSlots
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +47,7 @@ class FoodRecreationTest {
     val compose = createComposeRule()
 
     private val clock = AppClock()
+    private val disk = SlowDisk()
     private lateinit var phone: Phone
     private lateinit var session: Session
     private lateinit var saved: SavedStateHandle
@@ -61,19 +66,14 @@ class FoodRecreationTest {
 
     private fun puppy(name: String) = Samples.puppy(clock.today(session), session.timeZone, name)
 
-    private fun stored(name: String): DogRecord =
-        waiting {
-            phone
-                .dogs(clock)
-                .observeRecord(session, puppy(name).dog)
-                .first { it.current && it.sent }
-                .value
-        }
+    private fun record(name: String) = phone.dogs(clock).observeRecord(session, puppy(name).dog)
+
+    private fun stored(name: String): DogRecord = phone.stored(session, record(name))
 
     @Before
     fun setUp() {
         waiting {
-            phone = phones.start()
+            phone = phones.start(disk)
             session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).found("Test")
             for (name in listOf("Ada", "Bob")) phone.store(session, puppy(name))
         }
@@ -170,10 +170,28 @@ class FoodRecreationTest {
     }
 
     @Test
-    fun changedMealsComeBackAsTyped() {
+    fun aReadAfterATapWaitsForAWriteThatHasNotBeenNotedYet() {
+        tap(text(R.string.change_amount))
+        tap(text(R.string.amount_pinned))
+        field(R.string.kcal_per_day).performTextInput("450")
+        disk.hold()
+        saveForm()
+        val read = CoroutineScope(Dispatchers.IO).async { stored("Bob").amount }
+        repeat(3) { assertEquals(Amount.Calculated(0), waiting { record("Bob").first { it.current } }.value.amount) }
+        assertTrue(read.isActive)
+        disk.release()
+        assertEquals(Amount.Pinned(450), waiting { read.await() })
+    }
+
+    private fun changeMeals() {
         tap(text(R.string.change_meals))
         compose.onNode(hasSetTextAction() and hasText("40")).performScrollTo().performTextReplacement("45")
         compose.onNode(hasSetTextAction() and hasText("35")).performScrollTo().performTextReplacement("30")
+    }
+
+    @Test
+    fun changedMealsComeBackAsTyped() {
+        changeMeals()
         endTheProcess()
         waitFor(text(R.string.sum, 100))
         saveForm()

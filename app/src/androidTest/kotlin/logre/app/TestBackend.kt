@@ -6,8 +6,14 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import logre.domain.DogRecord
 import logre.domain.InviteCode
 import org.junit.Assert.assertEquals
@@ -27,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
+import kotlin.time.Duration.Companion.seconds
 
 /** A separate Firebase client with its own identity, cache and list of unsaved logs, like a second phone. */
 class Phone(
@@ -48,19 +55,51 @@ class Phone(
         session: Session,
         record: DogRecord,
     ) = firestore.store(session, record, writes)
+
+    /** For reading after a tap, which returns before the write has been noted and sent. */
+    fun <T> stored(
+        session: Session,
+        read: Flow<Observed<T>>,
+    ): T {
+        writes.waitUntilConfirmed(session)
+        return waitingFor("an answer from the server") { read.first { it.current && it.sent }.value }
+    }
 }
+
+fun <T> waitingFor(
+    what: String,
+    block: suspend () -> T,
+): T =
+    try {
+        runBlocking { withTimeout(LIMIT) { block() } }
+    } catch (e: TimeoutCancellationException) {
+        throw AssertionError("Waited $LIMIT for $what", e)
+    }
+
+fun NotedWrites.waitUntilConfirmed(session: Session) {
+    val nothing = flowOf(Observed(Unit, sent = true, current = true, incomplete = false))
+    waitingFor("every write to be confirmed") { nothing.untilConfirmed(session).first { it.sent } }
+}
+
+private val LIMIT = 30.seconds
 
 /** Shuts the phones down after each test. Android allows an app 100 network callbacks, and every phone holds some. */
 class Phones : ExternalResource() {
     private val open = mutableListOf<Phone>()
 
-    fun create(firestorePort: Int = Backend.FIRESTORE_PORT): Phone {
+    fun create(
+        firestorePort: Int = Backend.FIRESTORE_PORT,
+        disk: DataStore<Preferences> = newSettings(),
+    ): Phone {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = Backend.connect(context, name = UUID.randomUUID().toString(), firestorePort)
-        return Phone(FirebaseAuth.getInstance(app), FirebaseFirestore.getInstance(app)).also { open += it }
+        val phone = Phone(FirebaseAuth.getInstance(app), FirebaseFirestore.getInstance(app), SavedLogs(disk))
+        open += phone
+        return phone
     }
 
-    suspend fun start(): Phone = create().also { it.auth.signInAnonymously().await() }
+    suspend fun start(disk: DataStore<Preferences> = newSettings()): Phone =
+        create(disk = disk).also { it.auth.signInAnonymously().await() }
 
     /** Like Android ending the app: what was waiting for an answer never gets one. */
     suspend fun restart(phone: Phone): Phone {
@@ -88,6 +127,26 @@ class FullDisk(
 ) : DataStore<Preferences> by settings {
     override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
         throw IOException("No space left")
+}
+
+/** Held, it takes nothing in yet, like a phone that is busy. */
+class SlowDisk(
+    private val settings: DataStore<Preferences> = newSettings(),
+) : DataStore<Preferences> by settings {
+    private val isHeld = MutableStateFlow(false)
+
+    fun hold() {
+        isHeld.value = true
+    }
+
+    fun release() {
+        isHeld.value = false
+    }
+
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+        isHeld.first { !it }
+        return settings.updateData(transform)
+    }
 }
 
 fun deadPort(): Int = ServerSocket(0).use { it.localPort }
