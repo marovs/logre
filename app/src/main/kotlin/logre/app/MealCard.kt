@@ -23,8 +23,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -66,11 +69,12 @@ internal fun MealCard(
     shown: ShownMeal,
     actions: TodayActions,
     canLogNow: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val status = shown.meal.status
     val name = mealName(shown.name)
     val card = CardActions(state, dogId, shown, actions)
-    Card(Modifier.fillMaxWidth()) {
+    Card(modifier.fillMaxWidth().ignoresTapsForOthers()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val slot = shown.slot
             Text(
@@ -122,7 +126,8 @@ private fun NotLogged(
     card: CardActions,
     canLogNow: Boolean,
 ) {
-    Foods(shown.planned?.foods.orEmpty())
+    val planned = shown.planned
+    if (planned != null) Foods(planned.foods) else NoAmounts(card.state.shown)
     Text(stringResource(R.string.not_given_yet))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canLogNow) {
@@ -178,6 +183,31 @@ private fun Others(
 private fun Foods(foods: List<ServedFood>) {
     for (food in foods) Text(grams(food), style = MaterialTheme.typography.headlineSmall)
 }
+
+/** As high as the amounts, so that the meals stay where they are when the amounts come or go. */
+@Composable
+private fun NoAmounts(day: ShownDay?) =
+    Box(contentAlignment = Alignment.CenterStart) {
+        val parts =
+            day
+                ?.plan
+                ?.settings
+                ?.foodMix
+                ?.parts
+                .orEmpty()
+        Column(Modifier.alpha(0f).clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Foods(
+                parts.filter { it.percent > 0 }.mapNotNull { part ->
+                    day
+                        ?.record
+                        ?.foods
+                        ?.find { it.id == part.foodId }
+                        ?.run { ServedFood(id, name, 100, kcalPerKg) }
+                },
+            )
+        }
+        Text(stringResource(R.string.no_amounts))
+    }
 
 @Composable
 internal fun person(

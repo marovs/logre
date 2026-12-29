@@ -425,4 +425,11 @@
         <item quantity="one">%1$d year</item>
         <item quantity="other">%1$d years</item>
     </plurals>
+    <string name="messages">Messages</string>
+    <plurals name="messages_count">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="asks_fed_twice">Was the dog fed twice?</string>
+    <string name="and_more">%1$s +%2$d</string>
 </resources>

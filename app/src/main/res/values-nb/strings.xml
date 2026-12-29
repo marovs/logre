@@ -424,4 +424,11 @@
         <item quantity="one">%1$d år</item>
         <item quantity="other">%1$d år</item>
     </plurals>
+    <string name="messages">Beskjeder</string>
+    <plurals name="messages_count">
+        <item quantity="one">%1$d beskjed</item>
+        <item quantity="other">%1$d beskjeder</item>
+    </plurals>
+    <string name="asks_fed_twice">Fikk hunden mat to ganger?</string>
+    <string name="and_more">%1$s +%2$d</string>
 </resources>

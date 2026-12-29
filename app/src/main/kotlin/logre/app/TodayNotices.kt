@@ -43,7 +43,7 @@ import logre.domain.with
 private fun Notice(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
-) = OutlinedCard(Modifier.fillMaxWidth()) {
+) = OutlinedCard(Modifier.fillMaxWidth().ignoresTapsForOthers()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         content()
