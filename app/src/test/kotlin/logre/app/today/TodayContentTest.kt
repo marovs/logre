@@ -28,7 +28,9 @@ import logre.domain.contact.Contact
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightQuestion
@@ -53,6 +55,7 @@ import logre.domain.meal.ShownMeal
 import logre.domain.meal.answered
 import logre.domain.meal.mealsOn
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -717,6 +720,46 @@ class TodayContentTest {
         assertShown(text(R.string.use_proposal), 0)
         state = ready().shown!!.with { it.copy(appetite = poor) }.copy(contact = Samples.outOfDate)
         assertShown(text(R.string.eats_less), 0)
+    }
+
+    private fun changing(startsOn: LocalDate) =
+        puppy.run {
+            val at = today.atTime(5, 0).toInstant(ZoneOffset.UTC)
+            val change = FoodChange.Running("wet", startsOn, 5)
+            val mix = FoodMix(listOf(FoodPart("dry", 70, change), FoodPart("wet", 30)))
+            copy(settings = settings + Setting("change", mix, at, at, updatedBy = "bo"))
+        }
+
+    @Test
+    fun aFoodChangeStandsUnderTheMealsWithItsDay() {
+        assertShown(text(R.string.food_change_from_to, "Dry test", "Wet test"), 0)
+        state = ready(changing(today.minusDays(1)))
+        assertShown(text(R.string.change_day, 2, 5))
+        val change = compose.onNodeWithText(text(R.string.change_day, 2, 5)).performScrollTo()
+        val lastMeal = compose.onNodeWithText(text(R.string.dinner), substring = true)
+        val under = change.fetchSemanticsNode().positionInRoot.y
+        assertTrue(under > lastMeal.fetchSemanticsNode().positionInRoot.y)
+    }
+
+    @Test
+    fun aFoodChangeThatBeginsLaterIsToldAboutOnceWithUndo() {
+        val record = changing(today.plusDays(2))
+        val at = today.atTime(6, 0).toInstant(ZoneOffset.UTC)
+        state = ready(record).shown!!.with { it.copy(changes = record.recentChanges(today, at)) }
+        assertShown(text(R.string.coming_food_changed))
+        assertShown(text(R.string.food_today_same))
+        tap(R.string.undo)
+        assertEquals(listOf("undo change"), calls)
+    }
+
+    @Test
+    fun leftoversAfterAFoodChangeKeepTheAdviceAndSayWhyThereIsNoSuggestion() {
+        val reasons = setOf(NoLessFood.FOOD_CHANGED_LATELY)
+        val poor = PoorAppetite(3, 3, 10, Amount.Calculated(0), proposed = null, reasons = reasons)
+        state = ready().shown!!.with { it.copy(appetite = poor) }
+        assertShown(text(R.string.eats_less_ill))
+        assertShown(text(R.string.no_less_food_changed))
+        assertShown(text(R.string.use_proposal), 0)
     }
 
     @Test

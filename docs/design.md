@@ -32,9 +32,9 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 
 | Part | Holds |
 |---|---|
-| **Today** | The meals, the form for one meal, how much was eaten, *Why this much?*, messages, earlier meals. Later toilet (#8), treats (#11) and sleep and activity (#12) |
+| **Today** | The meals, the form for one meal, how much was eaten, the food change that is on its way, *Why this much?*, messages, earlier meals. Later toilet (#8), treats (#11) and sleep and activity (#12) |
 | **Overview** | With #15 (weekly overview): the week, and everything that was logged |
-| **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. Later food change and body check (#11), and health (#13) |
+| **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. *Food and meals* holds the food change. Later body check (#11), and health (#13) |
 | **Household** | People, invitations, change phone or household. Later reminders and their status (#10) |
 
 Welcome, with *Start* and *Join a household*, comes before all this and has no bar.
@@ -101,6 +101,7 @@ With meals at 07:00, 12:00 and 17:00:
 - A tap that says what happened saves at once, such as *Given* or *Same meal*. **Anything typed needs *Save*.**
 - Undo stands where the thing is, and stays there. It doesn't disappear after some seconds. When undo is offered, and for how long, is in `docs/data-model.md`.
 - *Undo* is on the weight in the list, and beside the shares, the meals and the amount on *Food and meals*. A weight or a food that was deleted stays where it was, with *Restore*, for two days. After that it is under *Show deleted*. The notices on Today have the same *Undo*. Closing a notice doesn't take it away from the thing itself.
+- **A food change** is on *Food and meals*: how far it has come, and the grams of each day. *Pause* and *Cancel* save at once, because today's food stays. Starting, resuming, another number of days and a stop have a form that shows the grams before *Save*. Today shows the same change under the meals, without buttons.
 - *Undo* takes back what somebody did. *Restore* brings back what was deleted or undone.
 - Ask *are you sure?* only when something can't be undone, such as removing a person.
 - **Leaving a form or dialog with something typed asks** *Discard what you have entered?*, with *Keep editing* and *Discard*. Back, the arrow, the back swipe, *Cancel* and a tap outside a dialog do the same. Nothing is asked when nothing differs from what was shown when it was opened. What a form says about somebody else's change meanwhile is in the question too. Deleting the food or undoing the log from its own form doesn't ask, and neither do the pages for starting and joining a household or its name. What was typed is also lost if this phone loses access.

@@ -1,6 +1,7 @@
 package logre.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.flowOf
 import logre.app.data.LogKeeper
@@ -20,6 +21,7 @@ import logre.app.dog.DogState
 import logre.app.dog.WeightContent
 import logre.app.food.AmountForm
 import logre.app.food.Bag
+import logre.app.food.ChangeDaysForm
 import logre.app.food.FoodActions
 import logre.app.food.FoodContent
 import logre.app.food.FoodFields
@@ -27,6 +29,8 @@ import logre.app.food.FoodForm
 import logre.app.food.FoodState
 import logre.app.food.MealsForm
 import logre.app.food.SharesForm
+import logre.app.food.StartChangeForm
+import logre.app.food.StopChangeForm
 import logre.app.household.HouseholdActions
 import logre.app.household.HouseholdContent
 import logre.app.household.HouseholdState
@@ -40,11 +44,14 @@ import logre.app.today.AdultFormScreen
 import logre.app.today.DayQuestion
 import logre.app.today.MealFields
 import logre.app.today.MealForm
+import logre.app.today.MessageList
+import logre.app.today.Messages
 import logre.app.today.TodayActions
 import logre.app.today.TodayContent
 import logre.app.today.TodayState
 import logre.app.today.at
 import logre.app.ui.BarePage
+import logre.app.ui.FoodChangeCard
 import logre.app.ui.Now
 import logre.app.ui.PartSheet
 import logre.app.ui.PhoneSetup
@@ -56,12 +63,16 @@ import logre.domain.contact.LastContact
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
+import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
 import logre.domain.food.BagCheck
 import logre.domain.food.BagReading
 import logre.domain.food.Food
 import logre.domain.food.Undoable
+import logre.domain.food.recentChanges
 import logre.domain.food.undoable
 import logre.domain.household.InviteCode
 import logre.domain.meal.Meal
@@ -90,6 +101,7 @@ internal class ScreenPicturesTest(
     private val formsWithFields
         get() =
             setOf("food-new", "food-form", "food-shares", "food-meals", "food-amount", "food-amount-waits") +
+                setOf("food-change-start", "food-change-days", "food-change-resume", "food-change-shares") +
                 setOf("meal-new", "meal-logged", "meal-change", "meal-waits", "adult")
 
     private val joined = Instant.parse("2026-12-28T12:00:00Z")
@@ -205,14 +217,18 @@ internal class ScreenPicturesTest(
         kind: FoodForm.Kind,
         food: Food? = null,
         now: DogRecord? = ada,
+        before: DogRecord = ada,
     ) = sheet("food-$id") {
-        val form = FoodForm(kind, household.session, ada, food)
+        val form = FoodForm(kind, household.session, before, today, food)
         val shown = now?.let { Now(it, today) }
         when (kind) {
             FoodForm.Kind.FOOD -> FoodFields(form, shown, {}, { _, _, _ -> }, {}, {})
             FoodForm.Kind.SHARES -> SharesForm(form, shown, {}, {}, {})
             FoodForm.Kind.MEALS -> MealsForm(form, shown, {}, {}, {})
             FoodForm.Kind.AMOUNT -> AmountForm(form, shown, {}, {}, {})
+            FoodForm.Kind.START_CHANGE -> StartChangeForm(form, shown, {}, {}, {})
+            FoodForm.Kind.CHANGE_DAYS -> ChangeDaysForm(form, shown, {}, {}, {})
+            FoodForm.Kind.STOP_CHANGE -> StopChangeForm(form, shown, {}, {}, {})
         }
     }
 
@@ -263,6 +279,43 @@ internal class ScreenPicturesTest(
                 sheet(
                     "adult",
                 ) { AdultFormScreen(AdultForm(household.session, ada), Samples.ready(ada, today), {}, {}, {}) },
+            ),
+        )
+    }
+
+    private fun changing(change: FoodChange) =
+        ada.with(FoodMix(listOf(FoodPart("dry", 70, change), FoodPart("wet", 30))))
+
+    private val secondDay = changing(FoodChange.Running("wet", today.minusDays(1), 5))
+    private val paused = changing(FoodChange.Paused("wet", 40))
+
+    @Test
+    fun aFoodChangeLooksAndWorksAsDecided() {
+        val coming = changing(FoodChange.Running("wet", today.plusDays(2), 5))
+        val told = coming.recentChanges(today, joined.plusSeconds(60))
+        assertLookAndWorkAsDecided(
+            listOf(
+                food("change", food(secondDay)),
+                food("change-paused", food(paused)),
+                food("change-waits", food(coming).copy(undoable = coming.undoable(today, joined.plusSeconds(60)))),
+                foodForm("change-start", FoodForm.Kind.START_CHANGE),
+                foodForm("change-days", FoodForm.Kind.CHANGE_DAYS, now = secondDay, before = secondDay),
+                foodForm("change-resume", FoodForm.Kind.CHANGE_DAYS, now = paused, before = paused),
+                foodForm("change-stop", FoodForm.Kind.STOP_CHANGE, now = secondDay, before = secondDay),
+                foodForm("change-shares", FoodForm.Kind.SHARES, now = secondDay, before = secondDay),
+                dog("change", dog { secondDay }),
+                sheet("today-change") {
+                    BarePage {
+                        FoodChangeCard(secondDay, today)
+                        FoodChangeCard(paused, today)
+                    }
+                },
+                sheet("today-change-told") {
+                    val state = day(coming).run { copy(shown = shown?.copy(changes = told)) }
+                    val shown = checkNotNull(state.shown)
+                    val messages = Messages(state, shown, false)
+                    BarePage { MessageList(state, shown, messages, nothing<TodayActions>(), {}, Modifier) }
+                },
             ),
         )
     }

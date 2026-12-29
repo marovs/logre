@@ -130,7 +130,7 @@ internal fun FoodFields(
             }
         }
         if (food != null && now != null) {
-            if (now.record.uses(food.id)) {
+            if (now.record.uses(food.id, now.today)) {
                 Small(stringResource(R.string.food_in_use))
             } else {
                 LogreButton(

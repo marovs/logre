@@ -41,6 +41,7 @@ import logre.app.ui.ButtonKind
 import logre.app.ui.DialogButton
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
+import logre.app.ui.FoodChangeCard
 import logre.app.ui.GuardedCards
 import logre.app.ui.KeepsHeight
 import logre.app.ui.LoadingPage
@@ -224,7 +225,8 @@ private fun Day(
             MessageList(state, shown, messages, actions, onDogs, modifier)
         }
         val plan = shown.plan
-        if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan)
+        FoodChangeCard(shown.record, shown.date)
+        if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan, shown.date)
         LogreButton(stringResource(R.string.food_and_meals), { onFood(shown.record.dog.id) })
         Earlier(state, shown, actions)
     }

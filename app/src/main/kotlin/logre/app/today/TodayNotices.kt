@@ -77,6 +77,7 @@ private fun Change(
     val title =
         when (change) {
             is PlanChange.MealsTomorrow -> R.string.meals_changed
+            is PlanChange.SharesAhead -> R.string.coming_food_changed
             is PlanChange.WeightNotUsed -> R.string.a_weight_not_used
             is PlanChange.WeightChanged -> R.string.a_weight_changed
             is PlanChange.SettingChanged -> R.string.a_setting_changed
@@ -90,7 +91,7 @@ private fun Change(
             is PlanChange.BySetting -> {
                 isUndone = change.setting.deletedAt != null
                 canUndo = shown.record.undo(change, shown.date, change.at) != null
-                Text(described(change.setting))
+                Text(described(change.setting, shown.record.foods))
                 BeforeAndAfter(beforeSetting(change), change.after)
             }
             is PlanChange.MealsTomorrow -> {
@@ -105,6 +106,12 @@ private fun Change(
                         ),
                     )
                 }
+            }
+            is PlanChange.SharesAhead -> {
+                isUndone = change.setting.deletedAt != null
+                canUndo = shown.record.undo(change, shown.date, change.at) != null
+                Text(described(change.setting, shown.record.foods))
+                Text(stringResource(R.string.food_today_same))
             }
             is PlanChange.ByWeight -> {
                 isUndone = change.event == WeightEvent.DELETED
@@ -136,7 +143,7 @@ private fun Change(
             is PlanChange.SettingChanged -> {
                 isUndone = false
                 canUndo = false
-                Text(described(change.setting))
+                Text(described(change.setting, shown.record.foods))
                 Text(stringResource(R.string.food_before_unknown))
                 if (shown.plan is DayPlan.Calculated) Text(stringResource(R.string.check_amounts))
             }
@@ -271,6 +278,7 @@ private fun NoLessFood.text() =
         NoLessFood.NOTHING_TO_COMPARE_WITH -> R.string.no_less_nothing_to_compare
         NoLessFood.FAR_ABOVE -> R.string.no_less_far_above
         NoLessFood.AT_THE_LIMIT -> R.string.no_less_limit
+        NoLessFood.FOOD_CHANGED_LATELY -> R.string.no_less_food_changed
     }
 
 /** What somebody has to answer, also when the plan still holds. */

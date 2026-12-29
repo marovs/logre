@@ -12,6 +12,7 @@ import logre.domain.dog.WeightChange
 import logre.domain.dog.WeightQuestion
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
+import logre.domain.dog.newestFoodMix
 import logre.domain.dog.newestMealSlots
 import logre.domain.dog.questionWithoutAnswer
 import java.io.Serializable
@@ -106,6 +107,15 @@ sealed interface PlanChange : Serializable {
         override val by get() = setting.updatedBy
     }
 
+    /** A food change that gives other shares from tomorrow on. Today's food is the same. */
+    data class SharesAhead(
+        val setting: Setting,
+    ) : PlanChange {
+        override val id get() = "${setting.id}@${setting.updatedAt.toEpochMilli()}"
+        override val at get() = setting.updatedAt
+        override val by get() = setting.updatedBy
+    }
+
     /** What the food was before isn't stored, so only the person who corrected it can change it back. */
     data class FoodCorrected(
         val food: Food,
@@ -142,20 +152,22 @@ fun DogRecord.recentChanges(
             .filter { it.usedBefore == null && it.changedAt.isRecent() && !onlyKeepsTheFood(it) }
             .map { PlanChange.WeightChanged(it) }
     val foods =
-        foods.filter { it.updatedAt.isRecent() && it.isCorrected && uses(it.id) }.map {
+        foods.filter { it.updatedAt.isRecent() && it.isCorrected && uses(it.id, today) }.map {
             PlanChange.FoodCorrected(it)
         }
     val told =
         ((bySetting + byWeight).filterNot { isUnchangedSince(it.at, moments, today) } + unknown + foods).ifEmpty {
             listOfNotNull(changeKeptByLater(moments, bySetting, today))
         }
+    val ahead = sharesAhead(today, now)?.takeIf { ahead -> told.none { it.id == ahead.id } }
     val toldRefusals = told.filterIsInstance<PlanChange.ByWeight>().filter { it.event == WeightEvent.REFUSED }
     val notUsed =
         weights
             .filter { it.decidedAt?.isRecent() == true }
             .mapNotNull { weightNotUsed(it) }
             .filter { no -> toldRefusals.none { it.weight.id == no.weight.id && it.at == no.at } }
-    return (told.map { saysOnlyWhatIsKnown(it, moments, today) } + notUsed + listOfNotNull(mealsTomorrow(today, now)))
+    val coming = listOfNotNull(mealsTomorrow(today, now), ahead)
+    return (told.map { saysOnlyWhatIsKnown(it, moments, today) } + notUsed + coming)
         .sortedWith(compareByDescending<PlanChange> { it.at }.thenBy { it.id })
 }
 
@@ -217,9 +229,9 @@ private fun DogRecord.keptByLater(
     val after = foodOn(today).foods
     val before =
         foodJustBefore(setting.updatedAt, today, isUncertain = { true }) ?: return PlanChange.SettingChanged(setting)
-    return PlanChange.BySetting(setting, before.foods, after, isKeptByLater = true).takeIf {
-        before.isComplete && before.foods != after
-    }
+    if (!before.isComplete || before.foods == after) return null
+    val got = foodGotJustBefore(setting.updatedAt, isUncertain = { true })
+    return PlanChange.BySetting(setting, got?.foods, after, isKeptByLater = true)
 }
 
 private fun DogRecord.saysOnlyWhatIsKnown(
@@ -271,7 +283,10 @@ private fun DogRecord.changeKeptByLater(
         moments.asReversed().firstNotNullOfOrNull { moment ->
             val before =
                 foodJustBefore(moment, today, isUncertain = { true })?.takeIf { it.isComplete && it.foods != after }
-            before?.let { moments.dropWhile { it < moment }.firstNotNullOfOrNull { changeAt(it, before.foods, after) } }
+            before?.let {
+                val got = foodGotJustBefore(moment, isUncertain = { true })?.foods
+                moments.dropWhile { it < moment }.firstNotNullOfOrNull { changeAt(it, got, after) }
+            }
         }
     if (known != null) return bySetting.find { it.id == known.id } ?: known
     val first = moments.firstOrNull()?.takeUnless { isUnchangedSince(it, moments, today) } ?: return null
@@ -380,15 +395,17 @@ fun DogRecord.foodsBefore(
     val shown = changes.map { it.id }.toSet()
     val lastClosed =
         recentChanges(today, now)
-            .filter { it !is PlanChange.WeightNotUsed && it.id !in shown && it.at < firstShown }
+            .filter { it !is PlanChange.WeightNotUsed && it !is PlanChange.SharesAhead }
+            .filter { it.id !in shown && it.at < firstShown }
             .maxOfOrNull { it.at }
     val since = maxOf(now - TOLD_FOR, lastClosed ?: Instant.MIN)
     val first = foodMoments { it > since && it < firstShown }.firstOrNull() ?: firstShown
     val before = foodJustBefore(first, today)?.foods
+    val got = foodGotJustBefore(first)?.foods
     return when (val only = moves.singleOrNull()) {
-        null -> before
-        is PlanChange.ByWeight -> before.takeIf { it != only.before && it != only.after }
-        is PlanChange.BySetting -> before.takeIf { it != only.before && it != only.after }
+        null -> got
+        is PlanChange.ByWeight -> got.takeIf { only.before !in listOf(before, got) && before != only.after }
+        is PlanChange.BySetting -> got.takeIf { only.before !in listOf(before, got) && before != only.after }
         else -> null
     }
 }
@@ -412,6 +429,7 @@ fun DogRecord.isUndone(change: PlanChange): Boolean {
     return when (change) {
         is PlanChange.BySetting -> isTurned(change.setting)
         is PlanChange.MealsTomorrow -> isTurned(change.setting)
+        is PlanChange.SharesAhead -> isTurned(change.setting)
         is PlanChange.ByWeight -> isTurned(change)
         is PlanChange.WeightNotUsed -> weights.find { it.id == change.weight.id }?.run { use != false } == true
         is PlanChange.WeightChanged, is PlanChange.SettingChanged, is PlanChange.FoodCorrected -> false
@@ -444,6 +462,19 @@ fun DogRecord.undo(
 ): Setting? {
     val setting = settings.find { it.id == change.setting.id && it.updatedAt == change.at } ?: return null
     return setting.undone(now).takeIf { without(setting, now).savedMealSlots != change.meals }
+}
+
+/** Null when that would change today's food, or nothing of what comes. */
+fun DogRecord.undo(
+    change: PlanChange.SharesAhead,
+    today: LocalDate,
+    now: Instant,
+): Setting? {
+    val setting = settings.find { it.id == change.setting.id && it.updatedAt == change.at } ?: return null
+    val without = without(setting, now)
+    val mix = without.foodMix ?: return null
+    val isOther = foodMix?.isAlikeAfter(today, mix) == false
+    return setting.undone(now).takeIf { isOther && without.foodOn(today) == foodOn(today) }
 }
 
 /**
@@ -492,6 +523,7 @@ fun DogRecord.undoable(
         when (change) {
             is PlanChange.BySetting -> undo(change, today, now) != null
             is PlanChange.MealsTomorrow -> undo(change, now) != null
+            is PlanChange.SharesAhead -> undo(change, today, now) != null
             is PlanChange.ByWeight -> undo(change) != null
             is PlanChange.WeightNotUsed,
             is PlanChange.WeightChanged,
@@ -536,4 +568,20 @@ private fun DogRecord.mealsTomorrow(
             .filter { it > now - TOLD_FOR && saved.justBefore(it).newestMealSlots() != meals }
             .maxOrNull() ?: return null
     return changedAt(moment, saved)?.let { PlanChange.MealsTomorrow(it, meals) }
+}
+
+/** Without grams for today there is nothing to say about the coming days either. */
+private fun DogRecord.sharesAhead(
+    today: LocalDate,
+    now: Instant,
+): PlanChange.SharesAhead? {
+    val mix = foodMix?.takeIf { foodOn(today).foods != null } ?: return null
+    val saved = settings.filter { it.value is FoodMix }
+    val moment =
+        saved
+            .flatMap { listOf(it.createdAt, it.updatedAt) }
+            .filter { it > now - TOLD_FOR }
+            .filter { saved.justBefore(it).newestFoodMix()?.isAlikeAfter(today, mix) == false }
+            .maxOrNull() ?: return null
+    return changedAt(moment, saved)?.let { PlanChange.SharesAhead(it) }
 }

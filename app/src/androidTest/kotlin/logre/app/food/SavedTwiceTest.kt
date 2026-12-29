@@ -170,15 +170,15 @@ class SavedTwiceTest {
             twice(
                 {
                     save(FoodForm.Kind.SHARES) {
-                        save(it.before.toFoodMixDraft().copy(shares = mapOf("dry" to "50", "wet" to "50")))
+                        save(it.before.toFoodMixDraft(it.openedOn).copy(shares = mapOf("dry" to "50", "wet" to "50")))
                     }
                 },
                 {
                     save(FoodForm.Kind.SHARES) {
-                        val shown = it.before.toFoodMixDraft().shares
+                        val shown = it.before.toFoodMixDraft(it.openedOn).shares
                         val wet = shown.getValue("wet").toInt()
                         save(
-                            it.before.toFoodMixDraft().copy(
+                            it.before.toFoodMixDraft(it.openedOn).copy(
                                 shares =
                                     shown + ("dry" to "${90 - wet}") + ("third" to "10"),
                             ),

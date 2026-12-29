@@ -94,7 +94,7 @@ Everything below lives inside a dog.
 | `kcalPerKg` | 100 to 9,000 | The app asks about unlikely values, such as 380 for dry food |
 | `bag`? | `gramsPerDay`, `dogGrams`, `readOn` | What the bag said, for which weight, and when. The app asks for a new reading when the dog's weight has moved more than 10%, and for a puppy after four weeks. If the bag still says the same, a person can confirm it, and that only changes `readOn` |
 
-The first food becomes the whole mix in the same write, because there is nothing to choose. After that, adding a food changes no amounts until someone changes the shares. The app doesn't offer to delete a food that the mix uses.
+The first food becomes the whole mix in the same write, because there is nothing to choose. After that, adding a food changes no amounts until someone changes the shares. The app doesn't offer to delete a food that the mix uses. During a food change that is both foods, and the old one until yesterday's meals no longer need it.
 
 ### `settings/{id}`
 
@@ -111,7 +111,21 @@ The first food becomes the whole mix in the same write, because there is nothing
 
 A slot keeps its `slotId` when its name, time or share changes, so logs from before the change still belong to it.
 
-A `change` is `toFoodId`, `startsOn`, `days` and `fromPercent`. Pausing saves a new mix with `holdPercent` instead, and resuming continues from there.
+A `change` is `toFoodId`, `startsOn`, `days` and `fromPercent`. Pausing saves a new mix with `holdPercent` instead, and resuming continues from there. Everything about a food change is in this one setting, so of two phones that change it offline, the newest applies as a whole.
+
+| What a person does | What is stored | Food today |
+|---|---|---|
+| Starts a change of 2 to 30 days, from today or up to 30 days ahead | `change` on the part with the old food | The same, unless it starts today |
+| Pauses | `holdPercent` with today's share | The same |
+| Resumes, or changes the number of days, 1 to 30 | A new `change` from tomorrow, with today's share as `fromPercent` | The same |
+| Cancels before it has begun | The mix without `change` | The same |
+| Stops | Only the old food, or only the new one, as the person chose | Changes at once |
+
+- `fromPercent` and `holdPercent` are whole percent, rounded up, so the share of the new food never goes down.
+- The step follows the household's date, never the time of the tap. A tap while the date changes is not saved, because another day was shown.
+- There is one food change at a time. No number of days is suggested.
+- Nothing can be started or resumed until the grams of every day can be shown. A stop is always possible, because it may be what makes the food possible to calculate again. A food that is deleted or can't be read can't be chosen, and the page says so.
+- Changing the shares during a food change keeps it, within the share of the old food. If the old food no longer has a share, the change ends. The form says which. The next save leaves out a change that is over.
 
 ### `meals/{date}_{slotId}`
 
@@ -212,10 +226,11 @@ Ties go to the newest `createdAt`, then the ID.
 - When less than planned was given, only what stayed in the bowl counts, not what was never served. When more was given, what the dog ate beyond the plan makes up for leftovers of the same meal.
 - A whole day counts as eaten when a meal is logged by several without an answer, was answered as *fed twice*, or can't be read. Leaving it out would make the poor days weigh too much. A day is left out only when nothing usable is logged.
 - A day is poor when at least 10% was left. The app proposes the matching amount after three poor days, if at least 10% was left of all counted days together. 50 of 500 kcal left gives 10% less than now.
-- Only days after the amount, food mix, life stage, treat share or a food in use was last changed count. Otherwise the same leftovers would lower the food twice. Declining saves the same amount again, which starts the count over.
+- Only days after the amount, food mix, life stage, treat share or a food in use was last changed count. The daily step of a food change is not such a change. Otherwise the same leftovers would lower the food twice. Declining saves the same amount again, which starts the count over.
 - No smaller amount is offered in the cases below. The app then gives each reason that applies (`NoLessFood`) and says to talk to a vet.
   - More than 30% was left on average on the poor days alone. Days when the dog ate well must not hide that it suddenly leaves half. The size of a suggestion still uses all counted days.
   - The result would be more than 30% from the estimate, there is no estimate, or a meal would be 0 g.
+  - The shares of the foods have changed on one of the last five days before today, or today. That covers a food change, for five full days after the last day the shares changed, also when it was paused or stopped, and shares that somebody changed by hand. Five days is what the comparison looks back on, so all of them are then with the same food. The app doesn't claim that the leftovers come from the change, and the advice about the vet is the same.
   - A weight waits for an answer.
   - A puppy's newest weight that nobody has refused is lower than an earlier accepted one, also when the difference is too small to ask about.
   - The weight in use is below what a puppy is expected to weigh *today*, not on the day it was weighed. Before week 8 there is no curve, so nothing is offered.
@@ -225,6 +240,7 @@ Ties go to the newest `createdAt`, then the ID.
 
 **5. What changed.** For two days, Today shows what gave the dog other grams, and who did it. It also tells about a no to a weight that waited. `recentChanges` works this out.
 - **A setting:** by taking that one change back and calculating again. With several changes at once the dog may never have got those grams, so the label is *without this change*. Undo sets or removes `deletedAt`. A value that a later setting replaced is not told about by itself, but the line about the food before all of it goes back past it.
+- **A food change** is told about once, when somebody starts, pauses, resumes or stops it. The daily step is part of it and gives no notice. What only changes the days to come is told about at once as *The food for the coming days has changed*, with undo, and not again when it begins. The food before a change is what the dog got that day, never today's step.
 - **A setting that was saved again:** when the food is the same with and without it, because somebody has saved the same value or another one that gives the same grams, the first change is still told about, with who made it. The label is then *before this change*, and the food is what the dog really got just before it, never a calculation with today's weight. When that isn't stored, the notice says so instead. The second save gives no notice. The same goes for meals that start tomorrow.
 - **Undo of a setting** is offered only when it is worked out that it gives the food in the notice, as the record is now. So the first of two equal settings has none.
 - **Changes of different kinds that hide each other:** an amount fixed at what a new weight just gave makes both look as if they changed nothing. When nothing else would be told about and the food is another than it was, the latest change that brought it to what it is now is told about, with what the dog got before it, and without Undo.

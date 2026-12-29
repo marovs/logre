@@ -113,7 +113,7 @@ class DraftTest {
 
     @Test
     fun `shares and an amount count as typed`() {
-        val shares = fedPuppy().toFoodMixDraft()
+        val shares = fedPuppy().toFoodMixDraft(born.plusDays(84))
         assertChanged(false, shares, shares.copy(shares = shares.shares + ("dry" to "70 ")))
         assertChanged(true, shares, shares.copy(shares = shares.shares + ("dry" to "7")))
         val shown = AmountDraft(AmountKind.LESS, "40")

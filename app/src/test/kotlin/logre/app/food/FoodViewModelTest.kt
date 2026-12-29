@@ -18,6 +18,7 @@ import logre.app.FakeSessions
 import logre.app.TestClock
 import logre.app.data.NotNotedException
 import logre.app.data.Session
+import logre.app.data.today
 import logre.app.fedPuppy
 import logre.domain.contact.Contact
 import logre.domain.contact.ContactWatch
@@ -25,6 +26,7 @@ import logre.domain.contact.LastContact
 import logre.domain.contact.Remembered
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.MealSlots
@@ -33,12 +35,16 @@ import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import logre.domain.food.AmountProblem
 import logre.domain.food.BagReading
+import logre.domain.food.ChangeDaysDraft
 import logre.domain.food.DayPlan
+import logre.domain.food.FoodChangeDraft
 import logre.domain.food.FoodDraft
 import logre.domain.food.FoodKind
 import logre.domain.food.FoodMixDraft
 import logre.domain.food.MealSlotsDraft
 import logre.domain.food.PlanChange
+import logre.domain.food.StopAt
+import logre.domain.food.StopChangeDraft
 import logre.domain.food.bagChecks
 import logre.domain.food.check
 import logre.domain.food.confirmation
@@ -450,4 +456,178 @@ class FoodViewModelTest {
                 assertIs<FoodState.Ready>(other.state.value).contact,
             )
         }
+
+    private fun FoodViewModel.start(
+        from: String = "dry",
+        to: String = "wet",
+        on: LocalDate = today,
+        days: Int = 4,
+    ) {
+        open("Ada", FoodForm.Kind.START_CHANGE)
+        save(FoodChangeDraft(from, to, on, "$days"))
+    }
+
+    /** From whole grams, so each food can be half a gram off on both days. */
+    private fun kcal(on: LocalDate): Map<String, Double> {
+        val foods = assertIs<DayPlan.Calculated>(record().plan(on)).foods
+        val energy = record().foods.associate { it.id to it.kcalPerKg / 1_000.0 }
+        return foods.associate { it.foodId to it.grams * energy.getValue(it.foodId) }
+    }
+
+    private fun TestScope.nextDay(viewModel: FoodViewModel) {
+        clock.now = clock.now.plusSeconds(86_400)
+        advanceTimeBy(60_001)
+        assertEquals(day(), assertIs<FoodState.Ready>(viewModel.state.value).today)
+    }
+
+    private fun day() = clock.today(session)
+
+    @Test
+    fun `a food change is started, slowed down, paused, resumed and stopped with the energy unchanged`() =
+        runTest {
+            val viewModel = open()
+            val before = kcal(today)
+            viewModel.start()
+            assertNull(viewModel.form.value)
+            nextDay(viewModel)
+            val second = kcal(day())
+            assertTrue(second.getValue("wet") > before.getValue("wet"))
+            assertEquals(before.values.sum(), second.values.sum(), absoluteTolerance = ROUNDING)
+            viewModel.open("Ada", FoodForm.Kind.CHANGE_DAYS)
+            viewModel.save(ChangeDaysDraft("6"))
+            assertTrue(kcal(day()).getValue("wet") >= second.getValue("wet"))
+            nextDay(viewModel)
+            viewModel.pauseChange("Ada", assertNotNull(record().foodMix))
+            val paused = kcal(day())
+            repeat(3) { nextDay(viewModel) }
+            assertEquals(paused, kcal(day()))
+            viewModel.open("Ada", FoodForm.Kind.CHANGE_DAYS)
+            viewModel.save(ChangeDaysDraft("3"))
+            assertEquals(paused, kcal(day()))
+            nextDay(viewModel)
+            assertTrue(kcal(day()).getValue("wet") > paused.getValue("wet"))
+            viewModel.open("Ada", FoodForm.Kind.STOP_CHANGE)
+            viewModel.save(StopChangeDraft(StopAt.OLD_FOOD))
+            assertFalse(viewModel.refused.value)
+            assertEquals(FoodMix(listOf(FoodPart("dry", 70), FoodPart("wet", 30))), record().foodMix)
+        }
+
+    @Test
+    fun `a food change without days or a choice stores nothing and keeps the form open`() =
+        runTest {
+            val viewModel = open()
+            val before = record()
+            viewModel.open("Ada", FoodForm.Kind.START_CHANGE)
+            viewModel.save(FoodChangeDraft("dry", "wet", today, days = ""))
+            assertNotNull(viewModel.form.value)
+            assertEquals(before, record())
+            viewModel.start()
+            val started = record()
+            viewModel.open("Ada", FoodForm.Kind.STOP_CHANGE)
+            viewModel.save(StopChangeDraft())
+            assertNotNull(viewModel.form.value)
+            assertEquals(started, record())
+        }
+
+    @Test
+    fun `two quick taps on Pause are one pause`() =
+        runTest {
+            val viewModel = open()
+            viewModel.start()
+            runCurrent()
+            val shown = assertNotNull(record().foodMix)
+            repeat(2) { viewModel.pauseChange("Ada", shown) }
+            runCurrent()
+            assertFalse(viewModel.refused.value)
+            assertEquals(
+                1,
+                record().settings.count { (it.value as? FoodMix)?.parts?.first()?.change is FoodChange.Paused },
+            )
+        }
+
+    @Test
+    fun `a pause of a change that somebody else has stopped is not made, and that is told`() =
+        runTest {
+            val viewModel = open()
+            viewModel.start()
+            val shown = assertNotNull(record().foodMix)
+            clock.now = clock.now.plusSeconds(60)
+            dogs.addSetting(bo, "Ada", FoodMix(listOf(FoodPart("dry", 70), FoodPart("wet", 30))))
+            runCurrent()
+            val theirs = record()
+            viewModel.pauseChange("Ada", shown)
+            assertEquals(theirs, record())
+            assertTrue(viewModel.refused.value)
+        }
+
+    @Test
+    fun `a pause tapped in the moment the day ends is not made for another day than the one shown`() =
+        runTest {
+            val viewModel = open()
+            viewModel.start()
+            runCurrent()
+            val before = record()
+            clock.now = clock.now.plusSeconds(86_400)
+            viewModel.pauseChange("Ada", assertNotNull(before.foodMix))
+            assertEquals(before, record())
+            assertTrue(viewModel.refused.value)
+        }
+
+    @Test
+    fun `a food change that has not begun is cancelled without touching today's food`() =
+        runTest {
+            val before = grams()
+            val viewModel = open()
+            viewModel.start(on = today.plusDays(2))
+            assertEquals(before, grams())
+            viewModel.cancelChange("Ada", assertNotNull(record().foodMix))
+            assertEquals(before, grams())
+            assertEquals(before, assertIs<DayPlan.Calculated>(record().plan(today.plusDays(3))).foods)
+            assertFalse(viewModel.refused.value)
+        }
+
+    @Test
+    fun `a food change that begins later can be taken back`() =
+        runTest {
+            val viewModel = open()
+            viewModel.start(on = today.plusDays(2))
+            runCurrent()
+            val undo = assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes.single()
+            clock.now = clock.now.plusSeconds(60)
+            repeat(2) { viewModel.undo("Ada", undo) }
+            assertFalse(viewModel.refused.value)
+            assertNull(assertNotNull(record().foodMix).parts.firstNotNullOfOrNull { it.change })
+        }
+
+    @Test
+    fun `a start is not saved over a change that somebody else has started, before or after being told`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada", FoodForm.Kind.START_CHANGE)
+            val theirs = FoodMix(listOf(FoodPart("dry", 70, FoodChange.Running("wet", today, 9)), FoodPart("wet", 30)))
+            dogs.addSetting(bo, "Ada", theirs)
+            runCurrent()
+            repeat(2) { viewModel.save(FoodChangeDraft("dry", "wet", today, "4")) }
+            assertNotNull(viewModel.form.value)
+            assertEquals(theirs, record().foodMix)
+        }
+
+    @Test
+    fun `neither food of a change on its way can be deleted`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada", FoodForm.Kind.FOOD)
+            viewModel.save(newDry)
+            val new = record().foods.last()
+            viewModel.start(to = new.id)
+            for (food in record().foods) {
+                viewModel.setDeleted("Ada", food, deleted = true)
+                assertTrue(viewModel.refused.value)
+            }
+            assertFalse(record().foods.any { it.deleted })
+        }
+
+    private companion object {
+        const val ROUNDING = 3.8 + 0.9
+    }
 }

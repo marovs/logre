@@ -45,6 +45,9 @@ import logre.app.waitingFor
 import logre.app.writtenAndRead
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
+import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
 import logre.domain.food.BagReading
 import logre.domain.food.savedMealSlots
 import logre.domain.unsaved.UnsavedLog
@@ -295,5 +298,40 @@ class FoodRecreationTest {
         saveForm()
         assertEquals(listOf(45, 30, 25), stored("Bob").savedMealSlots?.slots?.map { it.percent })
         assertEquals(listOf(40, 35, 25), stored("Ada").savedMealSlots?.slots?.map { it.percent })
+    }
+
+    @Test
+    fun aHalfPlannedFoodChangeComesBackAndIsSavedForItsDog() {
+        tap(text(R.string.start_food_change))
+        compose.onAllNodes(hasText("Dry test"))[0].performScrollTo().performClick()
+        compose.onAllNodes(hasText("Wet test"))[1].performScrollTo().performClick()
+        endTheProcess()
+        field(R.string.number_of_days).performTextInput("7")
+        waitFor(text(R.string.day_by_day))
+        saveForm()
+        val tomorrow = clock.today(session).plusDays(1)
+        val part = stored("Bob").foodMix?.parts?.first()
+        assertEquals(FoodPart("dry", 70, FoodChange.Running("wet", tomorrow, 7)), part)
+        assertEquals(puppy("Ada").foodMix, stored("Ada").foodMix)
+    }
+
+    /** Somebody else starts a change while the form is away. Saving can't put a second one on top of it. */
+    @Test
+    fun aFoodChangeThatSomebodyElseHasStartedMeanwhileIsNotReplaced() {
+        tap(text(R.string.start_food_change))
+        compose.onAllNodes(hasText("Dry test"))[0].performScrollTo().performClick()
+        compose.onAllNodes(hasText("Wet test"))[1].performScrollTo().performClick()
+        field(R.string.number_of_days).performTextInput("7")
+        val change = FoodChange.Running("wet", clock.today(session), 12)
+        val theirs = FoodMix(listOf(FoodPart("dry", 70, change), FoodPart("wet", 30)))
+        waiting {
+            val other = phones.start()
+            Admin.setMember(session.householdId, other.uid, "active")
+            other.dogs(clock).addSetting(session.copy(uid = other.uid), "Bob", theirs)
+        }
+        endTheProcess()
+        waitFor(text(R.string.already_changing))
+        saveForm()
+        assertEquals(theirs, stored("Bob").foodMix)
     }
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -19,10 +20,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.data.Session
 import logre.app.food.AmountForm
+import logre.app.food.ChangeDaysForm
 import logre.app.food.FoodFields
 import logre.app.food.FoodForm
 import logre.app.food.MealsForm
 import logre.app.food.SharesForm
+import logre.app.food.StartChangeForm
+import logre.app.food.StopChangeForm
 import logre.app.today.AdultForm
 import logre.app.today.AdultFormScreen
 import logre.app.today.MealFields
@@ -32,6 +36,7 @@ import logre.app.ui.Now
 import logre.domain.dog.Activity
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.LifeStage
@@ -98,7 +103,7 @@ class StopsSavingTest {
         for (text in said) assertSeen(text)
     }
 
-    private fun foodForm(kind: FoodForm.Kind) = FoodForm(kind, session, ada)
+    private fun foodForm(kind: FoodForm.Kind) = FoodForm(kind, session, ada, today)
 
     @Test
     fun mealsThatDoNotMakeAWholeDay() {
@@ -116,6 +121,93 @@ class StopsSavingTest {
         tapSave()
         assertSeen(R.string.sum_problem)
         assertEquals(0, saves)
+    }
+
+    private val changing =
+        changedByBo(FoodMix(listOf(FoodPart("dry", 70, FoodChange.Running("wet", today, 5)), FoodPart("wet", 30))))
+
+    @Test
+    fun aFoodChangeWithoutANumberOfDays() {
+        show { StartChangeForm(foodForm(FoodForm.Kind.START_CHANGE), Now(ada, today), { saves++ }, {}, {}) }
+        compose.onAllNodesWithText("Dry test")[0].performScrollTo().performClick()
+        compose.onAllNodesWithText("Wet test")[1].performScrollTo().performClick()
+        tapSave()
+        assertSeen(R.string.number_of_days_problem)
+        assertEquals(0, saves)
+        field(R.string.number_of_days).performTextReplacement("7")
+        compose.onNodeWithText(text(R.string.day_by_day)).assertExists()
+        tapSave()
+        assertEquals(1, saves)
+    }
+
+    @Test
+    fun aFoodChangeWhileAnotherIsOnItsWay() {
+        show { StartChangeForm(foodForm(FoodForm.Kind.START_CHANGE), Now(changing, today), { saves++ }, {}, {}) }
+        field(R.string.number_of_days).performTextReplacement("7")
+        tapSave()
+        assertSeen(R.string.already_changing)
+        assertEquals(0, saves)
+    }
+
+    @Test
+    fun aFoodChangeWithoutGramsToShow() {
+        val unknown = ada.copy(weights = emptyList())
+        show { StartChangeForm(foodForm(FoodForm.Kind.START_CHANGE), Now(unknown, today), { saves++ }, {}, {}) }
+        compose.onAllNodesWithText("Dry test")[0].performScrollTo().performClick()
+        compose.onAllNodesWithText("Wet test")[1].performScrollTo().performClick()
+        field(R.string.number_of_days).performTextReplacement("7")
+        tapSave()
+        assertSeen(R.string.change_no_amounts)
+        assertEquals(0, saves)
+    }
+
+    @Test
+    fun anotherNumberOfDaysThatIsTooHigh() {
+        val form = FoodForm(FoodForm.Kind.CHANGE_DAYS, session, changing, today)
+        show { ChangeDaysForm(form, Now(changing, today), { saves++ }, {}, {}) }
+        field(R.string.days_left).performTextReplacement("31")
+        tapSave()
+        assertSeen(R.string.number_of_days_problem)
+        assertEquals(0, saves)
+    }
+
+    @Test
+    fun aStopWithoutAChoice() {
+        val form = FoodForm(FoodForm.Kind.STOP_CHANGE, session, changing, today)
+        show { StopChangeForm(form, Now(changing, today), { saves++ }, {}, {}) }
+        tapSave()
+        assertSeen(R.string.stop_problem)
+        assertEquals(0, saves)
+    }
+
+    /** What is gone can't be chosen, and the form says why. */
+    @Test
+    fun aStopNeverOffersAFoodThatIsDeleted() {
+        val now = changing.copy(foods = changing.foods.map { if (it.id == "dry") it.copy(deleted = true) else it })
+        val form = FoodForm(FoodForm.Kind.STOP_CHANGE, session, now, today)
+        show { StopChangeForm(form, Now(now, today), { saves++ }, {}, {}) }
+        compose.onNodeWithText("Dry test", substring = true).assertExists()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        compose.onNodeWithText(context.getString(R.string.stop_at_old, "Dry test")).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.stop_at_new, "Wet test")).performScrollTo().performClick()
+        tapSave()
+        assertEquals(1, saves)
+    }
+
+    @Test
+    fun aStopOfAFoodChangeThatSomebodyElseHasPaused() {
+        val paused = FoodMix(listOf(FoodPart("dry", 70, FoodChange.Paused("wet", 20)), FoodPart("wet", 30)))
+        val now =
+            changing.copy(
+                settings =
+                    changing.settings + Setting("bo2", paused, noon, noon.plusSeconds(1), updatedBy = "bo"),
+            )
+        var form by mutableStateOf(FoodForm(FoodForm.Kind.STOP_CHANGE, session, changing, today))
+        show { StopChangeForm(form, Now(now, today), { form = form.copy(seen = now) }, {}, {}) }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val new = hasText(context.getString(R.string.stop_at_new, "Wet test"))
+        compose.onNode(new).performScrollTo().performClick()
+        assertStops(new, R.string.save_again)
     }
 
     @Test

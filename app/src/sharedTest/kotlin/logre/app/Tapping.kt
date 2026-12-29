@@ -1,5 +1,12 @@
 package logre.app
 
+import logre.domain.food.replaceable
+import logre.domain.food.changeOn
+import logre.domain.food.StopChangeDraft
+import logre.domain.food.StopAt
+import logre.domain.food.OngoingChange
+import logre.domain.food.FoodChangeDraft
+import logre.domain.food.ChangeDaysDraft
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
@@ -57,7 +64,7 @@ class Tapping(
                 .sortedBy { it.createdAt }
                 .let { it[number % it.size] }
         val onScreen = shown.weights.first { it.id == weight.id }
-        return when (random.nextInt(15)) {
+        return when (random.nextInt(16)) {
             0, 1 -> {
                 val draft = WeightDraft(kilosText(3_000 + number % 1_500, '.'), today.minusDays(number % 3L))
                 dogs.log(id, "logged ${clock.instant()}", draft)
@@ -104,7 +111,7 @@ class Tapping(
             11 -> {
                 food.open(id, FoodForm.Kind.SHARES)
                 val dry = 10 + number % 80
-                val shares = checkNotNull(food.form.value).before.toFoodMixDraft().shares
+                val shares = checkNotNull(food.form.value).before.toFoodMixDraft(today).shares
                 food.save(FoodMixDraft(shares + ("dry" to "$dry") + ("wet" to "${100 - dry}")))
                 "shares"
             }
@@ -130,6 +137,7 @@ class Tapping(
                 if (isOnScreen) dogs.answer(id, question, number % 2 == 0)
                 if (isOnScreen) ANSWER else "no question"
             }
+            14 -> changeFood(number)
             else -> {
                 val dry = shown.foods.first { it.id == "dry" }
                 val check = shown.bagCheck()
@@ -145,6 +153,33 @@ class Tapping(
                 "food"
             }
         }
+    }
+
+    /** What the page offers in the step that the food change has come to. */
+    private fun changeFood(number: Int): String {
+        val mix = checkNotNull(expected.foodMix)
+        val step = mix.changeOn(today)?.step
+        val days = "${2 + number % 9}"
+        when {
+            step == null -> {
+                food.open(id, FoodForm.Kind.START_CHANGE)
+                val from = expected.replaceable(today).run { get(number % size) }.id
+                val to = if (from == "dry") "wet" else "dry"
+                food.save(FoodChangeDraft(from, to, today.plusDays(number % 3L), days))
+                return "start food change"
+            }
+            step is OngoingChange.Step.Starts -> food.cancelChange(id, mix)
+            step is OngoingChange.Step.Paused || number % 3 == 0 -> {
+                food.open(id, FoodForm.Kind.CHANGE_DAYS)
+                food.save(ChangeDaysDraft(days))
+            }
+            number % 3 == 1 -> food.pauseChange(id, mix)
+            else -> {
+                food.open(id, FoodForm.Kind.STOP_CHANGE)
+                food.save(StopChangeDraft(StopAt.entries[number % 2]))
+            }
+        }
+        return "food change after $step"
     }
 
     companion object {

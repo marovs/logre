@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import logre.app.ui.LogreTheme
 import logre.domain.contact.Contact
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.MealSlots
@@ -60,7 +62,9 @@ class FoodContentTest {
                 dogId: String,
                 kind: FoodForm.Kind,
                 food: Food?,
-            ) = Unit
+            ) {
+                calls += "open $kind"
+            }
 
             override fun setDeleted(
                 dogId: String,
@@ -75,6 +79,20 @@ class FoodContentTest {
                 change: PlanChange,
             ) {
                 calls += "undo ${change.id.substringBefore("@")}"
+            }
+
+            override fun pauseChange(
+                dogId: String,
+                shown: FoodMix,
+            ) {
+                calls += "pause"
+            }
+
+            override fun cancelChange(
+                dogId: String,
+                shown: FoodMix,
+            ) {
+                calls += "cancel"
             }
 
             override fun confirmBag(
@@ -172,5 +190,71 @@ class FoodContentTest {
         tap(R.string.show_deleted_foods)
         tap(R.string.restore)
         assertEquals(listOf("deleted old false", "deleted old false"), calls)
+    }
+
+    private fun mix(change: FoodChange?) = FoodMix(listOf(FoodPart("dry", 100, change)))
+
+    private fun running(begunDaysAgo: Long) = FoodChange.Running("wet", today.minusDays(begunDaysAgo), 4)
+
+    /** Each step of a food change offers what can be done in it, and nothing else. */
+    @Test
+    fun aFoodChangeOffersWhatFitsItsStep() {
+        val offered =
+            mapOf(
+                mix(null) to setOf(R.string.start_food_change),
+                mix(running(begunDaysAgo = -2)) to setOf(R.string.change_days, R.string.cancel_change),
+                mix(running(begunDaysAgo = 1)) to setOf(R.string.pause, R.string.change_days, R.string.stop),
+                mix(FoodChange.Paused("wet", 40)) to setOf(R.string.resume, R.string.stop),
+                mix(running(begunDaysAgo = 9)) to setOf(R.string.start_food_change),
+            )
+        val all = offered.values.flatten().toSet()
+        for ((mix, buttons) in offered) {
+            state = ready(puppy.with(mix))
+            for (button in all) {
+                val shown = compose.onAllNodes(hasText(text(button)) and hasClickAction())
+                shown.assertCountEquals(if (button in buttons) 1 else 0)
+            }
+        }
+    }
+
+    @Test
+    fun theButtonsOfAFoodChangeDoWhatTheySay() {
+        state = ready(puppy.with(mix(running(begunDaysAgo = 1))))
+        tap(R.string.pause)
+        tap(R.string.change_days)
+        tap(R.string.stop)
+        state = ready(puppy.with(mix(FoodChange.Paused("wet", 40))))
+        tap(R.string.resume)
+        state = ready(puppy.with(mix(running(begunDaysAgo = -2))))
+        tap(R.string.cancel_change)
+        assertEquals(listOf("pause", "open CHANGE_DAYS", "open STOP_CHANGE", "open CHANGE_DAYS", "cancel"), calls)
+    }
+
+    @Test
+    fun aFoodChangeNeedsAnotherFoodToChangeTo() {
+        val onlyDry = puppy.with(mix(null)).copy(foods = puppy.foods.take(1))
+        state = ready(onlyDry)
+        assertShown(R.string.start_food_change, 0)
+        assertShown(R.string.start_food_change_help, 1)
+        state = ready(puppy.with(mix(null)))
+        assertShown(R.string.start_food_change_help, 0)
+    }
+
+    @Test
+    fun aDeletedFoodInAFoodChangeIsToldAbout() {
+        val foods = puppy.foods.map { if (it.id == "wet") it.copy(deleted = true, updatedAt = hourAgo) else it }
+        val name = foods.last().name
+        val gone = ApplicationProvider.getApplicationContext<Context>().getString(R.string.change_food_gone, name)
+        state = ready(puppy.with(mix(running(begunDaysAgo = 1))))
+        compose.onAllNodes(hasText(gone)).assertCountEquals(0)
+        state = ready(puppy.with(mix(running(begunDaysAgo = 1))).copy(foods = foods))
+        compose.onAllNodes(hasText(gone)).assertCountEquals(1)
+    }
+
+    @Test
+    fun aFoodChangeThatBeginsLaterHasUndoAtOnce() {
+        state = ready(puppy.with(mix(running(begunDaysAgo = -1))))
+        tap(R.string.undo)
+        assertEquals(listOf("undo new"), calls)
     }
 }

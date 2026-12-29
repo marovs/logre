@@ -266,6 +266,10 @@ class TodayViewModel(
                 val undone = record.undo(change, clock.instant()) ?: return tellNotSaved()
                 store { dogs.change(ready.session, dogId, change.setting, undone) }
             }
+            is PlanChange.SharesAhead -> {
+                val undone = record.undo(change, ready.shown.date, clock.instant()) ?: return tellNotSaved()
+                store { dogs.change(ready.session, dogId, change.setting, undone) }
+            }
             is PlanChange.ByWeight -> {
                 val undone = record.undo(change) ?: return tellNotSaved()
                 store { dogs.change(ready.session, dogId, undone) }

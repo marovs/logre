@@ -59,7 +59,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
 
-private const val OLDEST_YEARS = 30
+private const val OLDEST_YEARS = 30L
 
 @Composable
 internal fun Field(
@@ -237,6 +237,7 @@ internal fun DateField(
     today: LocalDate,
     onChange: (LocalDate) -> Unit,
     problem: String? = null,
+    days: ClosedRange<LocalDate> = today.minusYears(OLDEST_YEARS).withDayOfYear(1)..today,
 ) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val shown = date?.let(::day) ?: stringResource(R.string.choose_date)
@@ -246,10 +247,10 @@ internal fun DateField(
             rememberDatePickerState(
                 initialSelectedDateMillis = date?.toUtcMillis(),
                 initialDisplayedMonthMillis = (date ?: today).toUtcMillis(),
-                yearRange = today.year - OLDEST_YEARS..today.year,
+                yearRange = days.start.year..days.endInclusive.year,
                 selectableDates =
                     object : SelectableDates {
-                        override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today.toUtcMillis()
+                        override fun isSelectableDate(utcTimeMillis: Long) = dateFromUtcMillis(utcTimeMillis) in days
                     },
             )
         DatePickerDialog(

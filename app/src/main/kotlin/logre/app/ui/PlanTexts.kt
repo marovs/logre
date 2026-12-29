@@ -23,7 +23,9 @@ import logre.domain.dog.Setting
 import logre.domain.dog.TreatShare
 import logre.domain.food.DayPlan
 import logre.domain.food.Estimate
+import logre.domain.food.Food
 import logre.domain.food.NotCalculatedReason
+import logre.domain.food.changeOn
 import logre.domain.food.served
 import java.time.LocalDate
 
@@ -103,6 +105,7 @@ internal fun amount(amount: Amount): String =
 internal fun WhyThisMuch(
     record: DogRecord,
     plan: DayPlan.Calculated,
+    today: LocalDate,
 ) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.why_this_much)
@@ -110,7 +113,7 @@ internal fun WhyThisMuch(
     CardTextButton(title, { isOpen = true })
     if (isOpen) {
         LogreDialog(title, close, confirm = { DialogButton(stringResource(R.string.close), close) }) {
-            for (line in reasons(record, plan)) Text(line)
+            for (line in reasons(record, plan, today)) Text(line)
         }
     }
 }
@@ -119,6 +122,7 @@ internal fun WhyThisMuch(
 private fun reasons(
     record: DogRecord,
     plan: DayPlan.Calculated,
+    today: LocalDate,
 ): List<String> =
     buildList {
         val stage = plan.settings.lifeStage
@@ -146,6 +150,10 @@ private fun reasons(
         if (plan.treatKcal > 0) {
             add(stringResource(R.string.why_treats, plan.settings.treatShare.percent, kcal(plan.treatKcal)))
         }
+        plan.settings.foodMix?.changeOn(today)?.let { change ->
+            add(stringResource(R.string.label_and_value, title(change, record.foods), step(change.step)))
+            if (change.percent > 0) add(takenOver(change, record.foods))
+        }
         for (food in record.served(plan.foods)) {
             add(stringResource(R.string.why_food, food.name, food.kcalPerKg, food.grams))
         }
@@ -167,11 +175,14 @@ internal fun stage(stage: LifeStage?): String =
     }
 
 @Composable
-internal fun described(setting: Setting): String {
+internal fun described(
+    setting: Setting,
+    foods: List<Food> = emptyList(),
+): String {
     val text =
         when (val value = setting.value) {
             is Amount -> amount(value)
-            is FoodMix -> stringResource(R.string.change_shares_of)
+            is FoodMix -> described(value, foods)
             LifeStage.Puppy -> stringResource(R.string.change_puppy)
             is LifeStage.Adult -> stringResource(R.string.change_adult, kilos(value.targetGrams))
             is AdultWeight -> stringResource(R.string.change_adult_weight, kilos(value))

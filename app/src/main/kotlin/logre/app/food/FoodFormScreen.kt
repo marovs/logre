@@ -35,6 +35,12 @@ fun FoodFormScreen(
         FoodForm.Kind.SHARES -> SharesForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
         FoodForm.Kind.MEALS -> MealsForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
         FoodForm.Kind.AMOUNT -> AmountForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        FoodForm.Kind.START_CHANGE ->
+            StartChangeForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        FoodForm.Kind.CHANGE_DAYS ->
+            ChangeDaysForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        FoodForm.Kind.STOP_CHANGE ->
+            StopChangeForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
     }
 }
 

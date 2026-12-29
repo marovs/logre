@@ -16,6 +16,7 @@ import logre.domain.food.Estimate
 import logre.domain.food.ServedFood
 import logre.domain.food.isUnusual
 import logre.domain.food.served
+import logre.domain.food.sharesChangedOn
 import logre.domain.food.uses
 import logre.domain.food.with
 import java.io.Serializable
@@ -55,6 +56,7 @@ enum class NoLessFood {
     NOTHING_TO_COMPARE_WITH,
     FAR_ABOVE,
     AT_THE_LIMIT,
+    FOOD_CHANGED_LATELY,
 }
 
 private fun Double.toPercent() = (this * 100).roundToInt()
@@ -68,7 +70,7 @@ fun DogRecord.poorAppetite(
     today: LocalDate,
 ): PoorAppetite? {
     val plan = plan(today) as? DayPlan.Calculated ?: return null
-    val changed = planChangedAt()?.atZone(householdZone)?.toLocalDate() ?: return null
+    val changed = planChangedAt(today)?.atZone(householdZone)?.toLocalDate() ?: return null
     val left =
         (1..APPETITE_DAYS)
             .map { today.minusDays(it) }
@@ -81,6 +83,7 @@ fun DogRecord.poorAppetite(
         buildSet {
             val isTooMuch = poor.average().toPercent() > TOO_MUCH_LESS_PERCENT
             if (isTooMuch) add(NoLessFood.TOO_MUCH_LEFT)
+            if ((0..APPETITE_DAYS).any { sharesChangedOn(today.minusDays(it)) }) add(NoLessFood.FOOD_CHANGED_LATELY)
             addAll(weightReasons(plan, today))
             val estimate = plan.estimate
             when {
@@ -103,9 +106,9 @@ fun DogRecord.poorAppetite(
 }
 
 /** When a person last changed what the plan is made of. A weight isn't counted, because it is no choice. */
-private fun DogRecord.planChangedAt(): Instant? {
+private fun DogRecord.planChangedAt(today: LocalDate): Instant? {
     val choices = settings.filter { it.value !is AdultWeight && it.value !is MealSlots }.map { it.updatedAt }
-    return (choices + foods.filter { uses(it.id) }.map { it.updatedAt }).maxOrNull()
+    return (choices + foods.filter { uses(it.id, today) }.map { it.updatedAt }).maxOrNull()
 }
 
 /**

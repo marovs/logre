@@ -149,6 +149,12 @@ sealed interface FoodChange : Serializable {
 
     fun percentOn(date: LocalDate): Double
 
+    /** The same in whole percent, and never less, so that the new food doesn't go back when the plan is changed. */
+    fun wholePercentOn(date: LocalDate): Int
+
+    /** Whether the dog gets only the new food that day. */
+    fun isDoneOn(date: LocalDate): Boolean
+
     data class Running(
         override val toFoodId: String,
         val startsOn: LocalDate,
@@ -156,11 +162,18 @@ sealed interface FoodChange : Serializable {
         val fromPercent: Int = 0,
     ) : FoodChange {
         override val isValid get() = days >= 1 && fromPercent in 0..100
+        val lastDay: LocalDate get() = startsOn.plusDays(days - 1L)
 
-        override fun percentOn(date: LocalDate): Double {
-            val day = (ChronoUnit.DAYS.between(startsOn, date) + 1).coerceIn(0, days.toLong())
-            return fromPercent + (100 - fromPercent) * day.toDouble() / days
-        }
+        private fun dayOn(date: LocalDate) =
+            (ChronoUnit.DAYS.between(startsOn, date) + 1).coerceIn(0, days.toLong()).toInt()
+
+        override fun percentOn(date: LocalDate): Double =
+            fromPercent + (100 - fromPercent) * dayOn(date).toDouble() / days
+
+        override fun wholePercentOn(date: LocalDate) =
+            fromPercent + Math.ceilDiv((100 - fromPercent) * dayOn(date), days)
+
+        override fun isDoneOn(date: LocalDate) = date >= lastDay
     }
 
     data class Paused(
@@ -170,6 +183,10 @@ sealed interface FoodChange : Serializable {
         override val isValid get() = holdPercent in 0..100
 
         override fun percentOn(date: LocalDate): Double = holdPercent.toDouble()
+
+        override fun wholePercentOn(date: LocalDate) = holdPercent
+
+        override fun isDoneOn(date: LocalDate) = holdPercent == 100
     }
 }
 
@@ -208,6 +225,8 @@ internal fun List<Setting>.adultWeightInForce(): Setting? =
 
 internal fun List<Setting>.amountInForce(): Setting? =
     filter { it.deletedAt == null && it.value is Amount }.maxWithOrNull(oldestFirst)
+
+internal fun List<Setting>.newestFoodMix(): FoodMix? = filter { it.deletedAt == null }.newest<FoodMix>()
 
 internal fun List<Setting>.newestMealSlots(): MealSlots? = filter { it.deletedAt == null }.newest<MealSlots>()
 

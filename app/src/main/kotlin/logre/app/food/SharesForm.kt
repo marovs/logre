@@ -15,9 +15,9 @@ import logre.app.ui.FormMistake
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.rememberTyped
-import logre.domain.dog.DogRecord
 import logre.domain.food.FoodMixDraft
 import logre.domain.food.FoodMixProblem
+import logre.domain.food.changeOn
 import logre.domain.food.check
 import logre.domain.food.problem
 import logre.domain.food.toFoodMixDraft
@@ -31,11 +31,11 @@ internal fun SharesForm(
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val typed = rememberTyped { form.before.toFoodMixDraft() }
+    val typed = rememberTyped { form.before.toFoodMixDraft(form.openedOn) }
     var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
-    val isFoodDeleted = problem == null && now != null && draft.check(now.record) == null
+    val isFoodDeleted = problem == null && now != null && draft.check(now.record, now.today) == null
     FoodPage(
         stringResource(R.string.change_shares),
         form,
@@ -47,7 +47,7 @@ internal fun SharesForm(
         },
         onTryAgain,
         onClose,
-        value = { shares(it) },
+        value = { mixText(it, now?.today ?: form.openedOn) },
         isWrong = isFoodDeleted || (isChecked && problem != null),
     ) {
         Text(stringResource(R.string.shares_help))
@@ -66,7 +66,29 @@ internal fun SharesForm(
             }
         }
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
-        Preview(now) { record -> draft.check(record)?.let { record.with(it) } }
+        now?.record?.foodMix?.changeOn(now.today)?.let { change ->
+            val from =
+                form.before.foods
+                    .find { it.id == change.fromId }
+                    ?.name
+                    .orEmpty()
+            val to =
+                now.record.foods
+                    .find { it.id == change.toId }
+                    ?.name
+                    .orEmpty()
+            val goesOn = draft.check(now.record, now.today)?.changeOn(now.today) != null
+            if (problem == null) {
+                Text(
+                    stringResource(
+                        if (goesOn) R.string.shares_change_goes_on else R.string.shares_change_ends,
+                        from,
+                        to,
+                    ),
+                )
+            }
+        }
+        Preview(now) { record -> now?.let { draft.check(record, it.today) }?.let { record.with(it) } }
         if (isFoodDeleted) FormMistake(stringResource(R.string.stopped_food_deleted))
         if (isChecked && problem != null) {
             FormMistake(
@@ -81,13 +103,3 @@ internal fun SharesForm(
         }
     }
 }
-
-@Composable
-private fun shares(record: DogRecord): String =
-    record.foodMix
-        ?.parts
-        .orEmpty()
-        .map { part ->
-            val name = record.foods.find { it.id == part.foodId }?.name ?: stringResource(R.string.weight_is_deleted)
-            stringResource(R.string.name_and_share, name, part.percent)
-        }.joinToString()

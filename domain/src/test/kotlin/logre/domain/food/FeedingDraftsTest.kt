@@ -101,25 +101,25 @@ class FeedingDraftsTest {
         assertEquals(FoodMixProblem.SUM, problem("", ""))
         assertEquals(FoodMixProblem.NUMBER, problem("70", "x"))
         assertEquals(FoodMixProblem.TOO_MANY, problem("20", "20", "20", "20", "20"))
-        assertEquals(dryAndWet, puppy.toFoodMixDraft().check(puppy))
-        assertNull(FoodMixDraft(mapOf("dry" to "70", "gone" to "30")).check(puppy))
+        assertEquals(dryAndWet, puppy.toFoodMixDraft(today).check(puppy, today))
+        assertNull(FoodMixDraft(mapOf("dry" to "70", "gone" to "30")).check(puppy, today))
     }
 
     @Test
     fun `changing shares keeps a food change that is under way`() {
         val change = FoodChange.Paused("wet", 20)
         val changing = puppy.with(FoodMix(listOf(FoodPart("dry", 100, change))))
-        val mix = FoodMixDraft(mapOf("dry" to "80", "wet" to "20")).check(changing)
+        val mix = FoodMixDraft(mapOf("dry" to "80", "wet" to "20")).check(changing, today)
         assertEquals(FoodMix(listOf(FoodPart("dry", 80, change), FoodPart("wet", 20))), mix)
     }
 
     @Test
     fun `a deleted food leaves the shares, so that the plan can be mended`() {
         val without = puppy.copy(foods = puppy.foods.map { if (it.id == "wet") it.copy(deleted = true) else it })
-        assertEquals(mapOf("dry" to "70"), without.toFoodMixDraft().shares)
-        assertEquals(FoodMixProblem.SUM, without.toFoodMixDraft().problem())
-        assertTrue(without.uses("wet"))
-        assertFalse(without.uses("other"))
+        assertEquals(mapOf("dry" to "70"), without.toFoodMixDraft(today).shares)
+        assertEquals(FoodMixProblem.SUM, without.toFoodMixDraft(today).problem())
+        assertTrue(without.uses("wet", today))
+        assertFalse(without.uses("other", today))
     }
 
     @Test

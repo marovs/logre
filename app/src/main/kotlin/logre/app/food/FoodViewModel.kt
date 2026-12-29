@@ -45,19 +45,25 @@ import logre.domain.dog.asItCame
 import logre.domain.dog.foodChangedBy
 import logre.domain.dog.settingChangedBy
 import logre.domain.food.AmountDraft
+import logre.domain.food.ChangeDaysDraft
 import logre.domain.food.Food
+import logre.domain.food.FoodChangeDraft
 import logre.domain.food.FoodDraft
 import logre.domain.food.FoodMixDraft
 import logre.domain.food.MealSlotsDraft
 import logre.domain.food.PlanChange
+import logre.domain.food.StopChangeDraft
 import logre.domain.food.Undoable
+import logre.domain.food.cancelledChange
 import logre.domain.food.check
 import logre.domain.food.isUndone
 import logre.domain.food.mixForFirstFood
+import logre.domain.food.pausedChange
 import logre.domain.food.savedMealSlots
 import logre.domain.food.undo
 import logre.domain.food.undoable
 import logre.domain.food.uses
+import logre.domain.food.with
 import java.io.Serializable
 import java.time.Clock
 import java.time.Instant
@@ -105,6 +111,7 @@ data class FoodForm(
     val session: Session,
     /** What the person was shown when they opened the form. It only tells what they changed, not how things are. */
     val before: DogRecord,
+    val openedOn: LocalDate,
     /** Null for a new food, and when the form is about something else. */
     val food: Food? = null,
     /** What this person's own changes were built on, and are back at if they are never stored. */
@@ -114,7 +121,7 @@ data class FoodForm(
     /** Becomes the ID of a new food, so that the same form can't add two. */
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
-    enum class Kind { FOOD, SHARES, MEALS, AMOUNT }
+    enum class Kind { FOOD, SHARES, MEALS, AMOUNT, START_CHANGE, CHANGE_DAYS, STOP_CHANGE }
 
     /** The person has pressed save once, and been told what has changed. */
     val isWarned: Boolean get() = edited(seen) != edited(before)
@@ -123,7 +130,7 @@ data class FoodForm(
     fun edited(record: DogRecord): Any? =
         when (kind) {
             Kind.FOOD -> record.foods.find { it.id == food?.id }?.unstamped()
-            Kind.SHARES -> record.foodMix
+            Kind.SHARES, Kind.START_CHANGE, Kind.CHANGE_DAYS, Kind.STOP_CHANGE -> record.foodMix
             Kind.MEALS -> record.savedMealSlots
             Kind.AMOUNT -> record.amount
         }
@@ -133,7 +140,8 @@ data class FoodForm(
         if (edited(now) == edited(before)) return null
         return when (kind) {
             Kind.FOOD -> food?.let { now.foodChangedBy(before, under, session.uid, it.id) }
-            Kind.SHARES -> now.settingChangedBy(before, under, session.uid) { it is FoodMix }
+            Kind.SHARES, Kind.START_CHANGE, Kind.CHANGE_DAYS, Kind.STOP_CHANGE ->
+                now.settingChangedBy(before, under, session.uid) { it is FoodMix }
             Kind.MEALS -> now.settingChangedBy(before, under, session.uid) { it is MealSlots }
             Kind.AMOUNT -> now.settingChangedBy(before, under, session.uid) { it is Amount }
         }
@@ -171,6 +179,18 @@ interface FoodActions {
     fun undo(
         dogId: String,
         change: PlanChange,
+    )
+
+    /** Keeps today's shares until somebody resumes the food change. Stores nothing when it isn't as it was [shown]. */
+    fun pauseChange(
+        dogId: String,
+        shown: FoodMix,
+    )
+
+    /** Takes back a food change that hasn't begun. */
+    fun cancelChange(
+        dogId: String,
+        shown: FoodMix,
     )
 
     /** Somebody has read the bag again, and it says the same. Does nothing when its figures are being replaced. */
@@ -274,6 +294,7 @@ class FoodViewModel(
                 kind,
                 ready.session,
                 record,
+                ready.today,
                 food?.let { record.latest(it) },
                 ready.under,
                 id = dogs.newId(),
@@ -305,7 +326,20 @@ class FoodViewModel(
         closeForm()
     }
 
-    fun save(draft: FoodMixDraft) = saveSetting({ it.foodMix }) { _, now -> draft.check(now) }
+    fun save(draft: FoodMixDraft) = saveMix { now, today -> draft.check(now, today) }
+
+    fun save(draft: FoodChangeDraft) = saveMix { now, today -> draft.check(now, today) }
+
+    fun save(draft: ChangeDaysDraft) = saveMix { now, today -> draft.check(now, today) }
+
+    fun save(draft: StopChangeDraft) = saveMix { now, today -> draft.check(now, today) }
+
+    /** The steps follow the date, so nothing is stored in the moment when another day than the one shown has begun. */
+    private fun saveMix(checked: (DogRecord, LocalDate) -> FoodMix?) =
+        saveSetting({ it.foodMix }) { form, now ->
+            val today = clock.today(form.session)
+            if (today == (state.value as? FoodState.Ready)?.today) checked(now, today) else null
+        }
 
     fun save(draft: MealSlotsDraft) = saveSetting({ it.savedMealSlots }) { _, _ -> draft.check() }
 
@@ -335,10 +369,36 @@ class FoodViewModel(
             when (change) {
                 is PlanChange.BySetting -> change.setting to record.undo(change, clock.today(ready.session), now)
                 is PlanChange.MealsTomorrow -> change.setting to record.undo(change, now)
+                is PlanChange.SharesAhead ->
+                    change.setting to record.undo(change, clock.today(ready.session), now)
                 else -> return
             }
         if (undone == null) return tellNotSaved()
         store { dogs.change(ready.session, dogId, setting, undone) }
+    }
+
+    override fun pauseChange(
+        dogId: String,
+        shown: FoodMix,
+    ) = change(dogId, shown) { record, today -> record.pausedChange(today) }
+
+    override fun cancelChange(
+        dogId: String,
+        shown: FoodMix,
+    ) = change(dogId, shown) { record, today -> record.cancelledChange(today) }
+
+    private fun change(
+        dogId: String,
+        shown: FoodMix,
+        changed: (DogRecord, LocalDate) -> FoodMix?,
+    ) {
+        lastChangeRefused.value = false
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
+        val mix = changed(record.with(shown), ready.today)
+        if (mix != null && record.foodMix == mix) return
+        val isAsShown = record.foodMix == shown && ready.today == clock.today(ready.session)
+        if (mix == null || !isAsShown) return tellNotSaved()
+        store { dogs.addSetting(ready.session, dogId, mix) }
     }
 
     override fun confirmBag(
@@ -360,7 +420,7 @@ class FoodViewModel(
     ) {
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
-        if (deleted && record.uses(shown.id)) return tellNotSaved()
+        if (deleted && record.uses(shown.id, ready.today)) return tellNotSaved()
         store { dogs.saveFood(ready.session, dogId, shown, shown.copy(deleted = deleted)) }
     }
 

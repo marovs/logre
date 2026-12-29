@@ -3,6 +3,8 @@
 <resources>
     <string name="sample_dog" translatable="false">Fido</string>
     <string name="sample_person" translatable="false">Alexandra-Marie</string>
+    <string name="sample_old_food" translatable="false">Old test food</string>
+    <string name="sample_new_food" translatable="false">Puppy test food with a long name</string>
     <string name="sample_given">Given 07:05 by Bo</string>
     <string name="sample_not_logged">Not logged</string>
     <string name="sample_fed_you">Last fed 12:10 by you</string>
