@@ -3,9 +3,12 @@ package logre.app
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,6 +106,7 @@ private val LIMIT = 30.seconds
 /** Shuts the phones down after each test. Android allows an app 100 network callbacks, and every phone holds some. */
 class Phones : ExternalResource() {
     private val open = mutableListOf<Phone>()
+    private val viewModels = ViewModelStore()
 
     fun create(
         firestorePort: Int = Backend.FIRESTORE_PORT,
@@ -127,7 +131,16 @@ class Phones : ExternalResource() {
         return Phone(phone.auth, firestore, phone.saved, phone.contacts, phone.localCopy).also { open += it }
     }
 
-    override fun after() = runBlocking { for (phone in open) phone.firestore.terminate().await() }
+    /** One that is left open reads on for a while, and crashes the app if it reads anew after its phone is shut down. */
+    fun <T : ViewModel> closeAfterTest(viewModel: T): T =
+        viewModel.also { viewModels.put(UUID.randomUUID().toString(), it) }
+
+    fun closeViewModels() = runBlocking(Dispatchers.Main) { viewModels.clear() }
+
+    override fun after() {
+        closeViewModels()
+        runBlocking { for (phone in open) phone.firestore.terminate().await() }
+    }
 }
 
 fun newFile(type: String): File =
