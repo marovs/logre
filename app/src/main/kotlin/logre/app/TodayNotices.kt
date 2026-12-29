@@ -63,7 +63,7 @@ internal fun Changes(
     if (before != null && now != null) {
         Text(stringResource(R.string.food_before_all, foods(before), foods(shown.record.served(now.foods))))
     }
-    for (change in shown.changes) key(change.id, shown.record.weights) { Change(state, shown, change, actions, onDogs) }
+    for (change in shown.changes) key(change.id, shown.record) { Change(state, shown, change, actions, onDogs) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -80,6 +80,8 @@ private fun Change(
         when (change) {
             is PlanChange.MealsTomorrow -> R.string.meals_changed
             is PlanChange.WeightChanged -> R.string.a_weight_changed
+            is PlanChange.SettingChanged -> R.string.a_setting_changed
+            is PlanChange.BySetting -> if (change.isFoodChanged) R.string.food_changed else R.string.a_setting_changed
             else -> R.string.food_changed
         }
     Notice(stringResource(title)) {
@@ -88,11 +90,13 @@ private fun Change(
         when (change) {
             is PlanChange.BySetting -> {
                 isUndone = change.setting.deletedAt != null
+                canUndo = shown.record.undo(change, shown.date, change.at) != null
                 Text(described(change.setting))
-                BeforeAndAfter(stringResource(R.string.per_day_without_change, foods(change.before)), change.after)
+                BeforeAndAfter(beforeSetting(change), change.after)
             }
             is PlanChange.MealsTomorrow -> {
                 isUndone = change.setting.deletedAt != null
+                canUndo = shown.record.undo(change, change.at) != null
                 for (slot in change.meals.slots) {
                     Text(
                         stringResource(
@@ -115,6 +119,13 @@ private fun Change(
                 Text(stringResource(R.string.weight_changed, kilos(change.weight.grams)))
                 Text(stringResource(R.string.used_before_unknown))
             }
+            is PlanChange.SettingChanged -> {
+                isUndone = false
+                canUndo = false
+                Text(described(change.setting))
+                Text(stringResource(R.string.food_before_unknown))
+                if (shown.plan is DayPlan.Calculated) Text(stringResource(R.string.check_amounts))
+            }
             is PlanChange.FoodCorrected -> {
                 isUndone = false
                 canUndo = false
@@ -127,7 +138,7 @@ private fun Change(
                 OutlinedButton(onClick = { actions.undo(dog.id, change) }) {
                     Text(stringResource(if (isUndone) R.string.restore else R.string.undo))
                 }
-            } else if (change is PlanChange.ByWeight || change is PlanChange.WeightChanged) {
+            } else if (change !is PlanChange.FoodCorrected) {
                 OpenDog(dog, onDogs)
             }
             TextButton(onClick = { actions.close(change) }) { Text(stringResource(R.string.close)) }
@@ -143,6 +154,17 @@ private fun WeightEvent.text() =
         WeightEvent.REFUSED -> R.string.weight_marked_wrong
         WeightEvent.CORRECTED_OR_RESTORED -> R.string.weight_changed
     }
+
+@Composable
+private fun beforeSetting(change: PlanChange.BySetting): String {
+    val before = change.before
+    return when {
+        before == null && change.isKeptByLater -> stringResource(R.string.no_amounts_before_change)
+        before == null -> stringResource(R.string.no_amounts_without_change)
+        change.isKeptByLater -> stringResource(R.string.per_day_before_change, foods(before))
+        else -> stringResource(R.string.per_day_without_change, foods(before))
+    }
+}
 
 @Composable
 private fun withUsedBefore(change: PlanChange.ByWeight): String {

@@ -291,6 +291,12 @@
     <string name="meals_changed">Other meals from tomorrow</string>
     <string name="changed_by">Changed by %1$s</string>
     <string name="per_day_without_change">Per day without this change: %1$s</string>
+    <string name="per_day_before_change">Per day before this change: %1$s</string>
+    <string name="no_amounts_without_change">No amounts can be calculated without this change.</string>
+    <string name="no_amounts_before_change">No amounts were calculated before this change.</string>
+    <string name="a_setting_changed">A setting has changed</string>
+    <string name="food_before_unknown">It isn\'t known what the dog got before.</string>
+    <string name="check_amounts">Check that the amounts look right.</string>
     <string name="per_day_with_weight_before">Per day with %1$s, the weight used before: %2$s</string>
     <string name="no_weight_used_before">No weight was used before this.</string>
     <string name="no_amounts_with_weight_before">No amounts can be calculated with %1$s, the weight used before.</string>

@@ -100,7 +100,7 @@ class PlanChangeTest {
     @Test
     fun `undone settings and deleted weights are put back when looking at what it was before`() {
         val old = setting(Amount.Calculated(-10), dayOld(70))
-        val before = puppy.plus(old).plus(weight(3_900, dayOld(91), id = "new"))
+        val before = puppy.plus(old).plus(weight(3_900, dayOld(88), id = "new"))
         val undone = before.settings.map { if (it == old) it.copy(deletedAt = hourAgo, updatedAt = hourAgo) else it }
         val after = before.copy(settings = undone).does(before.weighing("new").copy(deleted = true), hourAgo)
         assertEquals(2, after.changes().size)
@@ -118,10 +118,13 @@ class PlanChangeTest {
     }
 
     @Test
-    fun `nothing is claimed about before when the adult weight decided which weight was used`() {
-        val range = puppy.plus(setting(AdultWeight(8_000, 9_000), hourAgo)).does(weight(3_900, hourAgo), hourAgo)
-        assertEquals(2, range.changes().size)
-        assertNull(range.foodsBefore(range.changes(), today, now))
+    fun `nothing is claimed about before when an old weight and the adult weight have both changed`() {
+        val range = puppy.plus(setting(AdultWeight(8_000, 9_000), hourAgo - Duration.ofHours(1)))
+        val corrected = range.does(range.weights.single().copy(grams = 3_900), hourAgo)
+        assertEquals(2, corrected.changes().size)
+        assertNull(corrected.foodsBefore(corrected.changes(), today, now))
+        val logged = range.does(weight(3_900, hourAgo), hourAgo)
+        assertEquals(puppy.foodsOf(), logged.foodsBefore(logged.changes(), today, now))
     }
 
     @Test

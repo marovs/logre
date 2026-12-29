@@ -37,7 +37,6 @@ import logre.domain.PlanChange
 import logre.domain.PoorAppetite
 import logre.domain.Resolution
 import logre.domain.ServedFood
-import logre.domain.Setting
 import logre.domain.ShownMeal
 import logre.domain.adultWeightQuestions
 import logre.domain.answered
@@ -52,7 +51,6 @@ import logre.domain.poorAppetite
 import logre.domain.recentChanges
 import logre.domain.unansweredBefore
 import logre.domain.undo
-import logre.domain.undone
 import logre.domain.yesterdaysMeals
 import java.io.Serializable
 import java.time.Clock
@@ -392,21 +390,21 @@ class TodayViewModel(
         val ready = state.value as? TodayState.Ready ?: return
         val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
         when (change) {
-            is PlanChange.BySetting -> undo(ready.session, dogId, change.setting)
-            is PlanChange.MealsTomorrow -> undo(ready.session, dogId, change.setting)
+            is PlanChange.BySetting -> {
+                val undone = record.undo(change, ready.shown.date, clock.instant()) ?: return tellNotSaved()
+                store { dogs.change(ready.session, dogId, change.setting, undone) }
+            }
+            is PlanChange.MealsTomorrow -> {
+                val undone = record.undo(change, clock.instant()) ?: return tellNotSaved()
+                store { dogs.change(ready.session, dogId, change.setting, undone) }
+            }
             is PlanChange.ByWeight -> {
                 val undone = record.undo(change) ?: return tellNotSaved()
                 store { dogs.change(ready.session, dogId, undone) }
             }
-            is PlanChange.WeightChanged, is PlanChange.FoodCorrected -> Unit
+            is PlanChange.WeightChanged, is PlanChange.SettingChanged, is PlanChange.FoodCorrected -> Unit
         }
     }
-
-    private fun undo(
-        session: Session,
-        dogId: String,
-        setting: Setting,
-    ) = store { dogs.change(session, dogId, setting, setting.undone(clock.instant())) }
 
     override fun close(change: PlanChange) {
         viewModelScope.launch { closedNotices.close(change.id) }

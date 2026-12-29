@@ -542,6 +542,7 @@ class TodayViewModelTest {
             dogs.addSetting(session, "Ada", Amount.Calculated(-10))
             runCurrent()
             val change = assertIs<PlanChange.BySetting>(viewModel.day().changes.single())
+            clock.now += Duration.ofMinutes(1)
             viewModel.undo("Ada", change)
             runCurrent()
             assertEquals(before, viewModel.breakfast().planned)
@@ -554,6 +555,36 @@ class TodayViewModelTest {
             viewModel.close(undone)
             runCurrent()
             assertEquals(emptyList(), viewModel.day().changes)
+        }
+
+    @Test
+    fun `an amount that was saved again keeps the first notice, and can't be undone from it`() =
+        runTest {
+            val viewModel = open()
+            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            runCurrent()
+            val first = assertIs<PlanChange.BySetting>(viewModel.day().changes.single())
+            clock.now += Duration.ofMinutes(1)
+            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            runCurrent()
+            assertEquals(
+                first.id,
+                viewModel
+                    .day()
+                    .changes
+                    .single()
+                    .id,
+            )
+            val planned = viewModel.breakfast().planned
+            viewModel.undo("Ada", first)
+            runCurrent()
+            assertEquals(planned, viewModel.breakfast().planned)
+            assertTrue(
+                dogs.records.value
+                    .single()
+                    .settings
+                    .none { it.deletedAt != null },
+            )
         }
 
     @Test
