@@ -61,7 +61,7 @@ fun HouseholdContent(
     scroll =
         rememberPageScroll(
             warns = problem != null || (state as? HouseholdState.Ready)?.incomplete == true,
-            isOld = (state as? HouseholdState.Ready)?.current == false,
+            warnsAtOnce = (state as? HouseholdState.Ready)?.current == false,
         ),
 ) {
     when (state) {

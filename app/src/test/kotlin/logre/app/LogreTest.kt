@@ -530,11 +530,14 @@ class LogreTest {
         compose.onNode(shown).assertIsDisplayed()
     }
 
-    private fun waitForContactToBeMissed(contact: () -> Contact?) {
-        repeat(10) {
+    private fun passSeconds(seconds: Int) =
+        repeat(seconds) {
             clock.now = clock.now.plusSeconds(1)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         }
+
+    private fun waitForContactToBeMissed(contact: () -> Contact?) {
+        passSeconds(10)
         waitFor { contact() is Contact.NotUpToDate }
     }
 
@@ -602,6 +605,40 @@ class LogreTest {
         compose.onNodeWithText(text(R.string.no_messages)).assertIsDisplayed()
         compose.waitForIdle()
         assertTrue(placeOf(text(R.string.food_and_meals)) > scrolled)
+    }
+
+    /** The person may be on the way to *Given* when it turns out that the phone isn't up to date. */
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun todayNeverGoesToTheTopAfterItHasOpened() {
+        fun contact() = (today.state.value as? TodayState.Ready)?.contact
+
+        fun given() = compose.onAllNodes(hasText(text(R.string.mark_given)))
+        show()
+        val last = given().fetchSemanticsNodes().lastIndex
+        given()[last].performScrollTo()
+        meals.isCurrent.value = false
+        waitFor { contact() is Contact.Checking }
+        passSeconds(3)
+        choose(Part.HOUSEHOLD)
+        choose(Part.TODAY)
+        assertTrue("${contact()}", contact() is Contact.Checking)
+        val button = given()[last].fetchSemanticsNode().boundsInWindow
+        var waited = 0
+        while (contact() !is Contact.NotUpToDate && waited++ < 10) passSeconds(1)
+        assertTrue("${contact()}", contact() is Contact.NotUpToDate)
+        compose.waitForIdle()
+        assertEquals(button, given()[last].fetchSemanticsNode().boundsInWindow)
+        touch(given()[last])
+        val shown = checkNotNull((today.state.value as TodayState.Ready).shown)
+        assertEquals(
+            listOf(last),
+            shown.meals.indices.filter {
+                shown.meals[it]
+                    .meal.entries
+                    .isNotEmpty()
+            },
+        )
     }
 
     @Test

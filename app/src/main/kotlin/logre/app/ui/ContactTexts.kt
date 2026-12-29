@@ -1,7 +1,6 @@
 package logre.app.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -131,12 +130,12 @@ internal fun ContactLine(
 @Composable
 internal fun PageWithContact(
     modifier: Modifier,
-    scroll: ScrollState,
+    scroll: PageScroll,
     line: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
-) = Column(modifier.fillMaxSize().verticalScroll(scroll)) {
+) = Column(modifier.fillMaxSize().verticalScroll(scroll.state)) {
     line()
-    GuardedColumn(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), content)
+    GuardedColumn(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), scroll, content)
 }
 
 /** The time, with the day when it isn't today. */

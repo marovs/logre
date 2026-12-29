@@ -26,12 +26,17 @@ import androidx.compose.ui.unit.IntSize
 /** How long a person may take to notice that something has changed under their finger. */
 internal val LocalMillisToReact = staticCompositionLocalOf { 700L }
 
-/** The list that the guarded cards are in. Places are measured in it, so that scrolling is no movement. */
-internal class CardList {
+/**
+ * The list that the guarded cards are in. Places are measured in it, so that scrolling is no movement, unless it was
+ * the page that moved by itself.
+ */
+internal class CardList(
+    private val scroll: PageScroll? = null,
+) {
     var coordinates: LayoutCoordinates? = null
-    var uncoveredAt = 0L
-        private set
+    val changedAt get() = maxOf(uncoveredAt, scroll?.movedAt ?: 0)
 
+    private var uncoveredAt = 0L
     private var isInFront = true
     private var refusedBehindAt: Long? = null
     private var size: IntSize? = null
@@ -71,8 +76,11 @@ internal class CardList {
 private val LocalCardList = staticCompositionLocalOf<CardList?> { null }
 
 @Composable
-internal fun GuardedCards(content: @Composable (CardList) -> Unit) {
-    val cards = remember { CardList() }
+internal fun GuardedCards(
+    scroll: PageScroll? = null,
+    content: @Composable (CardList) -> Unit,
+) {
+    val cards = remember(scroll) { CardList(scroll) }
     val isInFront = LocalWindowInfo.current.isWindowFocused
     SideEffect { cards.isInFront(isInFront) }
     CompositionLocalProvider(LocalCardList provides cards) { content(cards) }
@@ -83,8 +91,9 @@ internal fun GuardedCards(content: @Composable (CardList) -> Unit) {
 internal fun GuardedColumn(
     modifier: Modifier,
     verticalArrangement: Arrangement.Vertical,
+    scroll: PageScroll,
     content: @Composable ColumnScope.() -> Unit,
-) = GuardedCards { cards -> Column(modifier.holds(cards), verticalArrangement, content = content) }
+) = GuardedCards(scroll) { cards -> Column(modifier.holds(cards), verticalArrangement, content = content) }
 
 /** On what the list is seen through. It grows when something beside it goes away. */
 internal fun Modifier.shows(cards: CardList) = onSizeChanged(cards::isSeenThrough)
@@ -115,7 +124,7 @@ private class Guard(
         at: Long,
         millisToReact: Long,
     ): Boolean {
-        val last = maxOf(changedAt, cards?.uncoveredAt ?: 0)
+        val last = maxOf(changedAt, cards?.changedAt ?: 0)
         if (at <= last - OLDEST_TOUCH) return false
         return at < last + millisToReact || cards?.isTooSoonBehind(at, millisToReact) == true
     }

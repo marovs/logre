@@ -110,7 +110,9 @@ fun TodayContent(
 ) {
     val shown = (state as? TodayState.Ready)?.shown
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
-    val scroll = rememberPageScroll(warns = (state as? TodayState.Ready)?.contact is Contact.NotUpToDate)
+    val isOld = (state as? TodayState.Ready)?.contact is Contact.NotUpToDate
+    val page = rememberPageScroll(warnsAtOnce = isOld)
+    val scroll = page.state
     Scaffold(
         topBar = {
             TitleBar(
@@ -120,7 +122,7 @@ fun TodayContent(
             )
         },
     ) { padding ->
-        GuardedCards { cards ->
+        GuardedCards(page) { cards ->
             Column(
                 Modifier
                     .fillMaxSize()

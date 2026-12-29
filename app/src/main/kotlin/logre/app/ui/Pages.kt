@@ -1,5 +1,6 @@
 package logre.app.ui
 
+import android.os.SystemClock
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -112,26 +113,42 @@ internal fun Page(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    scroll: ScrollState = rememberScrollState(),
+    scroll: PageScroll = rememberPageScroll(),
     content: @Composable ColumnScope.() -> Unit,
 ) = Scaffold(modifier, topBar = { TitleBar(title, onBack) }) { padding ->
-    PageContent(Modifier.padding(padding), scroll, content)
+    PageContent(Modifier.padding(padding), scroll.state, content)
+}
+
+/** How far a page has been scrolled, and when it last moved by itself, which the tap guard must know. */
+internal class PageScroll(
+    val state: ScrollState,
+) {
+    var movedAt = 0L
+        private set
+
+    suspend fun toTop() {
+        if (state.value == 0 || state.isScrollInProgress) return
+        movedAt = SystemClock.uptimeMillis()
+        state.scrollTo(0)
+    }
 }
 
 /**
- * Where the page was left, but at the top when something there must be seen. [warns] may come a moment later, if the
- * page hasn't been read for a while. [isOld] counts only at once, because a page that is read again isn't sure at first.
+ * Where the page was left, but at the top when something there must be seen. [warnsAtOnce] counts only when the page
+ * opens. [warns] may also come a moment later, if the page hasn't been read for a while. Never use it where a meal is
+ * logged, because the page then moves under the finger.
  */
 @Composable
 internal fun rememberPageScroll(
-    warns: Boolean,
-    isOld: Boolean = false,
-): ScrollState {
-    val scroll = rememberScrollState()
+    warns: Boolean = false,
+    warnsAtOnce: Boolean = false,
+): PageScroll {
+    val state = rememberScrollState()
+    val scroll = remember(state) { PageScroll(state) }
     val warnsNow by rememberUpdatedState(warns)
     LaunchedEffect(scroll) {
-        val warned = isOld || withTimeoutOrNull(1.seconds) { snapshotFlow { warnsNow }.first { it } } == true
-        if (warned && !scroll.isScrollInProgress) scroll.scrollTo(0)
+        val warned = warnsAtOnce || withTimeoutOrNull(1.seconds) { snapshotFlow { warnsNow }.first { it } } == true
+        if (warned) scroll.toTop()
     }
     return scroll
 }
