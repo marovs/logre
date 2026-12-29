@@ -146,6 +146,14 @@ data class NotedWrite(
     val after: Map<String, Any?>
         get() = fields.entries.fold(before.orEmpty()) { document, (path, value) -> document.with(path, value) }
 
+    /** When its own entry in the list of what was in use before was noted. One it took over is older than itself. */
+    private val notedAt: Any?
+        get() {
+            val own = fields[listOf(UPDATED_AT)]
+            val times = (fields[USED_BEFORE] as? List<*>).orEmpty().map { (it as? Map<*, *>)?.get("at") }
+            return if (kind != Kind.CHANGE || times.isEmpty() || own in times) own else times.last()
+        }
+
     internal fun stampedAnew(now: Instant): NotedWrite {
         val old = fields[listOf(UPDATED_AT)]
         return copy(
@@ -154,7 +162,7 @@ data class NotedWrite(
                     when {
                         path.first() in STAMPED && value == old -> now
                         path == DECISION && value is Map<*, *> && value["at"] == old -> value + ("at" to now)
-                        path == USED_BEFORE -> value.movedTo(old, now)
+                        path == USED_BEFORE -> value.movedTo(notedAt, now)
                         else -> value
                     }
                 },
@@ -175,13 +183,12 @@ data class NotedWrite(
             } else {
                 this
             }
-        val oldAt = old.fields[listOf(UPDATED_AT)]
         return copy(
             fields =
                 if (path != old.path || USED_BEFORE !in fields) {
                     fields
                 } else {
-                    fields + (USED_BEFORE to fields[USED_BEFORE].movedTo(oldAt, at))
+                    fields + (USED_BEFORE to fields[USED_BEFORE].movedTo(old.notedAt, at))
                 },
             before = before.moved(),
             earlier = earlier.map { it.moved() },

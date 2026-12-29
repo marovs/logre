@@ -93,8 +93,8 @@ class PlanChangeTest {
                 .does(weight(3_900, hourAgo), hourAgo + Duration.ofMinutes(5))
         val changes = record.changes()
         assertTrue(changes.filterIsInstance<PlanChange.BySetting>().single().before != puppy.foodsOf())
-        assertEquals(puppy.foodsOf(), record.foodsBefore(changes, today))
-        assertNull(record.foodsBefore(changes.take(1), today))
+        assertEquals(puppy.foodsOf(), record.foodsBefore(changes, today, now))
+        assertNull(record.foodsBefore(changes.take(1), today, now))
     }
 
     @Test
@@ -104,24 +104,24 @@ class PlanChangeTest {
         val undone = before.settings.map { if (it == old) it.copy(deletedAt = hourAgo, updatedAt = hourAgo) else it }
         val after = before.copy(settings = undone).does(before.weighing("new").copy(deleted = true), hourAgo)
         assertEquals(2, after.changes().size)
-        assertEquals(before.foodsOf(), after.foodsBefore(after.changes(), today))
+        assertEquals(before.foodsOf(), after.foodsBefore(after.changes(), today, now))
     }
 
     @Test
     fun `nothing is claimed about before when a food was corrected or nobody noted what was in use`() {
         val two = puppy.plus(setting(Amount.Calculated(-10), hourAgo)).does(weight(3_900, hourAgo), hourAgo)
-        assertNotNull(two.foodsBefore(two.changes(), today))
+        assertNotNull(two.foodsBefore(two.changes(), today, now))
         val food = two.copy(foods = two.foods.map { it.copy(updatedAt = hourAgo) })
-        assertNull(food.foodsBefore(food.changes(), today))
+        assertNull(food.foodsBefore(food.changes(), today, now))
         val unknown = two.plus(weight(3_000, dayOld(60)).copy(changedAt = hourAgo))
-        assertNull(unknown.foodsBefore(unknown.changes(), today))
+        assertNull(unknown.foodsBefore(unknown.changes(), today, now))
     }
 
     @Test
     fun `nothing is claimed about before when the adult weight decided which weight was used`() {
         val range = puppy.plus(setting(AdultWeight(8_000, 9_000), hourAgo)).does(weight(3_900, hourAgo), hourAgo)
         assertEquals(2, range.changes().size)
-        assertNull(range.foodsBefore(range.changes(), today))
+        assertNull(range.foodsBefore(range.changes(), today, now))
     }
 
     @Test

@@ -159,7 +159,7 @@ class WeightNoticeTest {
         assertEquals(listOf("bo", "ann"), listOf(newest.by, oldest.by))
         assertEquals(first.grams(), newest.before.grams())
         assertEquals(used.grams(), oldest.before.grams())
-        assertEquals(used.grams(), second.foodsBefore(second.told(), today).grams())
+        assertEquals(used.grams(), second.foodsBefore(second.told(), today, now).grams())
     }
 
     @Test
@@ -203,7 +203,7 @@ class WeightNoticeTest {
         val usedNow = used.copy(settings = less.settings)
         val change = less.told().filterIsInstance<PlanChange.ByWeight>().single()
         assertEquals(usedNow.grams(), change.before.grams())
-        assertEquals(used.grams(), less.foodsBefore(less.told(), today).grams())
+        assertEquals(used.grams(), less.foodsBefore(less.told(), today, now).grams())
         assertEquals(usedNow.grams(), less.with(assertNotNull(less.undo(change))).grams())
     }
 
@@ -295,7 +295,7 @@ class WeightNoticeTest {
         assertEquals(5, noted.size)
         assertEquals(3_900, noted.first().grams)
         assertEquals(4_200, noted.last().grams)
-        assertEquals(used.grams(), many.foodsBefore(many.told(), today).grams())
+        assertEquals(used.grams(), many.foodsBefore(many.told(), today, now).grams())
     }
 
     private val PlanChange.ByWeight.isMistake get() = weight.id == "b" && event == WeightEvent.NEW
@@ -310,6 +310,57 @@ class WeightNoticeTest {
         assertEquals(listOf(WeightEvent.NEW, WeightEvent.DELETED), told.map { it.event })
         assertEquals(listOf("c", "b"), told.map { it.weight.id })
         assertEquals(0, told.count { it.isMistake })
+        assertEquals(listOf(94, 170), start.grams())
+        assertEquals(listOf(96, 174), right.grams())
+        assertEquals(start.grams(), right.foodsBefore(right.told(), today, now).grams())
+    }
+
+    private val oneBefore = puppy(weight(3_700, dayOld(84), id = "a"))
+    private val typoIn = oneBefore.does(weight(4_200, hoursAgo(9), id = "b"), hoursAgo(9))
+
+    @Test
+    fun `a mistake that is deleted after the right weight was logged is not told about as a new weight`() {
+        val both = typoIn.does(weight(3_900, hoursAgo(8), id = "c"), hoursAgo(8))
+        assertEquals(typoIn.grams(), both.grams())
+        val right = both.does(both.weighing("b").copy(deleted = true), hoursAgo(7), by = "bo")
+        assertEquals(listOf(96, 174), right.grams())
+        val change = right.only()
+        assertEquals(WeightEvent.DELETED, change.event)
+        assertEquals("bo", change.by)
+        assertEquals(typoIn.grams(), change.before.grams())
+        assertEquals(oneBefore.grams(), right.foodsBefore(right.told(), today, now).grams())
+    }
+
+    @Test
+    fun `when the same weight was logged twice and the first is deleted, the food is still told about`() {
+        val twice = typoIn.does(weight(4_200, hoursAgo(8), id = "c"), hoursAgo(8), by = "bo")
+        val once = twice.does(twice.weighing("b").copy(deleted = true), hoursAgo(7), by = "bo")
+        val change = once.only()
+        assertEquals(oneBefore.grams(), change.before.grams())
+        assertEquals(once.grams(), change.after.grams())
+        assertNull(once.foodsBefore(once.told(), today, now))
+    }
+
+    @Test
+    fun `a mistake that was only deleted gets no line about the food before`() {
+        val deleted = typoIn.does(typoIn.weighing("b").copy(deleted = true), hoursAgo(7))
+        assertEquals(WeightEvent.DELETED, deleted.only().event)
+        assertNull(deleted.foodsBefore(deleted.told(), today, now))
+    }
+
+    @Test
+    fun `what the food was before leaves out the changes that a person has closed, and what came before them`() {
+        val right =
+            typoIn
+                .does(weight(3_900, hoursAgo(8), id = "c"), hoursAgo(8))
+                .let { it.does(it.weighing("b").copy(deleted = true), hoursAgo(7)) }
+        val closed = right.only().id
+        val fourth = right.does(weight(4_000, hoursAgo(6), id = "d"), hoursAgo(6))
+        val last = fourth.does(weight(4_100, hoursAgo(5), id = "e"), hoursAgo(5))
+        val open = last.told().filter { it.id != closed }
+        assertEquals(2, open.size)
+        assertEquals(right.grams(), last.foodsBefore(open, today, now).grams())
+        assertEquals(oneBefore.grams(), last.foodsBefore(last.told(), today, now).grams())
     }
 
     @Test

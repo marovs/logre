@@ -107,10 +107,33 @@ class WeightHistoryTest {
                             after.used()?.grams == before.used()?.grams &&
                             steps[it - 1].record.used()?.grams != after.used()?.grams
                     }
+                if (change.event == WeightEvent.NEW && change.weight.deleted) assertEquals(1, told.size, now.text)
                 val isFull = change.weight.usedBefore?.size == 5
                 if (isTakenBack && !isFull) assertEquals(1, told.size, now.text)
             }
         }
+    }
+
+    @Test
+    fun `the food before all of it is what the dog got two days ago`() {
+        var lines = 0
+        everyMoment { steps ->
+            val now = steps.last()
+            val then = steps.lastOrNull { it.at <= now.at - Duration.ofHours(48) } ?: steps.first()
+            val told = now.told()
+            if (told.isEmpty() || now.record.weights.any { it.usedBefore?.size == 5 }) return@everyMoment
+            val before = now.record.foodsBefore(told, today, now.at)?.map { it.grams }
+            val single = told.singleOrNull()
+            val food = then.record.food()
+            if (before == null && single != null) {
+                val said = listOf(single.before, single.after).map { foods -> foods?.map { it.grams } }
+                assertTrue(food == null || food in said, now.text)
+            } else {
+                lines++
+                assertEquals(food, before, now.text)
+            }
+        }
+        assertTrue(lines > 1_000, "$lines")
     }
 
     @Test

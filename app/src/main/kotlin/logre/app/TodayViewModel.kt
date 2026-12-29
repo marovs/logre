@@ -538,7 +538,7 @@ class TodayViewModel(
             unanswered = record.unansweredBefore(date, logged),
             answered = record.answeredBefore(date.minusDays(1), logged),
             changes = changes,
-            foodsBefore = record.foodsBefore(changes, date),
+            foodsBefore = record.foodsBefore(changes, date, now),
             appetite = record.poorAppetite(logged, date),
             asksAboutAdultWeight = record.adultWeightQuestions(clock).isNotEmpty(),
         )

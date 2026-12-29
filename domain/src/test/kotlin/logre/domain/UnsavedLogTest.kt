@@ -583,6 +583,33 @@ class UnsavedLogTest {
         )
     }
 
+    @Test
+    fun `a note that was taken over gets a new time too, or a change sent days later would be told to nobody`() {
+        val lost = UnsavedLog.State.LOST
+        val yes = change(at(60), refusal.after, listOf("decision"), mapOf("use" to true, "at" to at(60)), refusal.path)
+        val moved = change(at(70), yes.after, listOf("grams"), 3_600L, refusal.path)
+        val list = listOf(noteAt(at(1)), noteAt(at(70)))
+        val logs =
+            UnsavedLogs()
+                .noted(log("no", refusal))
+                .noted(log("yes", yes))
+                .noted(log("moved", moved.with(note to list)))
+                .with("yes", lost)
+                .with("moved", lost)
+        val later = at(3 * 24 * 60)
+        val sent = logs.again("yes", later).logs.map { it.writes.single().fields[note] }
+        assertEquals(listOf(listOf(noteAt(later)), listOf(noteAt(later), noteAt(at(70)))), sent)
+        val once = logs.again("yes", later).with("yes", lost).again("yes", later.plusSeconds(60))
+        assertEquals(
+            listOf(noteAt(later.plusSeconds(60))),
+            once.logs
+                .first()
+                .writes
+                .single()
+                .fields[note],
+        )
+    }
+
     private fun noteAt(at: Instant) = mapOf("grams" to 3_900L, "by" to "ann", "at" to at)
 
     private companion object {
