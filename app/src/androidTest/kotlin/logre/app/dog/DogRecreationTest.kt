@@ -31,6 +31,7 @@ import logre.app.data.FirestoreSessions
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.newSettings
+import logre.app.ui.LogreTheme
 import logre.app.writtenAndRead
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Dog
@@ -110,7 +111,7 @@ class DogRecreationTest {
 
     private fun open() {
         viewModel = newViewModel()
-        screen.setContent { DogScreen(onBack = {}, onFood = {}, onJoin = {}, viewModel) }
+        screen.setContent { LogreTheme { DogScreen(onBack = {}, onFood = {}, onJoin = {}, viewModel) } }
     }
 
     /** The view model is lost, and what was saved has been written out and read back. */

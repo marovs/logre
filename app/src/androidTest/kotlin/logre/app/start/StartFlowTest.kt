@@ -30,6 +30,7 @@ import logre.app.data.AppClock
 import logre.app.data.FirestoreMemberRepository
 import logre.app.data.FirestoreSessions
 import logre.app.newSettings
+import logre.app.ui.LogreTheme
 import logre.app.writtenAndRead
 import logre.domain.household.InviteCode
 import org.junit.Before
@@ -64,7 +65,7 @@ class StartFlowTest {
         phone = phones.create()
         saved = SavedStateHandle()
         viewModel = newViewModel()
-        screen.setContent { StartScreen(viewModel) { Text("In ${it.session.householdId}") } }
+        screen.setContent { LogreTheme { StartScreen(viewModel) { Text("In ${it.session.householdId}") } } }
         waitFor(text(R.string.welcome))
     }
 

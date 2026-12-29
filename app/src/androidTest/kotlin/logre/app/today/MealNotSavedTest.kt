@@ -40,6 +40,7 @@ import logre.app.data.Sessions
 import logre.app.data.Unsaved
 import logre.app.data.today
 import logre.app.newSettings
+import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
 import logre.app.waitingFor
 import logre.domain.meal.MealStatus
@@ -101,10 +102,12 @@ class MealNotSavedTest {
                 SavedStateHandle(),
             )
         compose.setContent {
-            Column {
-                Box(Modifier.weight(1f)) { TodayScreen({}, {}, {}, {}, viewModel) }
-                val unsaved by remember { phone.writes.observe() }.collectAsState(Unsaved())
-                UnsavedBar(unsaved, phone.writes::tryAgain, phone.writes::forget)
+            LogreTheme {
+                Column {
+                    Box(Modifier.weight(1f)) { TodayScreen({}, {}, {}, {}, viewModel) }
+                    val unsaved by remember { phone.writes.observe() }.collectAsState(Unsaved())
+                    UnsavedBar(unsaved, phone.writes::tryAgain, phone.writes::forget)
+                }
             }
         }
         compose.waitUntilAtLeastOneExists(button(R.string.breakfast, R.string.mark_given), LIMIT)

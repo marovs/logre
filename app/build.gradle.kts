@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.roborazzi)
 }
 
 val placeholderId = "local.logre.dev"
@@ -47,6 +48,7 @@ android {
         for (tests in listOf("test", "androidTest")) {
             getByName(tests).kotlin.directories += "src/sharedTest/kotlin"
         }
+        getByName("main").assets.directories += "../originals/licences"
     }
 
     lint {
@@ -56,9 +58,24 @@ android {
     }
 }
 
+roborazzi {
+    outputDir = file("src/test/pictures")
+    // Attached to the run in CI when a test fails.
+    compare { outputDir = file("build/reports/pictures") }
+}
+
 kotlin {
     compilerOptions {
         allWarningsAsErrors = true
+    }
+}
+
+val gallery = providers.gradleProperty("logre.gallery")
+
+tasks.withType<Test>().configureEach {
+    gallery.orNull?.let {
+        systemProperty("logre.gallery", it)
+        outputs.upToDateWhen { false }
     }
 }
 
@@ -96,8 +113,14 @@ dependencies {
     testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.accessibility)
+    testImplementation(libs.roborazzi.compose)
 
+    debugImplementation(platform(libs.androidx.compose.bom))
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.tooling.preview)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

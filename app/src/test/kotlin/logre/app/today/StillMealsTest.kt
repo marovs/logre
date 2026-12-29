@@ -21,6 +21,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -35,9 +36,12 @@ import logre.app.R
 import logre.app.Samples
 import logre.app.data.Unsaved
 import logre.app.recordingActions
+import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
 import logre.domain.dog.changeWeight
@@ -161,13 +165,15 @@ class StillMealsTest {
 
     private fun showOnASmallPhone(fontScale: Float) =
         compose.setContent {
-            DeviceConfigurationOverride(
-                DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 533.dp)) then
-                    DeviceConfigurationOverride.FontScale(fontScale),
-            ) {
-                Column {
-                    Box(Modifier.weight(1f)) { TodayContent(state, refused, actions, {}, {}, {}, {}) }
-                    UnsavedBar(unsaved, {}, {})
+            LogreTheme {
+                DeviceConfigurationOverride(
+                    DeviceConfigurationOverride.ForcedSize(DpSize(320.dp, 533.dp)) then
+                        DeviceConfigurationOverride.FontScale(fontScale),
+                ) {
+                    Column {
+                        Box(Modifier.weight(1f)) { TodayContent(state, refused, actions, {}, {}, {}, {}) }
+                        UnsavedBar(unsaved, {}, {})
+                    }
                 }
             }
         }
@@ -212,6 +218,22 @@ class StillMealsTest {
         assertStill("at the top")
         given.onLast().performScrollTo()
         assertStill("at the last meal")
+    }
+
+    /** With one food, the text for no amounts is what needs the most room. */
+    @Test
+    fun noMealMovesWhenTheAmountsOfADogWithOneFoodComeOrGo() {
+        val mix = FoodMix(listOf(FoodPart("dry", 100)))
+        val settings = puppy.settings.map { if (it.value is FoodMix) Setting(it.id, mix, later, later) else it }
+        val dog = puppy.copy(foods = listOf(Samples.dry.copy(name = "Dry")), settings = settings)
+        state = ready(dog)
+        showOnASmallPhone(fontScale = 2f)
+        val places = places()
+        state = ready(dog.copy(weights = emptyList()))
+        compose.onAllNodes(hasText(text(R.string.no_amounts))).onFirst().assertExists()
+        assertEquals(places, places())
+        state = ready(dog)
+        assertEquals(places, places())
     }
 
     @Test

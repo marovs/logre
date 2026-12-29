@@ -1,10 +1,5 @@
 package logre.app.food
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -14,16 +9,15 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Field
 import logre.app.ui.Form
 import logre.app.ui.FormProblem
+import logre.app.ui.LogreCard
 import logre.app.ui.Now
 import logre.app.ui.TimeField
 import logre.app.ui.label
@@ -90,41 +84,39 @@ private fun MealFields(
     isChecked: Boolean,
     onChange: (MealSlotDraft) -> Unit,
     onRemove: (() -> Unit)?,
-) = Card(Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val problem = slot.problem()
-        Choice(
-            label = stringResource(R.string.meal),
-            options =
-                UsualMeal.entries.map { it to stringResource(it.label()) } +
-                    listOf(null to stringResource(R.string.other_meal)),
-            chosen = slot.usual,
-            onChoose = { onChange(slot.copy(usual = it)) },
-        )
-        if (slot.usual == null) {
-            Field(
-                label = stringResource(R.string.name),
-                value = slot.own,
-                onChange = { onChange(slot.copy(own = it)) },
-                problem =
-                    if (isChecked && problem == MealSlotsProblem.NAME) stringResource(R.string.name_problem) else null,
-            )
-        }
-        TimeField(stringResource(R.string.time), slot.time) { onChange(slot.copy(time = it)) }
+) = LogreCard {
+    val problem = slot.problem()
+    Choice(
+        label = stringResource(R.string.meal),
+        options =
+            UsualMeal.entries.map { it to stringResource(it.label()) } +
+                listOf(null to stringResource(R.string.other_meal)),
+        chosen = slot.usual,
+        onChoose = { onChange(slot.copy(usual = it)) },
+    )
+    if (slot.usual == null) {
         Field(
-            label = stringResource(R.string.share_of_day),
-            value = slot.percent,
-            onChange = { onChange(slot.copy(percent = it)) },
+            label = stringResource(R.string.name),
+            value = slot.own,
+            onChange = { onChange(slot.copy(own = it)) },
             problem =
-                if (isChecked && problem == MealSlotsProblem.PERCENT) {
-                    stringResource(R.string.meal_percent_problem)
-                } else {
-                    null
-                },
-            keyboard = KeyboardType.Number,
+                if (isChecked && problem == MealSlotsProblem.NAME) stringResource(R.string.name_problem) else null,
         )
-        if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.remove_meal)) }
     }
+    TimeField(stringResource(R.string.time), slot.time) { onChange(slot.copy(time = it)) }
+    Field(
+        label = stringResource(R.string.share_of_day),
+        value = slot.percent,
+        onChange = { onChange(slot.copy(percent = it)) },
+        problem =
+            if (isChecked && problem == MealSlotsProblem.PERCENT) {
+                stringResource(R.string.meal_percent_problem)
+            } else {
+                null
+            },
+        keyboard = KeyboardType.Number,
+    )
+    if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.remove_meal)) }
 }
 
 @Composable

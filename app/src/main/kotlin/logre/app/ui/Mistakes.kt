@@ -1,0 +1,46 @@
+package logre.app.ui
+
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+
+/** Where the mistakes in a form are, so that it can move to the first of them. */
+internal class Mistakes {
+    private val places = mutableMapOf<BringIntoViewRequester, Float>()
+
+    fun found(
+        place: BringIntoViewRequester,
+        y: Float,
+    ) {
+        places[place] = y
+    }
+
+    fun isGone(place: BringIntoViewRequester) {
+        places -= place
+    }
+
+    /** Waits for the fields to be drawn with what is wrong in them. */
+    suspend fun showFirst() {
+        repeat(2) { withFrameNanos {} }
+        places.minByOrNull { it.value }?.key?.bringIntoView()
+    }
+}
+
+internal val LocalMistakes = compositionLocalOf<Mistakes?> { null }
+
+/** Tells the form that something is wrong here, when [problem] isn't null. */
+@Composable
+internal fun Modifier.showsMistake(problem: String?): Modifier {
+    val mistakes = LocalMistakes.current
+    if (problem == null || mistakes == null) return this
+    val place = remember { BringIntoViewRequester() }
+    DisposableEffect(mistakes, place) { onDispose { mistakes.isGone(place) } }
+    return bringIntoViewRequester(place).onGloballyPositioned { mistakes.found(place, it.positionInRoot().y) }
+}

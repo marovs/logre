@@ -9,7 +9,9 @@
     <string name="not_synced">Ikke synkronisert ennå</string>
     <string name="not_current">Ikke sjekket mot serveren. Noen andre kan ha logget eller endret noe.</string>
     <string name="not_saved">En endring ble ikke lagret. Se over og prøv igjen.</string>
-    <string name="cannot_start">Logre når ikke serveren. Første oppstart trenger nett.</string>
+    <string name="cannot_start">Logre når ikke serveren</string>
+    <string name="cannot_start_help">Første oppstart trenger nett.</string>
+    <string name="cannot_start_problem">Logre når ikke serveren. Første oppstart trenger nett.</string>
     <string name="access_lost">Denne telefonen har ikke lenger tilgang til husstanden.</string>
     <string name="try_again">Prøv igjen</string>
     <string name="dogs">Hunder</string>
@@ -55,7 +57,7 @@
     <string name="weighed_on">Veid</string>
     <string name="weighed_on_problem">Datoen kan ikke være frem i tid eller før hunden ble født</string>
     <string name="label_and_value">%1$s: %2$s</string>
-    <string name="choose_date">velg dato</string>
+    <string name="choose_date">Velg dato</string>
     <string name="ok">OK</string>
     <string name="cancel">Avbryt</string>
     <string name="close">Lukk</string>
@@ -75,6 +77,7 @@
     <string name="weight_used_none">Ingen vekt brukes nå. Før var det %1$s.</string>
     <string name="weight_logged_not_used">Vekten er lagret, men brukes ikke.</string>
     <string name="weight_deleted">Vekten er slettet.</string>
+    <string name="weight_needs_answer">En veiing trenger svar</string>
     <string name="question_lower">%1$s er lavere enn %2$s, som fortsatt brukes. Vei hunden på nytt, og kontakt veterinær hvis den faktisk har gått ned. Skal %1$s brukes?</string>
     <string name="question_gain">%1$s er en uvanlig stor økning fra %2$s. Stemmer det? Frem til noen svarer, brukes %2$s.</string>
     <string name="question_first">%1$s er langt fra det som er forventet ut fra alder og voksenvekt. Stemmer det? Sjekk også fødselsdatoen og voksenvekten.</string>
@@ -375,7 +378,9 @@
         <item quantity="one">%1$d endring er ikke lagret</item>
         <item quantity="other">%1$d endringer er ikke lagret</item>
     </plurals>
-    <string name="no_storage">Logre får ikke lagret noe på telefonen. Den er trolig full. Frigjør litt plass og prøv igjen.</string>
+    <string name="no_storage">Logre får ikke lagret noe på telefonen</string>
+    <string name="no_storage_help">Den er trolig full. Frigjør litt plass og prøv igjen.</string>
+    <string name="no_storage_problem">Logre får ikke lagret noe på telefonen. Den er trolig full. Frigjør litt plass og prøv igjen.</string>
     <string name="access_lost_help">Noen kan ha fjernet den. Be en i husstanden om å lage en ny invitasjon. Det som er lagret i husstanden, er ikke borte.</string>
     <string name="access_lost_alone">Hvis ingen andre var med i husstanden, kan den ikke åpnes igjen. Vil du starte en egen, må du slette appens data i telefoninnstillingene og åpne Logre på nytt. Det som ikke er sendt, går da tapt.</string>
     <string name="have_invite">Jeg har en invitasjon</string>
@@ -447,4 +452,5 @@
     </plurals>
     <string name="asks_fed_twice">Fikk hunden mat to ganger?</string>
     <string name="and_more">%1$s +%2$d</string>
+    <string name="loading">Laster</string>
 </resources>
