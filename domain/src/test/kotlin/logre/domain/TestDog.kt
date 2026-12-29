@@ -1,5 +1,25 @@
 package logre.domain
 
+import logre.domain.dog.AdultWeight
+import logre.domain.dog.Dog
+import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
+import logre.domain.dog.LifeStage
+import logre.domain.dog.MealName
+import logre.domain.dog.MealSlot
+import logre.domain.dog.MealSlots
+import logre.domain.dog.Setting
+import logre.domain.dog.SettingValue
+import logre.domain.dog.Sex
+import logre.domain.dog.Weight
+import logre.domain.dog.WeightDecision
+import logre.domain.dog.changeWeight
+import logre.domain.dog.stored
+import logre.domain.dog.with
+import logre.domain.food.BagReading
+import logre.domain.food.Food
+import logre.domain.food.FoodKind
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime

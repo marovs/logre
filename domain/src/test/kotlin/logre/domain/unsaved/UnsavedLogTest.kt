@@ -1,0 +1,619 @@
+package logre.domain.unsaved
+
+import java.time.Instant
+import java.time.ZoneOffset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class UnsavedLogTest {
+    private val t0 = Instant.parse("2026-12-28T17:00:00Z")
+
+    private fun at(minutes: Long) = t0.plusSeconds(minutes * 60)
+
+    private fun stamps(
+        uid: String,
+        at: Instant,
+    ) = mapOf(listOf("updatedBy") to uid, listOf("updatedAt") to at)
+
+    private fun entry(
+        loggedAt: Instant,
+        grams: Long = 60,
+    ) = mapOf("by" to "ann", "loggedAt" to loggedAt, "foods" to listOf(mapOf("grams" to grams)))
+
+    private fun document(
+        by: String,
+        at: Instant,
+        vararg fields: Pair<String, Any?>,
+    ) = mapOf(*fields, "updatedBy" to by, "updatedAt" to at)
+
+    private fun mealWrite(
+        at: Instant,
+        before: Map<String, Any?>? = null,
+    ) = NotedWrite(
+        MEAL,
+        NotedWrite.Kind.PART,
+        mapOf(listOf("date") to "2026-12-28", listOf("entries", "ann") to entry(at)) + stamps("ann", at),
+        before,
+    )
+
+    private fun change(
+        at: Instant,
+        before: Map<String, Any?>,
+        field: FieldPath,
+        value: Any?,
+        path: String = MEAL,
+    ) = NotedWrite(path, NotedWrite.Kind.CHANGE, mapOf(field to value) + stamps("ann", at), before)
+
+    private fun weight(
+        id: String,
+        at: Instant,
+        beside: Map<String, Instant> = emptyMap(),
+    ) = NotedWrite(
+        "$DOG/weights/$id",
+        NotedWrite.Kind.NEW,
+        mapOf(listOf("grams") to 4_000L, listOf("measuredAt") to at(-1), listOf("createdAt") to at) + stamps("ann", at),
+        beside = beside,
+    )
+
+    private fun log(
+        id: String,
+        vararg writes: NotedWrite,
+        state: UnsavedLog.State = UnsavedLog.State.SENT,
+    ) = UnsavedLog(id, "ann", "home", t0, ZoneOffset.UTC, writes.toList(), state)
+
+    private val grams = listOf("entries", "ann", "foods")
+    private val deletedAt = listOf("entries", "ann", "deletedAt")
+
+    @Test
+    fun `a log that isn't on the server was not saved`() {
+        val write = mealWrite(at(0))
+        assertFalse(write.isIn(null))
+        assertFalse(write.isIn(document("bo", at(1), "date" to "2026-12-28", "entries" to mapOf("bo" to entry(at(1))))))
+        assertFalse(weight("w", at(0)).isIn(null))
+    }
+
+    @Test
+    fun `a log is saved also when somebody has logged or corrected something in it since`() {
+        val write = mealWrite(at(0))
+        assertTrue(write.isIn(write.after))
+        val others = mapOf("ann" to entry(at(0), grams = 10), "bo" to entry(at(1)))
+        assertTrue(write.isIn(document("bo", at(2), "date" to "2026-12-28", "entries" to others)))
+        val undone = mapOf("ann" to entry(at(0)) + ("deletedAt" to at(2)))
+        assertTrue(write.isIn(document("ann", at(2), "date" to "2026-12-28", "entries" to undone)))
+        assertTrue(weight("w", at(0)).isIn(document("bo", at(1), "grams" to 5_000L)))
+    }
+
+    @Test
+    fun `logging again was not saved while the old log is there, also when somebody corrects the old one`() {
+        val old = document("ann", at(0), "date" to "2026-12-28", "entries" to mapOf("ann" to entry(at(0))))
+        val write = mealWrite(at(5), before = old)
+        assertFalse(write.isIn(old))
+        val corrected = mapOf("ann" to entry(at(0), grams = 10))
+        assertFalse(write.isIn(document("bo", at(6), "date" to "2026-12-28", "entries" to corrected)))
+        val again = mapOf("ann" to entry(at(9)))
+        assertTrue(write.isIn(document("ann", at(9), "date" to "2026-12-28", "entries" to again)))
+    }
+
+    @Test
+    fun `a correction is compared only where it changed something`() {
+        val before = document("ann", at(0), "entries" to mapOf("ann" to entry(at(0))))
+        val write = change(at(1), before, grams, listOf(mapOf("grams" to 50L)))
+        assertTrue(write.isIn(write.after))
+        assertFalse(write.isIn(before))
+
+        fun later(
+            grams: Long,
+            vararg more: Pair<String, Any?>,
+        ) = document("bo", at(2), "entries" to mapOf("ann" to entry(at(0), grams) + mapOf(*more)))
+        assertTrue(write.isIn(later(50, "eatenPercent" to 50L)))
+        assertTrue(write.isIn(later(55)))
+        assertFalse(write.isIn(later(60, "eatenPercent" to 50L)))
+    }
+
+    @Test
+    fun `an older change that this phone hadn't seen is not a newer one`() {
+        val before = document("ann", at(0), "entries" to mapOf("ann" to entry(at(0))))
+        val write = change(at(5), before, grams, listOf(mapOf("grams" to 50L)))
+        val unseen = document("bo", at(3), "entries" to mapOf("ann" to entry(at(0), grams = 55)))
+        assertFalse(write.isIn(unseen))
+    }
+
+    @Test
+    fun `a batch arrives as one`() {
+        val kept = document("ann", at(-9), "grams" to 4_100L)
+        val yes = mapOf("use" to true, "grams" to 4_100L, "by" to "ann", "at" to at(0))
+        val confirm = change(at(0), kept, listOf("decision"), yes, "$DOG/weights/kept")
+        val both = log("both", weight("new", at(0)), confirm)
+        val new = weight("new", at(0)).after
+        assertTrue(both.isIn(mapOf("$DOG/weights/new" to new, "$DOG/weights/kept" to confirm.after)))
+        assertTrue(both.isIn(mapOf("$DOG/weights/new" to new, "$DOG/weights/kept" to kept)))
+        assertFalse(both.isIn(mapOf("$DOG/weights/new" to null, "$DOG/weights/kept" to kept)))
+    }
+
+    @Test
+    fun `a write that this phone has replaced no longer has to be found`() {
+        val first = mealWrite(at(0))
+        val undo = change(at(1), first.after, deletedAt, at(1))
+        val restore = change(at(2), undo.after, deletedAt, null)
+        val logs =
+            UnsavedLogs()
+                .noted(log("first", first))
+                .noted(log("undo", undo))
+                .noted(log("restore", restore))
+        assertEquals(listOf("first", "restore"), logs.logs.map { it.id })
+        assertTrue(logs.logs.all { it.isIn(mapOf(MEAL to restore.after)) })
+        val again = logs.noted(log("again", mealWrite(at(3), restore.after)))
+        assertEquals(listOf("again"), again.logs.map { it.id })
+    }
+
+    private fun List<NotedWrite>.noted() =
+        foldIndexed(UnsavedLogs()) { index, logs, write -> logs.noted(log("$index", write)) }
+
+    private val onlyBo = document("bo", at(9), "date" to "2026-12-28", "entries" to mapOf("bo" to entry(at(9))))
+
+    @Test
+    fun `a meal and its correction were both lost when only somebody else's log is there`() {
+        val meal = mealWrite(at(0))
+        val fix = change(at(1), meal.after, grams, listOf(mapOf("grams" to 70L)))
+        val logs = listOf(meal, fix).noted()
+        assertEquals(2, logs.logs.size)
+        for (stored in listOf(null, onlyBo)) assertTrue(logs.logs.none { it.isIn(mapOf(MEAL to stored)) })
+
+        val again = logs.with("0", lost).with("1", lost).again("1", at(60))
+        val (sentMeal, sentFix) = again.logs.map { it.writes.single() }
+        assertTrue(sentMeal.canBeWrittenOver(onlyBo))
+        assertTrue(sentFix.canBeWrittenOver(sentMeal.after))
+        assertFalse(sentFix.canBeWrittenOver(onlyBo))
+    }
+
+    @Test
+    fun `a meal that was undone and logged again is lost when none of it arrived, and can be sent again`() {
+        val meal = mealWrite(at(0))
+        val undo = change(at(1), meal.after, deletedAt, at(1))
+        val again = mealWrite(at(2), undo.after)
+        val log = listOf(meal, undo, again).noted().logs.single()
+        for (stored in listOf(null, onlyBo, meal.after, undo.after)) {
+            assertFalse(log.isIn(mapOf(MEAL to stored)))
+            assertTrue(log.canBeWrittenOver(mapOf(MEAL to stored)))
+        }
+        assertTrue(log.isIn(mapOf(MEAL to again.after)))
+    }
+
+    @Test
+    fun `a weight that was changed twice is lost when the server has one of the earlier ones`() {
+        val path = "$DOG/weights/w"
+        val before = document("ann", at(-9), "grams" to 3_900L)
+        val first = change(at(0), before, listOf("grams"), 4_100L, path)
+        val second = change(at(1), first.after, listOf("grams"), 4_000L, path)
+        val log = listOf(first, second).noted().logs.single()
+
+        fun stored(
+            grams: Long,
+            by: String = "bo",
+        ) = mapOf(path to document(by, at(9), "grams" to grams, "decision" to mapOf("use" to true)))
+        assertFalse(log.isIn(stored(3_900)))
+        assertFalse(log.isIn(stored(4_100)))
+        assertTrue(log.isIn(stored(4_000)))
+        assertTrue(log.isIn(stored(5_000)))
+        assertTrue(log.canBeWrittenOver(mapOf(path to before)))
+        assertTrue(log.canBeWrittenOver(mapOf(path to first.after)))
+        assertFalse(log.canBeWrittenOver(stored(3_900)))
+    }
+
+    @Test
+    fun `a change that was undone and restored is lost only with the meal`() {
+        val meal = mealWrite(at(0))
+        val undo = change(at(1), meal.after, deletedAt, at(1))
+        val restore = change(at(2), undo.after, deletedAt, null)
+        val logs = listOf(meal, undo, restore).noted().logs
+        assertTrue(logs.none { it.isIn(mapOf(MEAL to onlyBo)) })
+        assertTrue(logs.all { it.isIn(mapOf(MEAL to meal.after)) })
+    }
+
+    @Test
+    fun `amounts, adult weight and life stage are judged with the weights`() {
+        fun setting(kind: String) =
+            NotedWrite("$DOG/settings/s", NotedWrite.Kind.NEW, mapOf(listOf("kind") to kind) + stamps("ann", at(0)))
+        for (kind in listOf("amount", "adultWeight", "lifeStage")) assertTrue(setting(kind).isJudgedWithWeights)
+        for (kind in listOf("foodMix", "mealSlots", "treatShare")) assertFalse(setting(kind).isJudgedWithWeights)
+        assertEquals("amount", setting("amount").settingKind)
+        assertTrue(weight("w", at(0)).isJudgedWithWeights)
+        assertEquals(null, weight("w", at(0)).settingKind)
+        assertFalse(mealWrite(at(0)).isJudgedWithWeights)
+    }
+
+    @Test
+    fun `a log by somebody the phone isn't signed in as is told about, whatever became of it`() {
+        fun reasons(
+            uid: String?,
+            from: Set<RemovedFrom> = emptySet(),
+        ) = UnsavedLogs(UnsavedLog.State.entries.map { log(it.name, weight("w", at(0)), state = it) }, from)
+            .told(uid)
+            .associate { it.log.state to it.reason }
+        val again = UnsavedLog.State.AGAIN
+        val overtaken = UnsavedLog.State.OVERTAKEN
+        assertEquals(
+            mapOf(
+                again to ToldLog.Reason.SENT_AGAIN,
+                lost to ToldLog.Reason.LOST,
+                overtaken to ToldLog.Reason.OVERTAKEN,
+            ),
+            reasons("ann"),
+        )
+        for (uid in listOf(null, "new")) {
+            val told = reasons(uid)
+            assertEquals(ToldLog.Reason.OVERTAKEN, told[overtaken])
+            for (state in UnsavedLog.State.entries - overtaken) {
+                assertEquals(ToldLog.Reason.SIGNED_OUT, told[state])
+            }
+        }
+        assertEquals(setOf(ToldLog.Reason.REMOVED), reasons("ann", setOf(RemovedFrom("ann", "home"))).values.toSet())
+    }
+
+    private fun List<NotedWrite>.sentAgainOnto(stored: Map<String, Any?>): Map<String, Any?> {
+        val path = first().path
+        val logs = noted().logs
+        val (saved, lost) = logs.partition { it.isIn(mapOf(path to stored)) }
+        assertTrue(lost.isNotEmpty() && saved.any { it.id == "$lastIndex" })
+        val left = saved.fold(UnsavedLogs(logs)) { all, log -> all.without(log.id) }
+        return lost
+            .fold(left) { all, log -> all.with(log.id, this@UnsavedLogTest.lost) }
+            .again(lost.last().id, at(60))
+            .logs
+            .map { it.writes.single() }
+            .fold(stored) { document, write ->
+                assertTrue(write.canBeWrittenOver(document))
+                write.copy(before = document).after
+            }
+    }
+
+    @Test
+    fun `trying a change again leaves out what this phone has changed back`() {
+        val path = "$DOG/weights/w"
+        val stored = document("ann", at(-9), "grams" to 3_900L, "measuredAt" to at(-10))
+        val first =
+            NotedWrite(
+                path,
+                NotedWrite.Kind.CHANGE,
+                mapOf(listOf("grams") to 4_100L, listOf("measuredAt") to at(-20)) + stamps("ann", at(0)),
+                stored,
+            )
+        val back = change(at(1), first.after, listOf("grams"), 3_900L, path)
+        assertEquals(
+            document("ann", at(60), "grams" to 3_900L, "measuredAt" to at(-20)),
+            listOf(first, back).sentAgainOnto(stored),
+        )
+    }
+
+    @Test
+    fun `trying a meal again takes the corrections along`() {
+        val eaten = listOf("entries", "ann", "eatenPercent")
+        val meal = mealWrite(at(-5))
+        val stored = meal.after.let { change(at(-4), it, eaten, 50L).after }
+        val undo = change(at(0), stored, deletedAt, at(0))
+        val again =
+            NotedWrite(
+                MEAL,
+                NotedWrite.Kind.PART,
+                mapOf(listOf("date") to "2026-12-28", listOf("entries", "ann") to entry(at(1), grams = 70)) +
+                    stamps("ann", at(1)),
+                undo.after,
+            )
+        val fix = change(at(2), again.after, grams, listOf(mapOf("grams" to 60L)))
+        val left = change(at(3), fix.after, eaten, 50L)
+        assertEquals(
+            mapOf("ann" to entry(at(1), grams = 60) + ("eatenPercent" to 50L)),
+            listOf(undo, again, fix, left).sentAgainOnto(stored)["entries"],
+        )
+    }
+
+    @Test
+    fun `a lost weight that was corrected and removed is sent as it was left`() {
+        val path = "$DOG/weights/w"
+        val new = weight("w", at(0))
+        val fix = change(at(1), new.after, listOf("grams"), 4_200L, path)
+        val removed = change(at(2), fix.after, listOf("deletedAt"), at(2), path)
+        val sent =
+            listOf(new, fix, removed)
+                .noted()
+                .with("0", lost)
+                .again("0", at(60))
+                .logs
+                .first()
+                .writes
+                .single()
+                .after
+        assertEquals(new.after + mapOf("grams" to 4_200L, "deletedAt" to at(2)), sent + new.stampsAndCreation())
+    }
+
+    private fun NotedWrite.stampsAndCreation() = after.filterKeys { it == "createdAt" || it == "updatedAt" }
+
+    @Test
+    fun `a part of a batch that was replaced as a whole is not sent again`() {
+        val kept = document("ann", at(-9), "grams" to 4_100L)
+        val decision = listOf("decision")
+        val yes = change(at(0), kept, decision, mapOf("use" to true), "$DOG/weights/kept")
+        val no = change(at(1), yes.after, decision, mapOf("use" to false), "$DOG/weights/kept")
+        val logs = UnsavedLogs().noted(log("both", weight("new", at(0)), yes)).noted(log("no", no)).logs
+        assertEquals(listOf("$DOG/weights/new"), logs.first().writes.map { it.path })
+        assertEquals(listOf("both", "no"), logs.map { it.id })
+    }
+
+    @Test
+    fun `a value that this phone has changed back is not a lost correction`() {
+        val path = "$DOG/weights/w"
+        val before = document("ann", at(0), "grams" to 4_200L, "measuredAt" to at(-9))
+        val both =
+            NotedWrite(
+                path,
+                NotedWrite.Kind.CHANGE,
+                mapOf(listOf("grams") to 4_300L, listOf("measuredAt") to at(-5)) + stamps("ann", at(1)),
+                before,
+            )
+        val back = change(at(2), both.after, listOf("grams"), 4_200L, path)
+        val logs = UnsavedLogs().noted(log("both", both)).noted(log("back", back))
+        assertTrue(logs.logs.all { it.isIn(mapOf(path to back.after)) })
+        assertFalse(logs.logs.first().isIn(mapOf(path to before)))
+    }
+
+    @Test
+    fun `trying again replaces nothing that somebody has written since`() {
+        val before = document("ann", at(0), "entries" to mapOf("ann" to entry(at(0))))
+        val correction = change(at(1), before, grams, listOf(mapOf("grams" to 50L)))
+        assertTrue(correction.canBeWrittenOver(before))
+        assertFalse(correction.canBeWrittenOver(before + ("updatedAt" to at(2))))
+        assertFalse(correction.canBeWrittenOver(null))
+
+        val meal = mealWrite(at(0))
+        val others = document("bo", at(1), "entries" to mapOf("bo" to entry(at(1))))
+        assertTrue(meal.canBeWrittenOver(others))
+        assertFalse(meal.canBeWrittenOver(document("ann", at(1), "entries" to mapOf("ann" to entry(at(1))))))
+
+        assertTrue(weight("w", at(0)).canBeWrittenOver(null))
+        assertFalse(weight("w", at(0)).canBeWrittenOver(weight("w", at(0)).after))
+    }
+
+    private val lost = UnsavedLog.State.LOST
+
+    @Test
+    fun `trying again gives a new time to what the food follows, but not to when it happened`() {
+        val logs = UnsavedLogs(listOf(log("w", weight("w", at(0)), state = lost))).again("w", at(60))
+        val sent = logs.logs.single()
+        assertEquals(UnsavedLog.State.AGAIN, sent.state)
+        val fields = sent.writes.single().after
+        assertEquals(at(60), fields["createdAt"])
+        assertEquals(at(60), fields["updatedAt"])
+        assertEquals(at(-1), fields["measuredAt"])
+        assertTrue(sent.isProvenBy(mapOf("$DOG/weights/w" to fields)))
+    }
+
+    @Test
+    fun `a note about leftovers is sent after the meal it is about`() {
+        val meal = mealWrite(at(0))
+        val note = change(at(1), meal.after, listOf("entries", "ann", "eatenPercent"), 50L)
+        val other = log("other", weight("w", at(0)), state = lost)
+        val logs = UnsavedLogs(listOf(log("meal", meal, state = lost), other, log("note", note, state = lost)))
+        val again = logs.again("note", at(60))
+        assertEquals(listOf("meal", "note"), again.logs.filter { it.isWaiting }.map { it.id })
+        val (sentMeal, sentNote) = again.logs.filter { it.isWaiting }.map { it.writes.single() }
+        assertTrue(sentNote.canBeWrittenOver(sentMeal.after))
+        assertFalse(sentNote.isProvenBy(sentMeal.after))
+        assertTrue(sentNote.isProvenBy(sentNote.after))
+    }
+
+    @Test
+    fun `a weight waits for the lost one it was judged with`() {
+        val first = log("first", weight("a", at(0)), state = lost)
+        val second = log("second", weight("b", at(1), beside = mapOf("$DOG/weights/a" to at(0))), state = lost)
+        val again = UnsavedLogs(listOf(first, second)).again("second", at(60)).logs
+        assertTrue(again.all { it.isWaiting })
+        val sentAt =
+            again
+                .first()
+                .writes
+                .single()
+                .after["updatedAt"]
+        assertEquals<Map<String, Any?>?>(
+            mapOf("$DOG/weights/a" to sentAt),
+            again
+                .last()
+                .writes
+                .single()
+                .beside,
+        )
+    }
+
+    @Test
+    fun `only what is lost can be sent again`() {
+        val states = UnsavedLog.State.entries - lost
+        for (state in states) {
+            val logs = UnsavedLogs(listOf(log("w", weight("w", at(0)), state = state)))
+            assertEquals(logs, logs.again("w", at(60)))
+        }
+    }
+
+    @Test
+    fun `a log from a household that the phone lost stays there after a second removal`() {
+        val logs = UnsavedLogs(listOf(log("x", weight("w", at(0)), state = lost)))
+        val twice =
+            logs
+                .removed(RemovedFrom("ann", "home"), emptySet())
+                .removed(RemovedFrom("ann", "other"), emptySet())
+        assertEquals(ToldLog.Reason.REMOVED, twice.told("ann").single().reason)
+    }
+
+    @Test
+    fun `a removed phone has nothing left to wait for`() {
+        val from = RemovedFrom("ann", "home")
+        val logs = UnsavedLogs(listOf(log("w", weight("w", at(0)))))
+        assertTrue(logs.hasWaiting)
+        assertTrue(logs.isWaitingFor("ann", "home"))
+        assertFalse(logs.isWaitingFor("ann", "other"))
+        val removed = logs.removed(from, setOf("w"))
+        assertFalse(removed.hasWaiting)
+        assertEquals(listOf("w"), removed.told("ann").map { it.log.id })
+        assertEquals(setOf(from), removed.removedFrom)
+        assertTrue(logs.removed(from, emptySet()).hasWaiting)
+    }
+
+    private val refusal =
+        NotedWrite(
+            "$DOG/weights/w",
+            NotedWrite.Kind.CHANGE,
+            mapOf(
+                listOf("decision") to mapOf("use" to false, "grams" to 3_900L, "by" to "ann", "at" to at(1)),
+                listOf("usedBefore") to listOf(mapOf("grams" to 3_900L, "by" to "ann", "at" to at(1))),
+            ) + stamps("ann", at(1)),
+            document("ann", at(0), "grams" to 3_900L, "usedBefore" to emptyList<Any>()),
+        )
+
+    @Test
+    fun `what was in use before says nothing about whether a change of a weight arrived`() {
+        val newer = document("bo", at(2), "grams" to 3_900L, "decision" to refusal.after["decision"])
+        assertTrue(refusal.isIn(newer + ("usedBefore" to emptyList<Any>())))
+        assertTrue(refusal.isIn(newer))
+        val refused = document("bo", at(2), "grams" to 4_000L, "usedBefore" to refusal.after["usedBefore"])
+        assertFalse(refusal.isIn(refused))
+    }
+
+    @Test
+    fun `trying again gives what was in use before the new time, also in the change that followed`() {
+        val lost = UnsavedLog.State.LOST
+        val earlier = mapOf("grams" to 3_700L, "by" to "bo", "at" to at(-60))
+        val first = refusal.copy(fields = refusal.fields + (listOf("usedBefore") to listOf(earlier, noteAt(at(1)))))
+        val second =
+            NotedWrite(
+                refusal.path,
+                NotedWrite.Kind.CHANGE,
+                mapOf(
+                    listOf("grams") to 3_600L,
+                    listOf("usedBefore") to listOf(earlier, noteAt(at(1)), noteAt(at(2))),
+                ) + stamps("ann", at(2)),
+                first.after,
+            )
+        val later = at(600)
+        val sent = UnsavedLogs(listOf(log("first", first, state = lost), log("second", second, state = lost)))
+        val logs = sent.again("second", later).logs
+        val times =
+            logs
+                .last()
+                .writes
+                .single()
+                .fields
+                .getValue(listOf("usedBefore")) as List<*>
+        assertEquals(listOf(at(-60), later, later.plusNanos(1_000)), times.map { (it as Map<*, *>)["at"] })
+        val only = UnsavedLogs(listOf(log("first", first, state = lost))).again("first", later).logs.single()
+        assertEquals(
+            listOf(earlier, noteAt(later)),
+            only.writes.single().fields[listOf("usedBefore")],
+        )
+    }
+
+    private val note = listOf("usedBefore")
+
+    private fun NotedWrite.with(vararg more: Pair<FieldPath, Any?>) = copy(fields = fields + more)
+
+    @Test
+    fun `a lost log is gone once the same thing is done again, whatever it noted about the weight in use`() {
+        val again = change(at(5), refusal.before.orEmpty(), listOf("decision"), mapOf("use" to false, "at" to at(5)))
+        val lost = UnsavedLogs(listOf(log("lost", refusal, state = UnsavedLog.State.LOST)))
+        val logs = lost.noted(log("again", again.copy(path = refusal.path))).logs
+        assertEquals(listOf("again"), logs.map { it.id })
+        assertFalse(
+            note in
+                logs
+                    .single()
+                    .writes
+                    .single()
+                    .fields,
+        )
+    }
+
+    @Test
+    fun `a log that replaces a waiting one it was built on takes over its note`() {
+        val yes = change(at(5), refusal.after, listOf("decision"), mapOf("use" to true, "at" to at(5)), refusal.path)
+        val logs = UnsavedLogs().noted(log("first", refusal)).noted(log("second", yes)).logs
+        assertEquals(listOf("second"), logs.map { it.id })
+        assertEquals(
+            refusal.fields[note],
+            logs
+                .single()
+                .writes
+                .single()
+                .fields[note],
+        )
+    }
+
+    @Test
+    fun `trying only the first of two logs again sends its own note and not the newer one`() {
+        val lost = UnsavedLog.State.LOST
+        val new = weight("w", at(1)).with(note to listOf(noteAt(at(1))))
+        val moved = change(at(2), new.after, listOf("grams"), 3_600L, new.path)
+        val fix = moved.with(note to listOf(noteAt(at(1)), noteAt(at(2))))
+        val both =
+            UnsavedLogs()
+                .noted(log("one", new))
+                .noted(log("two", fix))
+                .with("one", lost)
+                .with("two", lost)
+        val sent =
+            both
+                .again("one", at(60))
+                .logs
+                .first()
+                .writes
+                .single()
+        assertEquals(3_600L, sent.after["grams"])
+        assertEquals(listOf(noteAt(at(60))), sent.after["usedBefore"])
+
+        val change = refusal.with(note to listOf(noteAt(at(1))))
+        val later = change(at(2), change.after, note, listOf(noteAt(at(1)), noteAt(at(2))), change.path)
+        val changes = UnsavedLogs().noted(log("one", change)).noted(log("two", later)).with("one", lost)
+        assertEquals(
+            listOf(noteAt(at(60))),
+            changes
+                .again("one", at(60))
+                .logs
+                .first()
+                .writes
+                .single()
+                .fields[note],
+        )
+    }
+
+    @Test
+    fun `a note that was taken over gets a new time too, or a change sent days later would be told to nobody`() {
+        val lost = UnsavedLog.State.LOST
+        val yes = change(at(60), refusal.after, listOf("decision"), mapOf("use" to true, "at" to at(60)), refusal.path)
+        val moved = change(at(70), yes.after, listOf("grams"), 3_600L, refusal.path)
+        val list = listOf(noteAt(at(1)), noteAt(at(70)))
+        val logs =
+            UnsavedLogs()
+                .noted(log("no", refusal))
+                .noted(log("yes", yes))
+                .noted(log("moved", moved.with(note to list)))
+                .with("yes", lost)
+                .with("moved", lost)
+        val later = at(3 * 24 * 60)
+        val sent = logs.again("yes", later).logs.map { it.writes.single().fields[note] }
+        assertEquals(listOf(listOf(noteAt(later)), listOf(noteAt(later), noteAt(at(70)))), sent)
+        val once = logs.again("yes", later).with("yes", lost).again("yes", later.plusSeconds(60))
+        assertEquals(
+            listOf(noteAt(later.plusSeconds(60))),
+            once.logs
+                .first()
+                .writes
+                .single()
+                .fields[note],
+        )
+    }
+
+    private fun noteAt(at: Instant) = mapOf("grams" to 3_900L, "by" to "ann", "at" to at)
+
+    private companion object {
+        const val DOG = "households/home/dogs/dog"
+        const val MEAL = "$DOG/meals/2026-12-28_c"
+    }
+}
