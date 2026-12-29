@@ -38,11 +38,11 @@ class Phone(
     val uid: String get() = checkNotNull(auth.uid)
     var timesAskedToConfirm = 0
         private set
-    val writes = NotedWrites(auth, firestore, saved, localCopy, Clock.systemUTC()) { timesAskedToConfirm++ }
+    val writes = NotedWrites(auth, firestore, saved, localCopy, AppClock()) { timesAskedToConfirm++ }
 
-    fun dogs(clock: Clock = Clock.systemUTC()) = FirestoreDogRepository(firestore, clock, writes)
+    fun dogs(clock: Clock = AppClock()) = FirestoreDogRepository(firestore, clock, writes)
 
-    fun meals(clock: Clock = Clock.systemUTC()) = FirestoreMealRepository(firestore, clock, writes)
+    fun meals(clock: Clock = AppClock()) = FirestoreMealRepository(firestore, clock, writes)
 
     suspend fun store(
         session: Session,

@@ -9,8 +9,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
-import java.time.Duration
-import java.time.temporal.ChronoUnit
 import kotlin.time.Duration.Companion.seconds
 
 private val Application.settings by preferencesDataStore("settings")
@@ -35,8 +33,7 @@ class LogreApplication : Application() {
     lateinit var closedNotices: ClosedNotices
         private set
 
-    /** Firestore cuts times to microseconds, so a finer one would differ from itself once it is stored. */
-    val clock: Clock = Clock.tick(Clock.systemUTC(), Duration.of(1, ChronoUnit.MICROS))
+    val clock: Clock = AppClock()
 
     override fun onCreate() {
         super.onCreate()

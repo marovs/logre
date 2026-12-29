@@ -89,8 +89,8 @@ class TodayRecreationTest {
     fun setUp() {
         waiting {
             phone = phones.start()
-            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).found("Test")
-            today = Clock.systemUTC().today(session)
+            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), AppClock()).found("Test")
+            today = AppClock().today(session)
             phone.store(session, Samples.puppy(today.minusDays(3), session.timeZone))
         }
     }

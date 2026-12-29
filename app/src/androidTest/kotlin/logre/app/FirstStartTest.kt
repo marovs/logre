@@ -53,7 +53,7 @@ class FirstStartTest {
     @get:Rule
     val phones = Phones()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60.seconds, block) }
 

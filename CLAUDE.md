@@ -98,6 +98,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - A household and its first member are created together, and the dog in a later write, because the rules only see the membership once it is stored.
 - An invite code opens the household for anyone. Keep it as `InviteCode`, which hides itself, never as text in an exception or in saved state on the phone that made it. Read invites only in transactions: a listener that is refused writes the path, and so the code, to the log.
 - Firestore's `snapshots()` ends with a `CancellationException` when the server says no, with the reason inside. Read through `observe`, which unwraps it. Otherwise lost access is never noticed.
+- Read the time from `AppClock`, also in Android tests, unless a test sets the time itself. Java that works on a computer can fail on a phone: `Clock.tick` with microseconds crashed joining.
 - AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
 - Every text needs both `values/` and `values-nb/`. A missing one fails lint.
 - `logre.applicationId` is a placeholder, and release builds fail on purpose until Martin chooses the real one.

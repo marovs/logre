@@ -50,7 +50,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 import kotlin.time.Duration.Companion.seconds
 
 @RunWith(AndroidJUnit4::class)
@@ -58,7 +57,7 @@ class UnsavedLogsTest {
     @get:Rule
     val phones = Phones()
 
-    private val clock = Clock.tick(Clock.systemUTC(), Duration.of(1, ChronoUnit.MICROS))
+    private val clock = AppClock()
     private val dinner = MealKey(LocalDate.now(clock), "c")
 
     /** A clock three days ahead, which the rules don't accept. */

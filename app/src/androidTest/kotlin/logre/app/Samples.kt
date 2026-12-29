@@ -66,7 +66,7 @@ object Samples {
     fun given(
         uid: String,
         grams: Int,
-        clock: Clock = Clock.systemUTC(),
+        clock: Clock = AppClock(),
     ) = MealEntry(
         by = uid,
         doneBy = uid,

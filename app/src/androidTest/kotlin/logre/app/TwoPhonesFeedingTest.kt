@@ -33,7 +33,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,7 +42,7 @@ class TwoPhonesFeedingTest {
     @get:Rule
     val phones = Phones()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
 
     private inner class Side(
         val phone: Phone,

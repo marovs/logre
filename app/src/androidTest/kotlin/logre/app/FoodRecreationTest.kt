@@ -30,7 +30,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /** Forms about food that Android ends the app under. */
@@ -43,7 +42,7 @@ class FoodRecreationTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
     private lateinit var phone: Phone
     private lateinit var session: Session
     private lateinit var saved: SavedStateHandle

@@ -64,7 +64,7 @@ class TwoPhonesDogTest {
         val session: Session,
     ) {
         /** Each change is stamped with the time it is about, so that the order does not depend on the test's speed. */
-        fun dogs(at: Instant = Instant.now()) = phone.dogs(Clock.fixed(at, session.timeZone))
+        fun dogs(at: Instant = AppClock().instant()) = phone.dogs(Clock.fixed(at, session.timeZone))
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private fun records() =
@@ -85,7 +85,7 @@ class TwoPhonesDogTest {
 
         suspend fun change(
             weight: Weight,
-            at: Instant = Instant.now(),
+            at: Instant = AppClock().instant(),
         ): WeightChange {
             val change = checkNotNull(record().changeWeight(weight))
             dogs(at).change(session, "dog", change)
@@ -102,7 +102,7 @@ class TwoPhonesDogTest {
             withTimeout(60.seconds) {
                 val ann = phones.start()
                 val bo = phones.start()
-                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), Clock.systemUTC()).found("Test")
+                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), AppClock()).found("Test")
                 Admin.setMember(session.householdId, bo.uid, "active")
                 block(Side(ann, session), Side(bo, session.copy(uid = bo.uid)))
             }

@@ -19,7 +19,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
@@ -28,7 +27,7 @@ class TwoPhonesTest {
     @get:Rule
     val phones = Phones()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
     private val dinner = MealKey(LocalDate.now(clock), "dinner")
 
     private suspend fun foundHousehold(phone: Phone) =
