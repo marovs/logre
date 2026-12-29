@@ -26,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import logre.domain.Amount
 import logre.domain.DayPlan
 import logre.domain.Meal
+import logre.domain.MealEntry
 import logre.domain.MealKey
 import logre.domain.PlanChange
 import logre.domain.Setting
@@ -189,6 +190,19 @@ class TapGuardTest {
         state = logged(given("a", "ann", "bo"))
         show()
         assertTooSoon("answer a", R.string.same_meal) { state = logged(given("a", "ann", "bo", "cy")) }
+    }
+
+    /** The meal stays where it is and as high as it was, but the logs change places. */
+    @Test
+    fun twoLogsThatChangePlacesWhenATimeIsCorrected() {
+        val at = Instant.parse("2026-12-28T07:05:00Z")
+        val mine = Samples.given("ann", 60).copy(at = at)
+        val other = Samples.given("bo", 61).copy(at = at.plusSeconds(60))
+
+        fun both(other: MealEntry) = logged(Meal(MealKey(today, "a"), listOf(mine, other)))
+        state = both(other)
+        show()
+        assertTooSoon("undo a", R.string.undo) { state = both(other.copy(at = at.minusSeconds(60))) }
     }
 
     @Test
