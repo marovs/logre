@@ -408,7 +408,7 @@ class DogViewModel(
         shown: Weight,
         under: Set<Versioned>,
         draft: WeightDraft,
-    ) = changeWeight(dogId) { ready, record ->
+    ) = changeWeight(dogId, shown) { ready, record ->
         val grams = parseWeight(draft.kilos)
         if (grams == null || !draft.isValidFor(record, ready.session)) return@changeWeight null
         val measuredAt = measuredAt(draft.date, clock.instant(), ready.session.timeZone, shown.measuredAt)
@@ -419,13 +419,13 @@ class DogViewModel(
         dogId: String,
         shown: Weight,
         deleted: Boolean,
-    ) = changeWeight(dogId) { _, record -> record.latest(shown)?.copy(deleted = deleted) }
+    ) = changeWeight(dogId, shown) { _, record -> record.latest(shown)?.copy(deleted = deleted) }
 
     override fun decide(
         dogId: String,
         shown: Weight,
         use: Boolean,
-    ) = changeWeight(dogId) { _, record -> record.latest(shown)?.decided(use, shown.grams) }
+    ) = changeWeight(dogId, shown) { _, record -> record.latest(shown)?.decided(use, shown.grams) }
 
     override fun answer(
         dogId: String,
@@ -456,22 +456,29 @@ class DogViewModel(
 
     private fun DogRecord.latest(shown: Weight) = weights.find { it.id == shown.id }
 
+    private fun Weight.saysTheSameAs(other: Weight) =
+        grams == other.grams && measuredAt == other.measuredAt && deleted == other.deleted && decision == other.decision
+
     private fun changeWeight(
         dogId: String,
+        seen: Weight? = null,
         changed: (DogState.Ready, DogRecord) -> Weight?,
     ) {
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
-        store(dogId, ready, changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved())
+        val change = changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved()
+        store(dogId, ready, change, hasSeenIt = seen?.saysTheSameAs(change.after) == true)
     }
 
     private fun store(
         dogId: String,
         ready: DogState.Ready,
         change: WeightChange,
+        hasSeenIt: Boolean = false,
     ) {
         val isOnItsWay = ready.shown?.latest(change.after) != change.after
-        if (change.changesNothing && isOnItsWay) return
+        val isSecondTap = change.changesNothing && isOnItsWay && !hasSeenIt
+        if (isSecondTap) return
         val before = change.before
         val saved = change.after.takeIf { before == null || before.deleted != it.deleted }
         showUsed(dogId, change.usedBefore, change.usedAfter, saved)
