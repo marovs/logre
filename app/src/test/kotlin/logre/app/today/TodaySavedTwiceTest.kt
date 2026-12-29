@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import logre.app.FakeClosedNotices
+import logre.app.FakeContacts
 import logre.app.FakeDogs
 import logre.app.FakeMeals
 import logre.app.FakeMembers
@@ -68,6 +69,7 @@ class TodaySavedTwiceTest {
             meals,
             FakeMembers(),
             FakeClosedNotices(),
+            FakeContacts(clock) { testScheduler.currentTime }.follow(),
             clock,
             SavedStateHandle(),
         ).also { viewModel ->
