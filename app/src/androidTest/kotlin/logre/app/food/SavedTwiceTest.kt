@@ -2,6 +2,8 @@ package logre.app.food
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -10,6 +12,7 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import logre.app.Admin
 import logre.app.Phone
@@ -17,18 +20,25 @@ import logre.app.Phones
 import logre.app.Samples
 import logre.app.SetClock
 import logre.app.SlowDisk
+import logre.app.Tapping
 import logre.app.data.AppClock
 import logre.app.data.FirestoreSessions
 import logre.app.data.Session
 import logre.app.data.Sessions
+import logre.app.data.plain
 import logre.app.data.today
+import logre.app.dog.DogState
+import logre.app.dog.DogViewModel
 import logre.app.newSettings
+import logre.app.puppyWithQuestions
+import logre.app.waitUntilConfirmed
 import logre.app.waitingFor
 import logre.domain.dog.Amount
 import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
+import logre.domain.dog.changeWeight
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import logre.domain.food.FoodDraft
@@ -47,6 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /** Each form is opened and saved again before the phone has noted the first change. */
 @RunWith(AndroidJUnit4::class)
@@ -305,5 +316,96 @@ class SavedTwiceTest {
                 ),
             ),
         )
+    }
+
+    /** Everything stored about the dog, without the random IDs. */
+    private suspend fun documents(dogId: String): List<Any?> {
+        val dog = phone.firestore.document("households/${session.householdId}/dogs/$dogId")
+        val parts =
+            listOf("weights", "settings", "foods").map { part ->
+                dog
+                    .collection(part)
+                    .get(Source.SERVER)
+                    .await()
+                    .documents
+                    .map { it.plain().orEmpty().toSortedMap() }
+            }
+        return listOf(dog.get(Source.SERVER).await().plain()) +
+            parts.map { all -> all.sortedBy { "${it["createdAt"]} $it" } }
+    }
+
+    private fun tapTwice(
+        dogId: String,
+        seed: Int,
+        start: Instant,
+        isFast: Boolean,
+    ): Pair<List<String>, List<Any?>> {
+        val time = SetClock(start)
+        val puppy = puppyWithQuestions(start, session.timeZone).run { copy(dog = dog.copy(id = dogId)) }
+        val sessions =
+            object : Sessions {
+                override suspend fun open() = session
+            }
+        waitingFor("the dog to be stored") {
+            phone.store(session, puppy.copy(weights = puppy.weights.take(1)))
+            var record = puppy.copy(weights = puppy.weights.take(1))
+            for (weight in puppy.weights.drop(1)) {
+                val change = checkNotNull(record.changeWeight(weight))
+                phone.dogs(SetClock(weight.createdAt)).change(session, dogId, change)
+                record = record.copy(weights = record.weights + weight)
+            }
+        }
+        val saved = { SavedStateHandle(mapOf("dog" to dogId)) }
+        val dogs = onMain { DogViewModel(sessions, phone.dogs(time), time, saved()) }
+        val food = onMain { FoodViewModel(sessions, phone.dogs(time), time, saved()) }
+        val watching = listOf(scope.launch { dogs.state.collect {} }, scope.launch { food.state.collect {} })
+
+        fun settled() {
+            phone.writes.waitUntilConfirmed(session)
+            waitingFor("both view models to have everything") {
+                dogs.state.first {
+                    it is DogState.Ready &&
+                        it.sent &&
+                        it.shown
+                            ?.weights
+                            .orEmpty()
+                            .size >= 3 &&
+                        it.shown == it.expected
+                }
+                food.state.first {
+                    it is FoodState.Ready &&
+                        it.sent &&
+                        it.record?.foods?.size == 2 &&
+                        it.record == it.expected
+                }
+            }
+        }
+        settled()
+        val person = onMain { Tapping(dogs, food, time, seed) }
+        if (isFast) disk.hold()
+        val taps =
+            List(2) {
+                time.now = time.now.plusSeconds(1)
+                onMain { person.tap() }.also {
+                    InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+                    if (!isFast) settled()
+                }
+            }
+        disk.release()
+        settled()
+        watching.forEach { it.cancel() }
+        return taps to waitingFor("the documents") { documents(dogId) }
+    }
+
+    private fun <T> onMain(block: () -> T): T = runBlocking(Dispatchers.Main) { block() }
+
+    @Test
+    fun theSameDocumentsAreStoredWithAndWithoutTimeBetweenTheTaps() {
+        val start = clock.instant().minusSeconds(3_600)
+        for (seed in 1..20) {
+            val slow = tapTwice("slow$seed", seed, start, isFast = false)
+            val fast = tapTwice("fast$seed", seed, start, isFast = true)
+            assertEquals("Seed $seed", slow, fast)
+        }
     }
 }
