@@ -59,7 +59,7 @@ internal fun UnsavedBar(
 }
 
 @Composable
-private fun UnsavedDialog(
+internal fun UnsavedDialog(
     logs: List<ToldLog>,
     onTryAgain: (String) -> Unit,
     onForget: (String) -> Unit,
