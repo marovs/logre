@@ -26,7 +26,6 @@
     <string name="sample_pee">Tiss</string>
     <string name="sample_poo">Bæsj</string>
     <string name="sample_both">Begge deler</string>
-    <string name="sample_save_large">Lagre</string>
     <string name="sample_remove">Fjern</string>
     <string name="sample_remove_title">Fjerne Bo?</string>
     <string name="sample_remove_text">Bo kan ikke lenger se eller logge noe. Alt Bo har logget, blir værende.</string>
@@ -45,4 +44,5 @@
     <string name="sample_all_eaten">Alt</string>
     <string name="sample_half_eaten">Omtrent halvparten</string>
     <string name="sample_none_eaten">Ingenting</string>
+    <string name="sample_meal">Hvilket måltid?</string>
 </resources>

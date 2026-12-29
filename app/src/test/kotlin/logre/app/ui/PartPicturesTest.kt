@@ -72,7 +72,11 @@ internal class PartPicturesTest(
                     ),
             )
         }
-        val buttons = phone.compose.onAllNodes(canBeTapped).fetchSemanticsNodes().groupBy { it.window().id }
+        val buttons =
+            phone.compose
+                .onAllNodes(canBeTapped)
+                .fetchSemanticsNodes()
+                .groupBy { it.window().id }
         for (inIt in buttons.values) {
             // What covers the whole window closes it, and lies behind the rest.
             val alone = inIt.filter { it.size != it.window().size }

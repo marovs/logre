@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /** When to use which is in docs/design.md. */
@@ -58,6 +59,7 @@ internal fun LogreButton(
         }
         Text(
             text,
+            textAlign = TextAlign.Center,
             style = if (isLarge) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
         )
     }

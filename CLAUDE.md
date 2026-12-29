@@ -54,6 +54,7 @@ JDK 25 and Node 22 or newer. `README.md` covers setup and running the app.
 ./gradlew ktlintCheck :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug   # what CI's build job runs
 ./gradlew ktlintFormat
 ./gradlew :domain:test --tests 'logre.domain.meal.MealKeyTest'
+./gradlew :app:recordRoborazziDebug --tests 'logre.app.ui.PartPicturesTest'   # stores a new look. Look at the pictures before you commit them
 
 cd firebase
 npm test                    # security rules

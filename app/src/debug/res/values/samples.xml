@@ -28,7 +28,6 @@
     <string name="sample_pee">Pee</string>
     <string name="sample_poo">Poo</string>
     <string name="sample_both">Both</string>
-    <string name="sample_save_large">Save</string>
     <string name="sample_remove">Remove</string>
     <string name="sample_remove_title">Remove Bo?</string>
     <string name="sample_remove_text">Bo can no longer see or log anything. Everything Bo has logged stays.</string>
@@ -47,4 +46,5 @@
     <string name="sample_all_eaten">All of it</string>
     <string name="sample_half_eaten">About half</string>
     <string name="sample_none_eaten">Nothing</string>
+    <string name="sample_meal">Which meal?</string>
 </resources>

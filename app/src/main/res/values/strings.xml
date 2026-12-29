@@ -12,6 +12,7 @@
     <string name="not_saved">The last log or change was not saved. Check it and try again.</string>
     <string name="cannot_start">Logre can\'t reach the server</string>
     <string name="cannot_start_help">The first start needs a connection.</string>
+    <string name="cannot_start_problem">Logre can\'t reach the server. The first start needs a connection.</string>
     <string name="access_lost">This phone no longer has access to its household.</string>
     <string name="try_again">Try again</string>
     <string name="dogs">Dogs</string>
@@ -377,6 +378,7 @@
     </plurals>
     <string name="no_storage">Logre can\'t save anything on this phone</string>
     <string name="no_storage_help">It is probably full. Free up some space and try again.</string>
+    <string name="no_storage_problem">Logre can\'t save anything on this phone. It is probably full. Free up some space and try again.</string>
     <string name="access_lost_help">Someone may have removed it. Ask a person in the household to make a new invite. What is already saved in the household is not lost.</string>
     <string name="access_lost_alone">If nobody else was in the household, it can\'t be opened again. To start one of your own, clear the app\'s data in the phone\'s settings and open Logre again. Anything that hasn\'t been sent is then lost.</string>
     <string name="have_invite">I have an invite</string>

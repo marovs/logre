@@ -283,6 +283,8 @@ private fun FieldsSheet() =
         Choice(given, options, 0, {})
         Choice(given, options, null, {}, problem = stringResource(R.string.sex_problem))
         Choice(given, options, 0, {}, isEnabled = false)
+        val meals = listOf(R.string.breakfast, R.string.lunch, R.string.dinner, R.string.supper, R.string.other_meal)
+        Choice(stringResource(R.string.sample_meal), meals.map { it to stringResource(it) }, R.string.lunch, {})
         Confirmation(stringResource(R.string.sample_sure), true) {}
         Confirmation(stringResource(R.string.sample_sure), false) {}
     }

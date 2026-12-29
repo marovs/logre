@@ -215,8 +215,10 @@ internal fun NotSavedLine(
             horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Sign(R.drawable.ic_error)
-            Text(text, Modifier.weight(1f))
+            Row(Modifier.weight(1f), Arrangement.spacedBy(LogreTheme.spacing.s)) {
+                Sign(R.drawable.ic_error)
+                Text(text)
+            }
             end()
         }
     }

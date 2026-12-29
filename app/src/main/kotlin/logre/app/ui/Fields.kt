@@ -112,14 +112,23 @@ internal fun <T> Choice(
     isEnabled: Boolean = true,
 ) = Column(Modifier.showsMistake(problem)) {
     Text(label, style = MaterialTheme.typography.titleSmall)
-    FlowRow(
-        Modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
-    ) {
+    ChipRow(Modifier.selectableGroup()) {
         for ((option, text) in options) Chip(text, option == chosen, { onChoose(option) }, isEnabled = isEnabled)
     }
     FormProblem(problem)
 }
+
+/** With ordinary text, the room to touch a chip already keeps the rows apart. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChipRow(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) = FlowRow(
+    modifier,
+    horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
+    verticalArrangement = Arrangement.spacedBy(if (isTextLarge()) LogreTheme.spacing.s else 0.dp),
+) { content() }
 
 /** One of several, such as one of the dogs. */
 @Composable

@@ -39,6 +39,7 @@ import logre.app.ui.LoadingPage
 import logre.app.ui.LostAccess
 import logre.app.ui.SyncLines
 import logre.app.ui.WhyThisMuch
+import logre.app.ui.WordsInBar
 import logre.app.ui.day
 import logre.app.ui.mealName
 import logre.domain.dog.Dog
@@ -100,8 +101,8 @@ fun TodayContent(
             TopAppBar(
                 title = { Text(stringResource(R.string.today)) },
                 actions = {
-                    TextButton(onClick = onHousehold) { Text(stringResource(R.string.household)) }
-                    TextButton(onClick = { onDogs(dogId) }) { Text(stringResource(R.string.dogs)) }
+                    TextButton(onClick = onHousehold) { WordsInBar { Text(stringResource(R.string.household)) } }
+                    TextButton(onClick = { onDogs(dogId) }) { WordsInBar { Text(stringResource(R.string.dogs)) } }
                 },
             )
         },

@@ -142,9 +142,7 @@ internal fun BottomBar(
             onClick = { onChoose(index) },
             icon = { Icon(painterResource(if (isChosen) part.chosenIcon else part.icon), contentDescription = null) },
             label = {
-                val density = LocalDensity.current
-                val scale = minOf(density.fontScale, LARGEST_IN_BAR)
-                CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+                WordsInBar {
                     Text(
                         part.name,
                         maxLines = 1,
@@ -155,6 +153,14 @@ internal fun BottomBar(
             },
         )
     }
+}
+
+/** Words in a bar can't wrap, so they only grow until there is no more room. */
+@Composable
+internal fun WordsInBar(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val scale = minOf(density.fontScale, LARGEST_IN_BAR)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, scale), content = content)
 }
 
 /** A page that has nothing else to show: empty, failed or lost. [text] says what it means for the dog. */

@@ -11,6 +11,7 @@
     <string name="not_saved">Den siste loggen eller endringen ble ikke lagret. Se over og prøv igjen.</string>
     <string name="cannot_start">Logre når ikke serveren</string>
     <string name="cannot_start_help">Første oppstart trenger nett.</string>
+    <string name="cannot_start_problem">Logre når ikke serveren. Første oppstart trenger nett.</string>
     <string name="access_lost">Denne telefonen har ikke lenger tilgang til husstanden.</string>
     <string name="try_again">Prøv igjen</string>
     <string name="dogs">Hunder</string>
@@ -376,6 +377,7 @@
     </plurals>
     <string name="no_storage">Logre får ikke lagret noe på telefonen</string>
     <string name="no_storage_help">Den er trolig full. Frigjør litt plass og prøv igjen.</string>
+    <string name="no_storage_problem">Logre får ikke lagret noe på telefonen. Den er trolig full. Frigjør litt plass og prøv igjen.</string>
     <string name="access_lost_help">Noen kan ha fjernet den. Be en i husstanden om å lage en ny invitasjon. Det som er lagret i husstanden, er ikke borte.</string>
     <string name="access_lost_alone">Hvis ingen andre var med i husstanden, kan den ikke åpnes igjen. Vil du starte en egen, må du slette appens data i telefoninnstillingene og åpne Logre på nytt. Det som ikke er sendt, går da tapt.</string>
     <string name="have_invite">Jeg har en invitasjon</string>
