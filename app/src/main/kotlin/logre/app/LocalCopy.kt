@@ -1,6 +1,7 @@
 package logre.app
 
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import java.io.File
 import java.io.IOException
@@ -24,15 +25,20 @@ class LocalCopy(
 
     val isToBeCleared: Boolean get() = marker.exists()
 
-    /** Clearing also destroys what hasn't been sent, so nothing may be waiting. */
+    /** Clearing also destroys what hasn't been sent, so nothing may be waiting. If it fails, the next start tries. */
     suspend fun clearIfAsked(
         firestore: FirebaseFirestore,
         saved: SavedLogs,
     ) {
         if (!isToBeCleared) return
-        val logs = saved.now()
+        val logs = saved.now() ?: return
         if (logs.removedFrom == null || logs.hasWaiting) return
-        firestore.clearPersistence().await()
-        keep()
+        try {
+            firestore.clearPersistence().await()
+            keep()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 }

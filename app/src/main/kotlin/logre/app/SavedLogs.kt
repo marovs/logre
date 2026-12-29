@@ -4,11 +4,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import logre.domain.NotedWrite
 import logre.domain.RemovedFrom
 import logre.domain.UnsavedLog
@@ -18,18 +19,26 @@ import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.time.Duration.Companion.seconds
 
 /** The list in docs/data-model.md under *Making sure a log arrived*. It has to survive updates of the app. */
 class SavedLogs(
     private val store: DataStore<Preferences>,
 ) {
-    fun observe(): Flow<UnsavedLogs> =
+    /** Null while the phone can't read it. That is never the same as an empty list. */
+    fun observe(): Flow<UnsavedLogs?> =
         store.data
-            .map { it.read() }
-            .catch { if (it is IOException) emit(UnsavedLogs()) else throw it }
-            .distinctUntilChanged()
+            .map<Preferences, UnsavedLogs?> { it.read() }
+            .retryWhen { error, _ ->
+                (error is IOException).also {
+                    if (it) {
+                        emit(null)
+                        delay(READ_AGAIN)
+                    }
+                }
+            }.distinctUntilChanged()
 
-    suspend fun now(): UnsavedLogs = observe().first()
+    suspend fun now(): UnsavedLogs? = observe().first()
 
     suspend fun change(block: (UnsavedLogs) -> UnsavedLogs) {
         store.edit { it[LOGS] = block(it.read()).toJson().toString() }
@@ -39,6 +48,7 @@ class SavedLogs(
 
     private companion object {
         val LOGS = stringPreferencesKey("logs")
+        val READ_AGAIN = 5.seconds
     }
 }
 
@@ -83,6 +93,7 @@ private fun NotedWrite.toJson(): JSONObject =
         .put("kind", kind.name)
         .put("fields", JSONArray(fields.map { (path, value) -> JSONArray(listOf(JSONArray(path), toJson(value))) }))
         .putOpt("before", before?.let(::toJson))
+        .put("earlier", JSONArray(earlier.map(::toJson)))
         .putOpt("beside", beside?.let(::toJson))
         .put("replaced", JSONArray(replaced.map { JSONArray(it) }))
 
@@ -96,6 +107,7 @@ private fun writeFrom(json: JSONObject) =
                 field.getJSONArray(0).texts() to valueFrom(field.get(1))
             },
         before = json.opt("before")?.let { mapFrom(it) },
+        earlier = json.getJSONArray("earlier").items().map { if (it == JSONObject.NULL) null else mapFrom(it) },
         beside = json.opt("beside")?.let { mapFrom(it).mapValues { (_, at) -> at as Instant } },
         replaced =
             json

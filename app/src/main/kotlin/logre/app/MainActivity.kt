@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import logre.domain.UnsavedLogs
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,8 +38,8 @@ private fun WithUnsaved(
     logs: LogKeeper,
     screen: @Composable () -> Unit,
 ) = Column {
-    val unsaved by remember(logs) { logs.observe() }.collectAsStateWithLifecycle(UnsavedLogs())
-    val taken = if (unsaved.told.isEmpty()) WindowInsets() else WindowInsets.navigationBars
+    val unsaved by remember(logs) { logs.observe() }.collectAsStateWithLifecycle(Unsaved())
+    val taken = if (unsaved == Unsaved()) WindowInsets() else WindowInsets.navigationBars
     Box(Modifier.weight(1f).consumeWindowInsets(taken)) { screen() }
     UnsavedBar(unsaved, logs::tryAgain, logs::forget)
 }

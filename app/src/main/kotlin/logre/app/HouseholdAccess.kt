@@ -15,6 +15,7 @@ data class LostAccess(
  * like lost access in other places, but never here, because the local copy is cleared on the strength of this.
  */
 interface HouseholdAccess {
+    /** Null while this phone has access. Says nothing until the phone can read its own list. */
     fun observeLoss(): Flow<LostAccess?>
 
     /** Asks the server. Call it also after a new invite, so that the phone learns that it is back. */
@@ -29,7 +30,7 @@ class CheckedSessions(
 ) : Sessions {
     override suspend fun open(): Session {
         val session = sessions.open()
-        val isKnownRemoved = saved.now().removedFrom == RemovedFrom(session.uid, session.householdId)
+        val isKnownRemoved = saved.now()?.removedFrom == RemovedFrom(session.uid, session.householdId)
         if (isKnownRemoved && access.isRemoved(session)) throw AccessLostException()
         return session
     }

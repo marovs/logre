@@ -15,6 +15,11 @@ data class NotedWrite(
     val fields: Map<FieldPath, Any?>,
     /** The document as this phone knew it. Null when it knew none. */
     val before: Map<String, Any?>? = null,
+    /**
+     * What the document was before this phone's own changes that weren't confirmed yet. If those were refused, the
+     * server is still at one of these, and never was at [before].
+     */
+    val earlier: List<Map<String, Any?>?> = emptyList(),
     /** When each of the documents that this one was judged together with was last changed, by path. */
     val beside: Map<String, Instant>? = null,
     /** Written again on this phone since, so they say nothing about whether this write arrived. */
@@ -46,6 +51,17 @@ data class NotedWrite(
 
     private val stamp get() = STAMP.map { fields[listOf(it)] }
 
+    /** Where the server may be if this write didn't arrive and nobody else has changed anything. */
+    private val bases get() = earlier + listOf(before)
+
+    /** Food depends on the weight, so these are only right for the weights they were chosen with. */
+    val isJudgedWithWeights: Boolean get() = isIn("weights") || (settingKind in FOLLOW_THE_WEIGHT)
+
+    /** A setting replaces the last one of its kind. */
+    val settingKind: String? get() = if (isIn("settings")) after["kind"] as? String else null
+
+    private fun isIn(collection: String) = path.split("/").dropLast(1).last() == collection
+
     /** Nothing but this write can have led to what is [stored]. */
     fun isProvenBy(stored: Map<String, Any?>?): Boolean =
         stored != null && (kind == Kind.NEW || STAMP.map { stored[it] } == stamp)
@@ -57,11 +73,16 @@ data class NotedWrite(
     fun isIn(stored: Map<String, Any?>?): Boolean {
         if (stored == null) return false
         if (isProvenBy(stored)) return true
+        if (!hasRoomIn(stored)) return false
         val changed = leaves.filter { (path, value) -> isTelling(path) && value != before.at(path) }
-        if (changed.isEmpty()) return true
-        if (changed.any { (path, _) -> stored.at(path) == before.at(path) }) return false
-        return changed.any { (path, value) -> stored.at(path) == value } || !stored.isOlderThanThis()
+        val others = changed.filter { (path, value) -> stored.at(path) != value }
+        if (others.keys.any { path -> bases.any { it.at(path) == stored.at(path) } }) return false
+        return others.size < changed.size || changed.isEmpty() || !stored.isOlderThanThis()
     }
+
+    /** Nobody can remove an entry from a meal, so when it isn't there, nothing in it has arrived. */
+    private fun hasRoomIn(stored: Map<String, Any?>): Boolean =
+        leaves.keys.all { it.size == 1 || stored.at(it.dropLast(1)) != null }
 
     private fun isTelling(path: FieldPath) = path.singleOrNull() !in STAMP && path !in replaced
 
@@ -74,9 +95,14 @@ data class NotedWrite(
     fun canBeWrittenOver(stored: Map<String, Any?>?): Boolean =
         when (kind) {
             Kind.NEW -> stored == null
-            Kind.PART ->
-                fields.filterValues { it is Map<*, *> }.keys.all { stored.at(it) == before.at(it) }
-            Kind.CHANGE -> stored != null && STAMP.all { stored[it] == before?.get(it) }
+            Kind.PART -> {
+                val parts = fields.filterValues { it is Map<*, *> }.keys
+                bases.any { base -> parts.all { stored.at(it) == base.at(it) } }
+            }
+            Kind.CHANGE ->
+                stored != null &&
+                    hasRoomIn(stored) &&
+                    bases.any { base -> base != null && STAMP.all { stored[it] == base[it] } }
         }
 
     /** The documents that must be as they were for this to be written once more. */
@@ -87,6 +113,10 @@ data class NotedWrite(
         val again = leaves.keys.filter { leaf -> newer.fields.keys.any { leaf.take(it.size) == it } }
         return copy(replaced = replaced + again)
     }
+
+    /** [older] was sent before this, and may still be refused. */
+    internal fun following(older: NotedWrite): NotedWrite =
+        if (older.path != path) this else copy(earlier = (earlier + older.bases).distinct())
 
     internal val isReplaced: Boolean
         get() = kind != Kind.NEW && leaves.keys.all { it.singleOrNull() in STAMP || it in replaced }
@@ -115,10 +145,17 @@ data class NotedWrite(
         new: NotedWrite,
     ): NotedWrite {
         val at = new.fields[listOf(UPDATED_AT)] as Instant
-        val isNext = path == old.path && before != null && STAMP.map { before[it] } == old.stamp
         val wasBeside = beside?.get(old.path) == old.fields[listOf(UPDATED_AT)]
+
+        fun Map<String, Any?>?.moved() =
+            if (this != null && path == old.path && STAMP.map { this[it] } == old.stamp) {
+                this + (UPDATED_AT to at)
+            } else {
+                this
+            }
         return copy(
-            before = if (isNext) before + (UPDATED_AT to at) else before,
+            before = before.moved(),
+            earlier = earlier.map { it.moved() },
             beside = if (wasBeside) beside.orEmpty() + (old.path to at) else beside,
         )
     }
@@ -128,6 +165,7 @@ data class NotedWrite(
         val STAMP = listOf("updatedBy", UPDATED_AT)
         val STAMPED = setOf(UPDATED_AT, "createdAt", "effectiveFrom", "deletedAt")
         val DECISION = listOf("decision")
+        val FOLLOW_THE_WEIGHT = setOf("amount", "lifeStage", "adultWeight")
     }
 }
 
@@ -182,14 +220,45 @@ data class UnsavedLog(
         writes.all { it.canBeWrittenOver(stored[it.path]) }
 }
 
+/** Something a person has to be told about, and why. */
+data class ToldLog(
+    val log: UnsavedLog,
+    val reason: Reason,
+) {
+    enum class Reason {
+        SENT_AGAIN,
+        LOST,
+        OVERTAKEN,
+
+        /** By a member who was removed from the household. */
+        REMOVED,
+
+        /** By somebody this phone is no longer signed in as, so it can neither send nor check it. */
+        SIGNED_OUT,
+    }
+}
+
 /** Oldest first. */
 data class UnsavedLogs(
     val logs: List<UnsavedLog> = emptyList(),
     /** Set when the server has said that this phone was removed from its household. */
     val removedFrom: RemovedFrom? = null,
 ) {
-    /** What somebody has to be told about. */
-    val told: List<UnsavedLog> get() = logs.filter { it.state != UnsavedLog.State.SENT }
+    /** What somebody has to be told about, when this phone is signed in as [uid]. */
+    fun told(uid: String?): List<ToldLog> = logs.mapNotNull { log -> reason(log, uid)?.let { ToldLog(log, it) } }
+
+    private fun reason(
+        log: UnsavedLog,
+        uid: String?,
+    ): ToldLog.Reason? =
+        when {
+            log.state == UnsavedLog.State.SENT && log.uid == uid -> null
+            removedFrom == RemovedFrom(log.uid, log.householdId) -> ToldLog.Reason.REMOVED
+            log.state == UnsavedLog.State.OVERTAKEN -> ToldLog.Reason.OVERTAKEN
+            log.uid != uid -> ToldLog.Reason.SIGNED_OUT
+            log.state == UnsavedLog.State.AGAIN -> ToldLog.Reason.SENT_AGAIN
+            else -> ToldLog.Reason.LOST
+        }
 
     /** Everything a person writes is noted, so without a waiting log there is nothing that only this phone has. */
     val hasWaiting: Boolean get() = logs.any { it.isWaiting }
@@ -200,12 +269,14 @@ data class UnsavedLogs(
     ): Boolean = logs.any { it.isWaiting && it.uid == uid && it.householdId == householdId }
 
     fun noted(log: UnsavedLog): UnsavedLogs {
+        val waiting = logs.filter { it.isWaiting }.flatMap { it.writes }
+        val new = log.copy(writes = log.writes.map { waiting.fold(it) { write, older -> write.following(older) } })
         val older =
             logs
                 .map { old ->
                     old.copy(writes = log.writes.fold(old.writes) { all, new -> all.map { it.replacedBy(new) } })
                 }.filterNot { old -> old.writes.all { it.isReplaced } }
-        return copy(logs = older + log)
+        return copy(logs = older + new)
     }
 
     fun without(id: String): UnsavedLogs = copy(logs = logs.filterNot { it.id == id })

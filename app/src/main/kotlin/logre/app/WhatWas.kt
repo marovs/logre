@@ -7,25 +7,29 @@ import logre.domain.NotedWrite
 import logre.domain.Resolution
 import logre.domain.UnsavedLog
 
-/** What a person did, such as "Dinner 28 Dec 2026, given 17:02". */
+/** What a person did, such as "Dinner 28 Dec 2026, given 17:02". Names every part, because any may change the food. */
 @Composable
 internal fun whatWas(log: UnsavedLog): String {
     val first = log.writes.first()
-    val text =
-        when (first.collection) {
-            "meals" -> meal(first, log)
-            "weights" -> weight(first)
-            "foods" -> food(first)
-            "settings" ->
-                log.writes
-                    .filter { it.collection == "settings" }
-                    .map { setting(it) }
-                    .joinToString()
-            "dogs" -> return dog(first)
-            else -> null
-        } ?: stringResource(R.string.a_change)
+    if (first.collection == "dogs" && first.isNew) return dog(first)
+    val text = log.writes.map { part(it, log) ?: stringResource(R.string.a_change) }.joinToString()
+    if (first.collection == "dogs") return text
     return log.dogName?.let { stringResource(R.string.label_and_value, it, text) } ?: text
 }
+
+@Composable
+private fun part(
+    write: NotedWrite,
+    log: UnsavedLog,
+): String? =
+    when (write.collection) {
+        "meals" -> meal(write, log)
+        "weights" -> weight(write)
+        "foods" -> food(write)
+        "settings" -> setting(write)
+        "dogs" -> dog(write)
+        else -> null
+    }
 
 private val NotedWrite.collection get() = path.split("/").let { it[it.size - 2] }
 private val NotedWrite.id get() = path.substringAfterLast("/")
@@ -115,5 +119,9 @@ private fun setting(write: NotedWrite): String {
 @Composable
 private fun dog(write: NotedWrite): String {
     val dog = dogFrom(write.id, write.after.stored()) ?: return stringResource(R.string.a_change)
-    return stringResource(if (write.isNew) R.string.dog_new else R.string.dog_edited, dog.name)
+    if (write.isNew) return stringResource(R.string.dog_new, dog.name)
+    val edited = stringResource(R.string.dog_edited, dog.name)
+    if (!write.changes("birthDate")) return edited
+    val born = stringResource(R.string.label_and_value, stringResource(R.string.birth_date), day(dog.birthDate))
+    return listOf(edited, born).joinToString()
 }

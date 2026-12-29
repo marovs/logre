@@ -47,7 +47,7 @@ class UnsavedBarTest {
     private val date = LocalDate.of(2026, 12, 28)
     private val stamps = mapOf("createdBy" to "ann", "createdAt" to now, "updatedBy" to "ann", "updatedAt" to now)
     private val calls = mutableListOf<String>()
-    private var unsaved by mutableStateOf(UnsavedLogs())
+    private var unsaved by mutableStateOf(Unsaved())
 
     @Before
     fun setUp() = compose.setContent { UnsavedBar(unsaved, { calls += "again $it" }, { calls += "forget $it" }) }
@@ -100,7 +100,7 @@ class UnsavedBarTest {
         expected: String,
         log: UnsavedLog,
     ) {
-        unsaved = UnsavedLogs(listOf(log))
+        unsaved = Unsaved(UnsavedLogs(listOf(log)).told("ann"))
         compose.onAllNodesWithText(text(R.string.not_saved_one, expected)).assertCountEquals(1)
     }
 
@@ -146,8 +146,20 @@ class UnsavedBarTest {
         assertSaid(text(R.string.amount_percent_less, 10), log(amount))
         val dog = Dog("dog", "Ada", date.minusYears(1), Sex.FEMALE, createdAt = at)
         assertSaid("New dog: Ada", log(new("dog", dog.fields()), amount, dogName = "Ada"))
+        val renamed = changed("dog", dog.fields(), dog.copy(name = "Bea").fields())
+        assertSaid("Changed dog: Bea", log(renamed, dogName = "Bea"))
+        assertSaid("Changed dog: Bea, ${text(R.string.amount_percent_less, 10)}", log(renamed, amount, dogName = "Bea"))
+        val older = changed("dog", dog.fields(), dog.copy(birthDate = date).fields())
+        assertSaid("Changed dog: Ada, Date of birth: ${day(date)}", log(older, dogName = "Ada"))
         assertSaid(text(R.string.a_change), log(new("dog/later/x", mapOf("a" to 1))))
         assertSaid(text(R.string.a_change), log(new("dog/weights/w", mapOf("grams" to "x"))).copy(dogName = null))
+    }
+
+    @Test
+    fun aListThatCannotBeReadIsNotSilent() {
+        unsaved = Unsaved(isUnreadable = true)
+        assertShown(R.string.unsaved_unreadable, 1)
+        assertShown(R.string.see, 0)
     }
 
     private fun tap(
@@ -161,35 +173,42 @@ class UnsavedBarTest {
 
     @Test
     fun nothingIsSaidWhileALogIsOnItsWay() {
-        unsaved = UnsavedLogs(listOf(log(new("dog/foods/dry", Samples.dry.fields(now)), state = State.SENT)))
+        unsaved =
+            Unsaved(
+                UnsavedLogs(listOf(log(new("dog/foods/dry", Samples.dry.fields(now)), state = State.SENT))).told("ann"),
+            )
         assertShown(R.string.see, 0)
     }
 
     @Test
     fun aLostLogCanBeSentAgainOrTakenOffTheListUnlessThatWouldDoNoGood() {
         val lost = log(new("dog/foods/dry", Samples.dry.fields(now)))
-        unsaved = UnsavedLogs(listOf(lost))
+        unsaved = Unsaved(UnsavedLogs(listOf(lost)).told("ann"))
         tap(R.string.see)
         assertShown(R.string.try_again_help, 1)
         tap(R.string.try_again)
         tap(R.string.remove_from_list)
         assertEquals(listOf("again id", "forget id"), calls)
 
-        unsaved = UnsavedLogs(listOf(lost.copy(state = State.AGAIN)))
+        unsaved = Unsaved(UnsavedLogs(listOf(lost.copy(state = State.AGAIN))).told("ann"))
         assertShown(R.string.is_sent_again, 1)
         assertShown(R.string.try_again, 0)
-        assertShown(R.string.remove_from_list, 0)
-        unsaved = UnsavedLogs(listOf(lost.copy(state = State.OVERTAKEN)))
+        assertShown(R.string.remove_from_list, 1)
+        unsaved = Unsaved(UnsavedLogs(listOf(lost.copy(state = State.SENT))).told(null))
+        assertShown(R.string.not_saved_signed_out, 1)
+        assertShown(R.string.try_again, 0)
+        assertShown(R.string.remove_from_list, 1)
+        unsaved = Unsaved(UnsavedLogs(listOf(lost.copy(state = State.OVERTAKEN))).told("ann"))
         assertShown(R.string.not_saved_overtaken, 1)
         assertShown(R.string.try_again, 0)
         assertShown(R.string.remove_from_list, 1)
-        unsaved = UnsavedLogs(listOf(lost), RemovedFrom("ann", "home"))
+        unsaved = Unsaved(UnsavedLogs(listOf(lost), RemovedFrom("ann", "home")).told("ann"))
         assertShown(R.string.not_saved_removed, 1)
         assertShown(R.string.try_again, 0)
         assertShown(R.string.try_again_help, 0)
-        unsaved = UnsavedLogs(listOf(lost), RemovedFrom("ann", "elsewhere"))
+        unsaved = Unsaved(UnsavedLogs(listOf(lost), RemovedFrom("ann", "elsewhere")).told("ann"))
         assertShown(R.string.try_again, 1)
-        unsaved = UnsavedLogs(listOf(lost, lost.copy(id = "other")))
+        unsaved = Unsaved(UnsavedLogs(listOf(lost, lost.copy(id = "other"))).told("ann"))
         assertShown(R.string.try_again, 2)
         tap(R.string.close)
         assertShown(R.string.try_again, 0)

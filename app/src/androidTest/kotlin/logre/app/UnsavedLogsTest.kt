@@ -9,7 +9,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -25,6 +28,7 @@ import logre.domain.MealKey
 import logre.domain.MealStatus
 import logre.domain.RemovedFrom
 import logre.domain.Resolution
+import logre.domain.ToldLog
 import logre.domain.UnsavedLog
 import logre.domain.UnsavedLog.State
 import logre.domain.UnsavedLogs
@@ -65,11 +69,17 @@ class UnsavedLogsTest {
     ) {
         val puppy = Samples.puppy(clock.today(session), session.timeZone)
 
-        suspend fun logs() = phone.saved.now().logs
+        suspend fun all() = checkNotNull(phone.saved.now())
+
+        suspend fun logs() = all().logs
 
         suspend fun states() = logs().map { it.state }
 
-        suspend fun until(done: (UnsavedLogs) -> Boolean) = phone.saved.observe().first(done)
+        suspend fun until(done: (UnsavedLogs) -> Boolean) =
+            phone.saved
+                .observe()
+                .filterNotNull()
+                .first(done)
 
         suspend fun give(
             grams: Int = 60,
@@ -196,10 +206,7 @@ class UnsavedLogsTest {
             val read =
                 unsavedLogsFrom(
                     JSONObject(
-                        ann.phone.saved
-                            .now()
-                            .toJson()
-                            .toString(),
+                        ann.all().toJson().toString(),
                     ),
                 )
             assertEquals(ann.phone.saved.now(), read)
@@ -303,9 +310,9 @@ class UnsavedLogsTest {
             )
             assertFalse(bo.phone.localCopy.isToBeCleared)
 
-            bo.phone.writes.tryAgain(bo.logs().single().id)
-            bo.until { it.logs.single().state == State.AGAIN }
-            bo.until { it.logs.single().state == State.LOST }
+            val before = bo.logs().single()
+            bo.phone.writes.tryAgain(before.id)
+            bo.until { it.logs.single().run { state == State.LOST && writes != before.writes } }
             assertEquals(MealStatus.NotLogged, ann.meal().status)
             bo.phone.writes.forget(bo.logs().single().id)
             bo.until { it.logs.isEmpty() }
@@ -455,6 +462,102 @@ class UnsavedLogsTest {
                     .first(),
             )
             assertFalse(again.phone.localCopy.isToBeCleared)
+
+            val observed = again.phone.writes.observe()
+            val told = observed.first { it.logs.isNotEmpty() }.logs.single()
+            assertEquals(ToldLog.Reason.SIGNED_OUT, told.reason)
+            again.phone.writes.forget(told.log.id)
+            again.until { it.logs.isEmpty() }
+        }
+
+    @Test
+    fun aListThatCannotBeReadIsNotAnEmptyOne() =
+        test { ann, _ ->
+            ann.offline()
+            val left = async { runCatching { ann.give() } }
+            ann.cachedMeal { it.status is MealStatus.Logged }
+            val store = newSettings()
+            val logs = ann.all()
+            SavedLogs(store).change { logs }
+            var isBroken = true
+            val broken =
+                object : DataStore<Preferences> by store {
+                    override val data =
+                        flow {
+                            if (isBroken) throw IOException("Can't read")
+                            emitAll(store.data)
+                        }
+                }
+            val phone = Phone(ann.phone.auth, ann.phone.firestore, SavedLogs(broken))
+            assertNull(phone.saved.now())
+            val observed = phone.writes.observe()
+            assertTrue(observed.first().isUnreadable)
+            phone.localCopy.clearOnNextStart()
+            phone.localCopy.clearIfAsked(phone.firestore, phone.saved)
+            assertTrue(phone.localCopy.isToBeCleared)
+            ann.online()
+            left.await()
+            assertFalse(phone.writes.confirm())
+            isBroken = false
+            assertTrue(phone.writes.confirm())
+            assertEquals(emptyList<UnsavedLog>(), phone.saved.now()?.logs)
+        }
+
+    @Test
+    fun aCopyThatCannotBeClearedIsLeftForTheNextStart() =
+        test { _, bo ->
+            bo.record()
+            bo.become("removed")
+            assertTrue(bo.phone.writes.isRemoved(bo.session))
+            bo.phone.localCopy.clearIfAsked(bo.phone.firestore, bo.phone.saved)
+            assertTrue(bo.phone.localCopy.isToBeCleared)
+            val again = bo.restarted()
+            again.phone.localCopy.clearIfAsked(again.phone.firestore, again.phone.saved)
+            assertFalse(again.phone.localCopy.isToBeCleared)
+        }
+
+    @Test
+    fun aMealThatWasLoggedAgainOfflineIsLostWithAllOfItAndCanBeSent() =
+        test { ann, bo ->
+            bo.record()
+            bo.offline()
+            val meals = bo.phone.meals(clock)
+            val sent = mutableListOf(async { runCatching { bo.give() } })
+            val entry = bo.cachedMeal { it.status is MealStatus.Logged }.entries.single()
+            sent +=
+                async { runCatching { meals.correct(bo.session, "Test", dinner, entry, entry.copy(deleted = true)) } }
+            bo.cachedMeal { it.entries.single().deleted }
+            sent += async { runCatching { bo.give(grams = 70) } }
+            bo.cachedMeal { it.status is MealStatus.Logged }
+            ann.give()
+            bo.become("removed")
+            bo.online()
+            assertTrue(sent.awaitAll().all { it.isFailure })
+            assertEquals(listOf(State.LOST), bo.states())
+            bo.become("active")
+            assertFalse(bo.phone.writes.isRemoved(bo.session))
+            val lost = bo.logs().single()
+            bo.phone.writes.tryAgain(lost.id)
+            bo.until { it.logs.isEmpty() }
+            val entries = ann.meal { it.entries.size == 2 }.entries
+            val grams = entries.associate { it.by to it.foods.sumOf { food -> food.grams } }
+            assertEquals(mapOf(ann.session.uid to 60, bo.session.uid to 70), grams)
+        }
+
+    @Test
+    fun aLostAmountIsNotBroughtBackForAnotherWeight() =
+        test { ann, bo ->
+            bo.record { it.foods.size == 2 }
+            bo.become("removed")
+            val amount = runCatching { bo.phone.dogs(clock).addSetting(bo.session, "Test", Amount.Pinned(200)) }
+            assertTrue(amount.isFailure)
+            bo.become("active")
+            val weight = Weight("anns", 3_600, clock.instant(), clock.instant())
+            ann.phone.dogs(clock).change(ann.session, "Test", checkNotNull(ann.record().changeWeight(weight)))
+            val lost = bo.logs().single()
+            bo.phone.writes.tryAgain(lost.id)
+            bo.until { it.logs.single().state == State.OVERTAKEN }
+            assertEquals(Amount.Calculated(0), ann.record().amount)
         }
 
     @Test

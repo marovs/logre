@@ -28,19 +28,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import logre.domain.RemovedFrom
-import logre.domain.UnsavedLog
-import logre.domain.UnsavedLogs
+import logre.domain.ToldLog
 
 /** At the bottom, where it moves nothing when it comes. */
 @Composable
 internal fun UnsavedBar(
-    unsaved: UnsavedLogs,
+    unsaved: Unsaved,
     onTryAgain: (String) -> Unit,
     onForget: (String) -> Unit,
 ) {
-    val logs = unsaved.told
-    if (logs.isEmpty()) return
+    val logs = unsaved.logs
+    if (logs.isEmpty() && !unsaved.isUnreadable) return
     var isOpen by rememberSaveable { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.errorContainer) {
         Row(
@@ -50,26 +48,26 @@ internal fun UnsavedBar(
         ) {
             val only = logs.singleOrNull()
             Text(
-                if (only == null) {
-                    pluralStringResource(R.plurals.not_saved_count, logs.size, logs.size)
-                } else {
-                    stringResource(
-                        if (only.isWaiting) R.string.sending_again else R.string.not_saved_one,
-                        whatWas(only),
-                    )
+                when {
+                    unsaved.isUnreadable -> stringResource(R.string.unsaved_unreadable)
+                    only == null -> pluralStringResource(R.plurals.not_saved_count, logs.size, logs.size)
+                    only.reason == ToldLog.Reason.SENT_AGAIN ->
+                        stringResource(R.string.sending_again, whatWas(only.log))
+                    else -> stringResource(R.string.not_saved_one, whatWas(only.log))
                 },
                 Modifier.weight(1f).padding(vertical = 8.dp),
             )
-            TextButton(onClick = { isOpen = true }) { Text(stringResource(R.string.see)) }
+            if (logs.isNotEmpty()) {
+                TextButton(onClick = { isOpen = true }) { Text(stringResource(R.string.see)) }
+            }
         }
     }
-    if (isOpen) UnsavedDialog(logs, unsaved.removedFrom, onTryAgain, onForget) { isOpen = false }
+    if (isOpen && logs.isNotEmpty()) UnsavedDialog(logs, onTryAgain, onForget) { isOpen = false }
 }
 
 @Composable
 private fun UnsavedDialog(
-    logs: List<UnsavedLog>,
-    removedFrom: RemovedFrom?,
+    logs: List<ToldLog>,
     onTryAgain: (String) -> Unit,
     onForget: (String) -> Unit,
     onClose: () -> Unit,
@@ -79,13 +77,13 @@ private fun UnsavedDialog(
     text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.not_saved_help))
-            if (logs.any { it.state == UnsavedLog.State.LOST && !it.isFrom(removedFrom) }) {
+            if (logs.any { it.reason == ToldLog.Reason.LOST }) {
                 Text(stringResource(R.string.try_again_help))
             }
-            for (log in logs) {
-                key(log.id) {
+            for (told in logs) {
+                key(told.log.id) {
                     HorizontalDivider()
-                    Unsaved(log, log.isFrom(removedFrom), { onTryAgain(log.id) }, { onForget(log.id) })
+                    Unsaved(told, { onTryAgain(told.log.id) }, { onForget(told.log.id) })
                 }
             }
         }
@@ -93,33 +91,30 @@ private fun UnsavedDialog(
     confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
 )
 
-private fun UnsavedLog.isFrom(removedFrom: RemovedFrom?) = removedFrom == RemovedFrom(uid, householdId)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Unsaved(
-    log: UnsavedLog,
-    isRemoved: Boolean,
+    told: ToldLog,
     onTryAgain: () -> Unit,
     onForget: () -> Unit,
 ) {
-    val isOvertaken = log.state == UnsavedLog.State.OVERTAKEN
+    val log = told.log
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(whatWas(log), style = MaterialTheme.typography.titleMedium)
         val at = log.at.atZone(log.householdZone)
         Small(stringResource(R.string.logged_on, day(at.toLocalDate()), time(at.toLocalTime())))
-        when {
-            isRemoved -> Text(stringResource(R.string.not_saved_removed))
-            log.isWaiting -> Text(stringResource(R.string.is_sent_again))
-            isOvertaken -> Text(stringResource(R.string.not_saved_overtaken))
+        when (told.reason) {
+            ToldLog.Reason.LOST -> Unit
+            ToldLog.Reason.SENT_AGAIN -> Text(stringResource(R.string.is_sent_again))
+            ToldLog.Reason.OVERTAKEN -> Text(stringResource(R.string.not_saved_overtaken))
+            ToldLog.Reason.REMOVED -> Text(stringResource(R.string.not_saved_removed))
+            ToldLog.Reason.SIGNED_OUT -> Text(stringResource(R.string.not_saved_signed_out))
         }
-        if (!log.isWaiting) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!isRemoved && !isOvertaken) {
-                    OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
-                }
-                TextButton(onClick = onForget) { Text(stringResource(R.string.remove_from_list)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (told.reason == ToldLog.Reason.LOST) {
+                OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
             }
+            TextButton(onClick = onForget) { Text(stringResource(R.string.remove_from_list)) }
         }
     }
 }

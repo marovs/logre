@@ -21,11 +21,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -34,6 +37,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import logre.domain.NotedWrite
 import logre.domain.RemovedFrom
+import logre.domain.ToldLog
 import logre.domain.UnsavedLog
 import logre.domain.UnsavedLogs
 import java.io.IOException
@@ -42,8 +46,14 @@ import java.time.Instant
 import java.util.UUID
 
 /** What a screen needs to tell about logs that did not arrive. */
+data class Unsaved(
+    val logs: List<ToldLog> = emptyList(),
+    /** The phone can't read its own list, so nobody knows whether something was lost. */
+    val isUnreadable: Boolean = false,
+)
+
 interface LogKeeper {
-    fun observe(): Flow<UnsavedLogs>
+    fun observe(): Flow<Unsaved>
 
     fun tryAgain(id: String)
 
@@ -123,7 +133,7 @@ class NotedWrites(
                 val document = firestore.document(write.path)
                 val before = if (write.kind == NotedWrite.Kind.NEW) null else document.known()
                 val seen = write.copy(before = before)
-                seen.copy(beside = seen.beside(Source.CACHE))
+                seen.copy(beside = seen.beside(Source.CACHE, writes))
             }
         return UnsavedLog(
             id = UUID.randomUUID().toString(),
@@ -156,17 +166,25 @@ class NotedWrites(
             null
         }
 
-    /** A weight is judged together with the others, and a setting replaces the last one of its kind. */
-    private suspend fun NotedWrite.beside(source: Source): Map<String, Instant>? {
-        val collection = firestore.document(path).parent
-        val kind = after["kind"]
-        if (collection.id != "weights" && collection.id != "settings") return null
-        return collection
-            .get(source)
-            .await()
-            .documents
-            .associate { it.reference.path to it.plain().orEmpty() }
-            .filterValues { collection.id == "weights" || it["kind"] == kind }
+    /** Without the documents in [together], which are compared field by field when they are written. */
+    private suspend fun NotedWrite.beside(
+        source: Source,
+        together: List<NotedWrite>,
+    ): Map<String, Instant>? {
+        val kind = settingKind
+        if (!isJudgedWithWeights && kind == null) return null
+        val dog = checkNotNull(firestore.document(path).parent.parent)
+
+        suspend fun all(collection: String) =
+            dog
+                .collection(collection)
+                .get(source)
+                .await()
+                .documents
+                .associate { it.reference.path to it.plain().orEmpty() }
+        val weights = if (isJudgedWithWeights) all("weights") else emptyMap()
+        val settings = if (kind != null) all("settings").filterValues { it["kind"] == kind } else emptyMap()
+        return (weights + settings - together.map { it.path }.toSet())
             .mapValues { (_, stored) -> stored["updatedAt"] as? Instant ?: Instant.EPOCH }
     }
 
@@ -184,7 +202,17 @@ class NotedWrites(
         return batch.commit()
     }
 
-    override fun observe(): Flow<UnsavedLogs> = saved.observe()
+    override fun observe(): Flow<Unsaved> =
+        combine(saved.observe(), signedIn()) { logs, uid ->
+            if (logs == null) Unsaved(isUnreadable = true) else Unsaved(logs.told(uid))
+        }
+
+    private fun signedIn(): Flow<String?> =
+        callbackFlow {
+            val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser?.uid) }
+            auth.addAuthStateListener(listener)
+            awaitClose { auth.removeAuthStateListener(listener) }
+        }.distinctUntilChanged()
 
     override fun tryAgain(id: String) {
         scope.launch {
@@ -209,7 +237,7 @@ class NotedWrites(
     /** When the app is opened, because it may have been closed before anybody knew how the last logs went. */
     fun resume() {
         scope.launch {
-            if (saved.now().hasWaiting) {
+            if (saved.now()?.hasWaiting != false) {
                 confirmLater()
                 confirm()
             }
@@ -222,7 +250,7 @@ class NotedWrites(
      */
     suspend fun confirm(): Boolean {
         val uid = auth.currentUser?.uid ?: return true
-        if (saved.now().logs.none { it.isWaiting && it.uid == uid }) return true
+        if (isSettled(uid)) return true
         try {
             firestore.waitForPendingWrites().await()
         } catch (_: FirebaseException) {
@@ -230,13 +258,20 @@ class NotedWrites(
         }
         checkSent()
         sendAgain()
-        return saved.now().logs.none { it.isWaiting && it.uid == uid }
+        return isSettled(uid)
     }
+
+    private suspend fun isSettled(uid: String): Boolean =
+        saved.now()?.logs?.none { it.isWaiting && it.uid == uid } ?: false
 
     /** What Firestore has in its queue, or has had. */
     private suspend fun waiting(state: UnsavedLog.State): List<UnsavedLog> {
         val uid = auth.currentUser?.uid
-        return writing.withLock { saved.now() }.logs.filter { it.state == state && it.uid == uid }
+        return writing
+            .withLock { saved.now() }
+            ?.logs
+            .orEmpty()
+            .filter { it.state == state && it.uid == uid }
     }
 
     private suspend fun checkSent() =
@@ -298,7 +333,7 @@ class NotedWrites(
     }
 
     private suspend fun UnsavedLog.isBesideTheSame(): Boolean =
-        writes.all { it.beside == null || it.beside(Source.SERVER) == it.beside }
+        writes.all { it.beside == null || it.beside(Source.SERVER, writes) == it.beside }
 
     private suspend fun writeUnlessOvertaken(log: UnsavedLog): Outcome? =
         try {
@@ -334,9 +369,9 @@ class NotedWrites(
         }
 
     override fun observeLoss(): Flow<LostAccess?> =
-        saved.observe().map { logs ->
+        saved.observe().filterNotNull().map { logs ->
             logs.removedFrom?.let { from ->
-                LostAccess(from, logs.told.filter { it.uid == from.uid && it.householdId == from.householdId })
+                LostAccess(from, logs.told(from.uid).filter { it.reason == ToldLog.Reason.REMOVED }.map { it.log })
             }
         }
 
@@ -351,18 +386,18 @@ class NotedWrites(
         val status = if (auth.currentUser?.uid == uid) statusOnServer(from) else null
         when (status) {
             "removed" -> {
-                val known = saved.now()
+                val known = saved.now() ?: return false
                 if (known.removedFrom != from && !localCopy.clearOnNextStart()) return false
                 val refused = known.logs.filter { it.uid == uid && it.householdId == householdId }
                 update { it.removed(from, refused.map { log -> log.id }.toSet()) }
             }
             "active" ->
-                if (saved.now().removedFrom == from) {
+                if (saved.now()?.removedFrom == from) {
                     localCopy.keep()
                     update { it.copy(removedFrom = null) }
                 }
         }
-        return saved.now().removedFrom == from
+        return saved.now()?.removedFrom == from
     }
 
     private suspend fun statusOnServer(from: RemovedFrom): String? =
@@ -378,7 +413,7 @@ class NotedWrites(
     internal fun <T> Flow<Observed<T>>.untilConfirmed(session: Session): Flow<Observed<T>> {
         val isWaiting =
             combine(saved.observe(), underway) { logs, count ->
-                count > 0 || logs.isWaitingFor(session.uid, session.householdId)
+                count > 0 || logs?.isWaitingFor(session.uid, session.householdId) != false
             }.distinctUntilChanged()
         return combine(this, isWaiting) { read, waits -> if (waits) read.copy(sent = false) else read }.catch {
             if (it is AccessLostException) scope.launch { isRemoved(session) }

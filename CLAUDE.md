@@ -79,6 +79,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `Meal.status` is the only place that decides whether a meal is given, skipped, or logged by several. An answer to *same meal* or *fed twice* counts only while it covers exactly the entries that are there.
 - `poorAppetite`, `recentChanges` and `yesterdaysMeals` in `:domain` are worked out from the record and the logs every time. Only what a person confirms is stored. The app never lowers the food by itself.
 - Every write goes through `NotedWrites`, which notes it in `SavedLogs` first and keeps the note until the document has been read back. `UnsavedLog.kt` in `:domain` decides whether a write arrived and whether it may be sent again. `OnlyNotedWritesTest` fails if a class writes around it. Transactions may, because they fail offline instead of queueing.
+- The phone's own copy includes changes that the server may refuse, so what it says is never proof of what the server had. `NotedWrite.earlier` holds the states the server may still be in.
 - `HouseholdAccess` is the only place that says this phone was removed. `LocalCopy` clears Firestore's cache on the strength of it, before Firestore is used in the next start.
 - Everything saved for a restart goes through `savedValue` or `rememberSaved`. They drop state from another version of the app instead of crashing.
 
@@ -91,7 +92,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `Settings.mealSlots` are the meals as they were when the household's day began. `savedMealSlots` are the newest. The first ones apply at once.
 - Offline, a cached meal can look like nobody fed the dog. Show when it wasn't read from the server.
 - `waitForPendingWrites` also succeeds when the server refuses the write. `TwoPhonesTest` proves it.
-- A line that comes and goes while the app is open must not push the meals. Reserve its space as `SyncLines` does, or put it under them. Otherwise a person logs the wrong meal.
+- A line that comes and goes while the app is open must not push the meals. Reserve its space as `SyncLines` does, or put it under them. Otherwise a person logs the wrong meal. Only "not synced yet", "not checked with the server", *eats less* and *turned one* follow this so far. The rest is #39 (jumping messages).
 - A household and its first member are created together, and the dog in a later write, because the rules only see the membership once it is stored.
 - AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
 - Every text needs both `values/` and `values-nb/`. A missing one fails lint.
