@@ -69,7 +69,7 @@ fun DogRecord.dogChangedBy(
 ): ChangedBy = changedBy(before.dog.version, dog.version, under, me)
 
 /** Firestore lays an own change that waits for an answer on what others have stored, so theirs can show with its stamp. */
-private fun changedBy(
+internal fun changedBy(
     shown: Version?,
     now: Version?,
     under: Set<Version>,
