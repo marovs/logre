@@ -135,10 +135,11 @@ internal fun ChangedMeanwhile(value: String) =
 internal fun Form(
     title: String,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BackHandler(onBack = onClose)
-    Scaffold(topBar = { TitleBar(title, onClose) }) { padding ->
+    Scaffold(modifier, topBar = { TitleBar(title, onClose) }) { padding ->
         Column(
             Modifier
                 .fillMaxSize()

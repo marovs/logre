@@ -44,7 +44,7 @@ import logre.domain.with
 private fun Notice(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
-) = OutlinedCard(Modifier.fillMaxWidth()) {
+) = OutlinedCard(Modifier.fillMaxWidth().ignoresTapsForOthers()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         content()
@@ -63,7 +63,7 @@ internal fun Changes(
     if (before != null && now != null) {
         Text(stringResource(R.string.food_before_all, foods(before), foods(shown.record.served(now.foods))))
     }
-    for (change in shown.changes) key(change.id) { Change(state, shown, change, actions, onDogs) }
+    for (change in shown.changes) key(change.id, shown.record.weights) { Change(state, shown, change, actions, onDogs) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
