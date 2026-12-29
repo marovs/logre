@@ -17,6 +17,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import logre.app.R
+import logre.domain.dog.Dog
+import logre.domain.dog.Sex
+import logre.domain.meal.NeedsAnswer
+import java.time.Instant
+import java.time.LocalDate
 
 /** Some of the shared parts in all their states. Previews, picture tests and the gallery draw these. */
 internal class PartSheet(
@@ -37,6 +42,7 @@ internal val partSheets =
         PartSheet("messages", "Messages") { MessagesSheet() },
         PartSheet("lines", "Lines across the screen. Each kind is equally high whatever it says") { Lines() },
         PartSheet("fields", "Fields and choices") { FieldsSheet() },
+        PartSheet("dogs", "Several dogs. As high with marks as without") { Dogs() },
         PartSheet("whole-pages", "Loading, empty, failed and lost access") { WholePages() },
         PartSheet("titles", "The top of a page") { Titles() },
         PartSheet("page", "A page with the bar at the bottom", isWindow = true) { PageWithBar() },
@@ -293,6 +299,20 @@ private fun FieldsSheet() =
         Choice(stringResource(R.string.sample_meal), meals.map { it to stringResource(it) }, R.string.lunch, {})
         Confirmation(stringResource(R.string.sample_sure), true) {}
         Confirmation(stringResource(R.string.sample_sure), false) {}
+    }
+
+@Composable
+private fun Dogs() =
+    Samples {
+        val names =
+            listOf(R.string.sample_dog, R.string.sample_other_dog, R.string.sample_person).map { stringResource(it) }
+        val dogs = names.map { Dog(it, it, LocalDate.ofEpochDay(0), Sex.FEMALE, createdAt = Instant.EPOCH) }
+        val (shown, second, third) = names
+        val marked = setOf(NeedsAnswer.FED_TWICE)
+        for (marks in listOf(emptyMap(), mapOf(second to marked), mapOf(second to marked, third to marked))) {
+            DogChips(dogs, shown, {}, marks)
+        }
+        DogChips(dogs.take(2), shown, {}, mapOf(second to marked))
     }
 
 @Composable

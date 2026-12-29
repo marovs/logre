@@ -45,6 +45,7 @@ import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
+import logre.domain.meal.NeedsAnswer
 import logre.domain.meal.givenAsPlanned
 import logre.domain.meal.mealsOn
 import org.junit.Assert.assertEquals
@@ -191,6 +192,54 @@ class MealsOnAPhoneTest {
     fun nothingMovesWhenAMealIsLoggedUndoneOrCorrectedOnAnotherPhone() {
         show()
         assertLunchMovesNothing()
+    }
+
+    private fun household(vararg names: String) =
+        day().run { copy(dogs = listOf(puppy.dog) + names.map { puppy.dog.copy(id = it, name = it) }) }
+
+    @Test
+    fun nothingMovesWhenAnotherDogNeedsAnAnswer() {
+        val households =
+            listOf(
+                household("Bea"),
+                household("Bea", "Cora", "Dina"),
+                household("Alexandra-Marie den aller første av Solbakken", "Bea"),
+            )
+        show()
+        for (toScale in listOf(1f, 1.2f, 1.3f, 1.5f, 2f)) {
+            for (toWidth in listOf(360, 411)) {
+                for (household in households) {
+                    fontScale = toScale
+                    width = toWidth
+                    state = household
+                    val how = "${household.dogs.size} dogs, text $toScale, $toWidth dp"
+                    val before = places()
+                    val others = household.dogs.drop(1).map { it.id }
+                    for (asked in listOf(others.take(1), others, others.takeLast(1))) {
+                        state = household.copy(needsAnswer = asked.associateWith { NeedsAnswer.entries.toSet() })
+                        assertEquals("$asked, $how", before, places())
+                        val mark = hasText("trenger\u00A0svar", substring = true) and hasClickAction()
+                        compose.onAllNodes(mark).assertCountEquals(asked.size)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aMarkIsReadAloudWithTheDogAndWhatItIsAbout() {
+        val any = hasText("trenger\u00A0svar", substring = true) and hasClickAction()
+
+        fun aloud(vararg about: Int) =
+            hasContentDescription("Bea: " + about.joinToString(" ") { text(it) }) and hasClickAction()
+        state = household("Bea").copy(needsAnswer = mapOf("Test" to setOf(NeedsAnswer.WEIGHT), "Bea" to emptySet()))
+        show()
+        compose.onAllNodes(any).assertCountEquals(0)
+        state = state.copy(needsAnswer = mapOf("Bea" to setOf(NeedsAnswer.WEIGHT, NeedsAnswer.FED_TWICE)))
+        compose.onAllNodes(aloud(R.string.asks_fed_twice, R.string.weight_needs_answer)).assertCountEquals(1)
+        state = state.copy(needsAnswer = mapOf("Bea" to setOf(NeedsAnswer.WEIGHT)))
+        compose.onAllNodes(aloud(R.string.weight_needs_answer)).assertCountEquals(1)
+        compose.onAllNodes(any).assertCountEquals(1)
     }
 
     /** A slow second tap lands there. */

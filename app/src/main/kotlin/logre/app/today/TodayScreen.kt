@@ -202,7 +202,7 @@ private fun Day(
     var line by remember { mutableStateOf(IntSize.Zero) }
     if (state.dogs.size > 1) {
         Box(Modifier.padding(horizontal = LogreTheme.spacing.l)) {
-            DogChips(state.dogs, shown.record.dog.id, actions::select)
+            DogChips(state.dogs, shown.record.dog.id, actions::select, state.needsAnswer)
         }
     }
     val isHappy = state.sent && state.current && messages.isEmpty && shown.isEveryMealGiven()

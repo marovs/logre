@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.data.AccessLostException
@@ -57,6 +58,7 @@ import logre.domain.meal.Meal
 import logre.domain.meal.MealDraft
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealStatus
+import logre.domain.meal.NeedsAnswer
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.Resolution
 import logre.domain.meal.ShownMeal
@@ -67,6 +69,7 @@ import logre.domain.meal.givenAsPlanned
 import logre.domain.meal.mayBeYesterday
 import logre.domain.meal.mealToLog
 import logre.domain.meal.mealsOn
+import logre.domain.meal.needsAnswer
 import logre.domain.meal.poorAppetite
 import logre.domain.meal.unansweredBefore
 import logre.domain.meal.yesterdaysMeals
@@ -387,7 +390,8 @@ class TodayViewModel(
             combine(list.shown(selected), clock.days(session), ::Pair).flatMapLatest { (dog, date) ->
                 if (dog == null) flowOf(null) else observeDay(session, dog, date)
             }
-        return combine(list, day, members.observe(session)) { read, shown, everyone ->
+        val waiting = observeWaiting(session, list.map { it.value }.distinctUntilChanged())
+        return combine(list, day, members.observe(session), waiting) { read, shown, everyone, needsAnswer ->
             TodayState.Ready(
                 session = session,
                 dogs = read.value,
@@ -397,9 +401,39 @@ class TodayViewModel(
                 sent = read.sent && shown?.sent != false,
                 contact = contact(read.current && everyone.current && (shown?.current ?: read.value.isEmpty())),
                 incomplete = read.incomplete || shown?.incomplete == true,
+                needsAnswer = needsAnswer,
             )
         }
     }
+
+    /**
+     * What waits for an answer, for each of several dogs. Starts with what was shown, so that Today never waits for it.
+     * Also reads the dog that is shown, which Firestore does once, so that another choice of dog reads nothing anew.
+     */
+    private fun observeWaiting(
+        session: Session,
+        dogs: Flow<List<Dog>>,
+    ): Flow<Map<String, Set<NeedsAnswer>>> =
+        combine(dogs, clock.days(session), ::Pair).flatMapLatest { (all, date) ->
+            if (all.size < 2) {
+                flowOf(emptyMap())
+            } else {
+                combine(all.map { observeWaiting(session, it, date) }) { it.toMap() }
+            }
+        }
+
+    private fun observeWaiting(
+        session: Session,
+        dog: Dog,
+        date: LocalDate,
+    ): Flow<Pair<String, Set<NeedsAnswer>>> =
+        combine(
+            dogs.observeRecord(session, dog),
+            meals.observe(session, dog.id, date.minusDays(DAYS_BACK)),
+        ) { record, logged -> record.value.needsAnswer(date, logged.value) }
+            .onStart { emit((state.value as? TodayState.Ready)?.needsAnswer?.get(dog.id).orEmpty()) }
+            .distinctUntilChanged()
+            .map { dog.id to it }
 
     private fun observeDay(
         session: Session,

@@ -16,6 +16,7 @@ import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.MealStatus
 import logre.domain.meal.MealToLog
+import logre.domain.meal.NeedsAnswer
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.Resolution
 import logre.domain.meal.ShownMeal
@@ -132,8 +133,11 @@ sealed interface TodayState {
         /** By user ID. Those who can feed the dog now. */
         val active: List<String>,
         val sent: Boolean,
+        /** About the dog that is shown and what the household has. The other dogs in [needsAnswer] don't count. */
         val contact: Contact,
         val incomplete: Boolean,
+        /** By dog ID, and only with several dogs. A dog without anything here may just not have been read. */
+        val needsAnswer: Map<String, Set<NeedsAnswer>> = emptyMap(),
     ) : TodayState {
         /** Everything was read from the server. Otherwise something may be missing or out of date. */
         val current: Boolean get() = contact == Contact.UpToDate

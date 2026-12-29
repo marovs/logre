@@ -44,6 +44,7 @@ import logre.domain.food.recentChanges
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
+import logre.domain.meal.NeedsAnswer
 import logre.domain.meal.mealToLog
 import logre.domain.meal.mealsOn
 import org.junit.Assert.assertEquals
@@ -392,6 +393,30 @@ class TapGuardTest {
         seemsInFront = false
         tapWhenSettled(100)
         assertEquals(emptyList<String>(), calls)
+    }
+
+    /** The dog after it moves to the right. */
+    @Test
+    fun anotherDogWhenOneBeforeItIsMarked() {
+        val more = listOf("Bea", "Cora").map { puppy.dog.copy(id = it, name = it) }
+        val household = Samples.ready(puppy, today).run { copy(dogs = dogs + more) }
+        state = household
+        show()
+        compose.waitForIdle()
+        val cora = compose.onNode(hasText("Cora")).fetchSemanticsNode().run { positionOnScreen + size.toSize().center }
+        SystemClock.sleep(5)
+        val before = SystemClock.uptimeMillis()
+        state = household.copy(needsAnswer = mapOf("Bea" to setOf(NeedsAnswer.FED_TWICE)))
+        compose.waitForIdle()
+        val now = SystemClock.uptimeMillis()
+        millisToReact = now - before
+        compose.waitForIdle()
+        compose.touch(cora, now)
+        assertEquals(emptyList<String>(), calls)
+        millisToReact = 0
+        compose.waitForIdle()
+        compose.touch(cora, SystemClock.uptimeMillis())
+        assertEquals(1, calls.size)
     }
 
     @Test

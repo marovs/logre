@@ -251,11 +251,13 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 | Screen | Reads | Roughly |
 |---|---|---|
 | Today | Household, members, dog, settings, weights, foods, meals from the last week, events from three days | 170 documents |
+| Today, for each other dog | Settings, weights, foods, meals from the last week. Only with several dogs | 50 to 100 documents |
 | Growth | Same weights and settings, body checks | A few more |
 | Weekly overview | Four weeks of events and meals | 1,000 |
 | Alarm | Today's meal, or the newest events | 1 to 5 |
 | Health | All health records and recent doses | Tens |
 
+- The other dogs are read to mark those that need an answer (`needsAnswer` in `:domain`). They are read when Today opens, and followed while it is open, like the dog on the screen. Choosing another dog on Today then reads nothing anew.
 - Each query filters and sorts on one field, so Firestore's automatic indexes are enough. Deleted items are filtered on the phone.
 - Rules add at least one read per request, for membership.
 - 20 opens a day is about 3,000 reads of the 50,000 free. The weekly overview is the expensive screen, but would have to be opened dozens of times a day to matter.
@@ -334,7 +336,7 @@ Lost logs that it builds on go first, such as the meal behind a note about lefto
 
 An offline phone can't know that someone else fed the dog. Today says so whenever something it shows comes from the phone's own copy and not from the server.
 
-**What counts as contact.** The server must have answered every read that Today is built from: the list of dogs, the members, and the dog's weights, settings, foods and meals. One of them from the phone's own copy is enough for *not up to date*. A write that was accepted isn't contact, because it says nothing about what others have done.
+**What counts as contact.** The server must have answered every read that Today is built from: the list of dogs, the members, and the dog's weights, settings, foods and meals. One of them from the phone's own copy is enough for *not up to date*. What is read about the other dogs, to mark those that need an answer, doesn't count: Today never waits for it, and says nothing about how new it is. A mark can therefore come late, or be about something that somebody has just answered. A write that was accepted isn't contact, because it says nothing about what others have done.
 
 **Three states**, worked out by `ContactWatch` in `:domain`:
 
