@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -103,6 +104,15 @@ internal fun LogreButton(
             )
     }
 }
+
+/** The main button on a card, such as *Given*. Larger than the others, because it is tapped most. */
+@Composable
+internal fun MainCardButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    kind: ButtonKind = ButtonKind.OUTLINED,
+) = LogreButton(text, onClick, modifier.widthIn(min = 100.dp).heightIn(min = 60.dp), kind, isLarge = true)
 
 /** Side by side when there is room. */
 @OptIn(ExperimentalLayoutApi::class)

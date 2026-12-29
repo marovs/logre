@@ -75,6 +75,10 @@ internal fun SectionHeading(
     style = MaterialTheme.typography.titleSmall,
 )
 
+/** Between things in a dialog that aren't rows. */
+@Composable
+internal fun Divider() = HorizontalDivider()
+
 /** One card with a line between each of [rows]. */
 @Composable
 internal fun RowCard(
