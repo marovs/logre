@@ -27,6 +27,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** The same taps lead to the same, whether or not the phone notes each of them before the next. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,7 +79,7 @@ class FastAndSlowTest {
 
     @Test
     fun `two or three changes in a hurry end like the same changes with time between them`() =
-        runTest {
+        runTest(timeout = 5.minutes) {
             var different = 0
             for (seed in 1..600) {
                 val taps = 2 + seed % 2

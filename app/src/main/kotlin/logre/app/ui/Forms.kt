@@ -1,6 +1,7 @@
 package logre.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -48,8 +49,11 @@ internal fun Form(
 
 /** Shown while the dog is being read, and when that fails. */
 @Composable
-internal fun CannotSaveYet(onTryAgain: () -> Unit) {
-    Text(stringResource(R.string.cannot_save_yet))
+internal fun CannotSaveYet(
+    onTryAgain: () -> Unit,
+    @StringRes text: Int = R.string.cannot_save_yet,
+) {
+    Text(stringResource(text))
     OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
 }
 

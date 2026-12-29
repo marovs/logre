@@ -15,6 +15,7 @@ import logre.app.data.MemberRepository
 import logre.app.data.NewInvite
 import logre.app.data.NotNotedException
 import logre.app.data.Observed
+import logre.app.data.RefusedException
 import logre.app.data.SavedContacts
 import logre.app.data.Session
 import logre.app.data.Sessions
@@ -88,11 +89,19 @@ class FakeDogs(
     var note = CompletableDeferred(Unit)
     private val coming = MutableStateFlow(emptyList<Pair<String, (DogRecord) -> DogRecord>>())
     private val under = MutableStateFlow(emptyList<Set<Version>>())
+    private val added = MutableStateFlow(emptyList<Dog>())
     private var ids = 0
 
     override fun observeDogs(session: Session) =
-        combine(records, coming, isListCurrent) { all, coming, isCurrent ->
-            Observed(all.map { it.dog }, sent = coming.isEmpty(), current = isCurrent, incomplete = false)
+        combine(records, coming, added, isListCurrent) { all, coming, added, isCurrent ->
+            val stored = all.map { it.dog }
+            Observed(
+                value = stored,
+                sent = coming.isEmpty() && added.isEmpty(),
+                current = isCurrent,
+                incomplete = false,
+                expected = stored + added.filter { new -> stored.none { it.id == new.id } },
+            )
         }
 
     override fun observeRecord(
@@ -124,8 +133,15 @@ class FakeDogs(
         settings: List<SettingValue>,
         weight: Weight,
     ) {
-        note.await()
-        records.value += DogRecord(dog, listOf(weight), settings.map { it.stored(session) }, session.timeZone)
+        val new = DogRecord(dog, listOf(weight), settings.map { it.stored(session) }, session.timeZone)
+        added.value += dog
+        try {
+            note.await()
+            if (records.value.any { it.dog.id == dog.id }) throw RefusedException()
+            records.value += new
+        } finally {
+            added.value -= dog
+        }
         server.await()
     }
 

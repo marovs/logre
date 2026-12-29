@@ -70,8 +70,9 @@ fun DogScreen(
         val ready = state as? DogState.Ready
         val now = ready?.expected?.takeIf { it.dog.id == open.before?.dog?.id }
         val today = ready?.today ?: open.today
+        val canSave = if (open.before == null) ready != null else now != null
         key(open.id) {
-            DogFormScreen(open, now, today, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+            DogFormScreen(open, now, today, canSave, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
         }
     }
 }
@@ -105,7 +106,9 @@ fun DogContent(
                 DogState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
                 is DogState.Ready -> {
                     Trust(state)
+                    for (dog in state.coming) Text(stringResource(R.string.being_saved, dog.name))
                     when {
+                        state.dogs.isEmpty() && state.coming.isNotEmpty() -> AddAnother(actions)
                         state.dogs.isEmpty() -> {
                             Text(stringResource(if (state.current) R.string.no_dogs else R.string.no_dogs_here))
                             Button(onClick = actions::startAdding) { Text(stringResource(R.string.add_dog)) }
@@ -170,8 +173,12 @@ private fun ShownDog(
             Text(stringResource(R.string.edit_dog, record.dog.name))
         }
     }
-    OutlinedButton(onClick = actions::startAdding) { Text(stringResource(R.string.add_another_dog)) }
+    AddAnother(actions)
 }
+
+@Composable
+private fun AddAnother(actions: DogActions) =
+    OutlinedButton(onClick = actions::startAdding) { Text(stringResource(R.string.add_another_dog)) }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
