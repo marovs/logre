@@ -102,13 +102,14 @@ class FirestoreMemberRepository(
         val replaced = replacing?.let { member(session, it) }
         val invite = NewInvite(InviteCode.new(), clock.instant() + INVITE_LASTS)
         online { transaction ->
+            val makerCode = transaction.get(member(session, session.uid)).getString("inviteCode")
             val fields =
                 mapOf(
                     "householdId" to session.householdId,
                     "householdName" to transaction.get(household).getString("name"),
                     "createdBy" to session.uid,
                     "expiresAt" to Timestamp(invite.expiresAt),
-                )
+                ) + listOfNotNull(makerCode?.let { "makerCode" to it })
             if (replaced != null && transaction.isActive(replaced)) transaction.remove(replaced, session)
             transaction.set(firestore.collection("invites").document(invite.code.secret), fields)
         }

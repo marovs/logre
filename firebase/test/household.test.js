@@ -98,9 +98,12 @@ test("only active members can add a dog", async () => {
   await assertFails(setDoc(doc(as("rae"), `${HOME}/dogs/other`), dog("rae")));
 });
 
-test("nobody can delete a household or a member", async () => {
+test("nobody can change a household yet, or delete it or a member", async () => {
   await seed(env);
   for (const uid of ["ann", "bo", "max"]) {
+    for (const change of each({ name: "New", minAppVersion: 1000000 })) {
+      await assertFails(updateDoc(doc(as(uid), HOME), { ...change, ...updated(uid) }));
+    }
     for (const path of [HOME, `${HOME}/members/bo`]) await assertFails(deleteDoc(doc(as(uid), path)));
   }
 });
@@ -134,14 +137,4 @@ test("dogs with invalid fields are refused", async () => {
   for (const change of each(bad)) await assertFails(setDoc(other, { ...dog("ann"), ...change }));
   await assertSucceeds(setDoc(other, { ...dog("ann"), breed: "Mixed" }));
   for (const change of each(bad)) await assertFails(updateDoc(other, { ...updated("ann"), ...change }));
-});
-
-test("active members can change the household", async () => {
-  await seed(env);
-  const change = (uid, changes) => updateDoc(doc(as(uid), HOME), { name: "New", ...updated(uid), ...changes });
-  await assertSucceeds(change("bo", { timeZone: "Europe/London", schemaVersion: 2, minAppVersion: 2 }));
-  await assertFails(change("max"));
-  await assertFails(change("rae"));
-  const bad = { ...badStamps, updatedBy: "ann", name: ["", long], timeZone: ["", long], schemaVersion: [1, 2.5], minAppVersion: [1, 2.5], extra: 1 };
-  for (const changes of each(bad)) await assertFails(change("bo", changes));
 });

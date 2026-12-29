@@ -33,9 +33,6 @@ const mealAccess = "allow read: if active(h);\n          allow create: if active
 const mealUpdate = "allow update: if active(h) && mealOk";
 const inviteCreate = "allow create: if active(new().householdId)";
 const inviteUpdate = "allow update: if request.auth != null\n        && changed().hasOnly(['usedBy', 'usedAt'])";
-const householdUpdate = `allow update: if active(h) && restamped()
-        && changed().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion', 'updatedBy', 'updatedAt'])
-        && text(new().name, 60) && text(new().timeZone, 60)`;
 const memberOk = "return text(new().name, 40) && new().status == 'active' && new().joinedAt is timestamp;";
 const memberCreate = "allow create: if request.auth != null && m == uid()";
 const renames = "return active(h) && m == uid() && changed().hasOnly(['name']) && text(new().name, 40);";
@@ -65,17 +62,12 @@ const holes = [
 
   ["outsiders read a household", householdAccess, householdAccess.replace("active(h)", signedIn)],
   ["outsiders list households", householdAccess, `allow list: if ${signedIn};\n      ${householdAccess}`],
+  ["household changes", householdAccess, `allow update: if active(h);\n      ${householdAccess}`],
   ["household deletion", householdAccess, `allow delete: if active(h);\n      ${householdAccess}`],
   without("unknown household fields", householdKeys),
-  without("household name", "&& text(new().name, 60) && text(new().timeZone, 60)\n        && new().schemaVersion is int"),
+  without("household name", "&& text(new().name, 60) "),
+  without("household time zone", "&& text(new().timeZone, 60)"),
   without("household schemaVersion", "&& new().schemaVersion is int "),
-  within("outsiders change a household", householdUpdate, "active(h)", signedIn),
-  within("a household changed without a stamp", householdUpdate, " && restamped()"),
-  within("unknown fields when a household is changed", householdUpdate, /&& changed\(\)\.hasOnly\(.*\)/),
-  within("household name when it is changed", householdUpdate, "&& text(new().name, 60) "),
-  within("household time zone when it is changed", householdUpdate, "&& text(new().timeZone, 60)"),
-  without("schemaVersion going down", "&& whole(new().schemaVersion, old().schemaVersion, 1000000)"),
-  without("minAppVersion going down", "&& whole(new().minAppVersion, old().minAppVersion, 1000000)"),
   without("household minAppVersion", "&& new().minAppVersion is int"),
   without("household without a member", "&& getAfter(member(h, uid())).data.status == 'active'"),
 
@@ -112,8 +104,12 @@ const holes = [
   within("invite deletion", inviteCreate, "allow create", `allow delete: if ${signedIn};\n      allow create`),
   ["people without an identity fetch an invite", "allow get: if request.auth != null;", "allow get: if true;"],
   without("invite code", "&& code.matches('[0-9A-HJKMNP-TV-Z]{12}')"),
-  without("unknown invite fields", "&& new().keys().hasOnly(['householdId', 'householdName', 'createdBy', 'expiresAt'])"),
+  without("unknown invite fields", "&& new().keys().hasOnly(['householdId', 'householdName', 'createdBy', 'makerCode', 'expiresAt'])"),
   without("an invite in someone else's name", "&& new().createdBy == uid()\n"),
+  without(
+    "an invite that hides which membership made it",
+    "&& new().get('makerCode', null) == get(member(new().householdId, uid())).data.get('inviteCode', null)",
+  ),
   without("the household's name in an invite", "&& text(new().householdName, 60)"),
   without("invites that last too long", " && new().expiresAt <= request.time + duration.value(24, 'h')"),
   within("changing more in an invite", inviteUpdate, "&& changed().hasOnly(['usedBy', 'usedAt'])"),
@@ -123,7 +119,11 @@ const holes = [
   ["used invites", "i.get('usedBy', null) == null && ", ""],
   ["expired invites", " && i.expiresAt > request.time", ""],
   without("an invite to another household", "before.householdId == h && "),
-  without("an invite from a removed member", "&& get(member(h, before.createdBy)).data.status == 'active'"),
+  without("an invite from a removed member", "&& maker.status == 'active'"),
+  without(
+    "an invite from before its maker was removed and came back",
+    "&& maker.get('inviteCode', null) == before.get('makerCode', null)",
+  ),
   without("joining without claiming the invite", "&& getAfter(invite(code)).data.usedBy == uid()"),
   ["member deletion", "allow list: if active(h);", "allow list: if active(h);\n        allow delete: if active(h);"],
 

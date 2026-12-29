@@ -125,6 +125,23 @@ test("an invite from someone who has been removed is refused", async () => {
   await assertFails(join("max"));
 });
 
+test("an invite stops for good when its maker is removed, also if they come back", async () => {
+  const [byFounder, byBo, back, new1, new2] = ["1", "2", "3", "4", "5"].map((it) => `0123ABCDXYZ${it}`);
+  await invite("ann", {}, byFounder);
+  await invite("bo", {}, byBo);
+  await remove("bo", "ann");
+  await invite("bo", {}, back);
+  await assertSucceeds(comeBack("ann", { code: back }));
+  await assertFails(join("max", { code: byFounder }));
+
+  await assertFails(invite("ann", {}, new1));
+  await assertFails(invite("ann", { makerCode: byFounder }, new1));
+  await assertSucceeds(invite("ann", { makerCode: back }, new1));
+  await assertFails(invite("bo", { makerCode: back }, new2));
+  await assertSucceeds(join("max", { code: new1 }));
+  await assertSucceeds(join("eve", { code: byBo }));
+});
+
 test("an invite only opens its own household", async () => {
   await plant("households/other", household("eve"));
   await plant("households/other/members/ann", membership());
