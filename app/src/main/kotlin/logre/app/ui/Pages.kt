@@ -53,7 +53,7 @@ internal fun Small(
 ) = Text(text, modifier, style = MaterialTheme.typography.bodySmall)
 
 @Composable
-internal fun Problem(
+internal fun Failed(
     text: String,
     onTryAgain: () -> Unit,
 ) {

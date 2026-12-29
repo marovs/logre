@@ -69,7 +69,7 @@ internal fun Field(
 )
 
 @Composable
-internal fun Problem(text: String?) {
+internal fun FormProblem(text: String?) {
     if (text != null) {
         Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
@@ -90,7 +90,7 @@ internal fun <T> Choice(
             FilterChip(selected = option == chosen, onClick = { onChoose(option) }, label = { Text(text) })
         }
     }
-    Problem(problem)
+    FormProblem(problem)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,7 +105,7 @@ internal fun DateField(
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val shown = date?.let(::day) ?: stringResource(R.string.choose_date)
     OutlinedButton(onClick = { isOpen = true }) { Text(stringResource(R.string.label_and_value, label, shown)) }
-    Problem(problem)
+    FormProblem(problem)
     if (isOpen) {
         val state =
             rememberDatePickerState(

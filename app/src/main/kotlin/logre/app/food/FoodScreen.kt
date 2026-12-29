@@ -29,9 +29,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
+import logre.app.ui.Failed
 import logre.app.ui.LostAccess
 import logre.app.ui.NotCalculated
-import logre.app.ui.Problem
 import logre.app.ui.Section
 import logre.app.ui.Small
 import logre.app.ui.SyncLines
@@ -91,9 +91,9 @@ fun FoodContent(
         if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)
         when (state) {
             FoodState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            FoodState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
+            FoodState.CannotStart -> Failed(stringResource(R.string.cannot_start), actions::tryAgain)
             FoodState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-            FoodState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
+            FoodState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
             is FoodState.Ready -> {
                 val record = state.record
                 SyncLines(state.sent, state.current)

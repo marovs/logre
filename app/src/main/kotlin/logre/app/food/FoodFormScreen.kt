@@ -27,9 +27,9 @@ import logre.app.ui.Choice
 import logre.app.ui.Confirmation
 import logre.app.ui.Field
 import logre.app.ui.Form
+import logre.app.ui.FormProblem
 import logre.app.ui.Now
 import logre.app.ui.Preview
-import logre.app.ui.Problem
 import logre.app.ui.Small
 import logre.app.ui.TimeField
 import logre.app.ui.amount
@@ -200,7 +200,7 @@ private fun FoodFields(
                 }
             }
         }
-        if (isChecked && problems.isNotEmpty()) Problem(stringResource(R.string.form_has_problems))
+        if (isChecked && problems.isNotEmpty()) FormProblem(stringResource(R.string.form_has_problems))
         SaveButton(form, now, onTryAgain) {
             isChecked = true
             if (problems.isEmpty()) onSave(draft)
@@ -278,10 +278,10 @@ private fun Shares(
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
         Preview(now) { record -> draft.check(record)?.let { record.with(it) } }
         if (problem == null && now != null && draft.check(now.record) == null) {
-            Problem(stringResource(R.string.stopped_food_deleted))
+            FormProblem(stringResource(R.string.stopped_food_deleted))
         }
         if (isChecked && problem != null) {
-            Problem(
+            FormProblem(
                 stringResource(
                     when (problem) {
                         FoodMixProblem.NUMBER -> R.string.percent_problem
@@ -333,7 +333,7 @@ private fun Meals(
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
         if (isChecked && problem != null) {
             val text = if (problem == MealSlotsProblem.SUM) R.string.sum_problem else R.string.form_has_problems
-            Problem(stringResource(text))
+            FormProblem(stringResource(text))
         }
         SaveButton(form, now, onTryAgain) {
             isChecked = true
@@ -438,7 +438,9 @@ private fun AmountFields(
             if (isPinned) Small(stringResource(R.string.pinned_help))
         }
         Preview(now) { draft.preview(it) }
-        if (isChecked && problem == AmountProblem.TOO_LITTLE_FOOD) Problem(stringResource(R.string.stopped_too_little))
+        if (isChecked && problem == AmountProblem.TOO_LITTLE_FOOD) {
+            FormProblem(stringResource(R.string.stopped_too_little))
+        }
         if (isChecked && (problem == AmountProblem.UNUSUAL || isConfirmed)) {
             Text(
                 stringResource(

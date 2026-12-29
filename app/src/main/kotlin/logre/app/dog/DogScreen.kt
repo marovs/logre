@@ -37,8 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.ui.DogChips
+import logre.app.ui.Failed
 import logre.app.ui.LostAccess
-import logre.app.ui.Problem
 import logre.app.ui.SyncLines
 import logre.app.ui.TitleBar
 import logre.app.ui.WeightDialog
@@ -114,9 +114,9 @@ fun DogContent(
             if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)
             when (state) {
                 DogState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                DogState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
+                DogState.CannotStart -> Failed(stringResource(R.string.cannot_start), actions::tryAgain)
                 DogState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-                DogState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
+                DogState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
                 is DogState.Ready -> {
                     Trust(state)
                     when {

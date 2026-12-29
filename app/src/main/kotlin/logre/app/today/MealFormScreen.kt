@@ -19,9 +19,9 @@ import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Field
 import logre.app.ui.Form
+import logre.app.ui.FormProblem
 import logre.app.ui.Now
 import logre.app.ui.Preview
-import logre.app.ui.Problem
 import logre.app.ui.Small
 import logre.app.ui.TargetQuestion
 import logre.app.ui.TimeField
@@ -110,7 +110,7 @@ internal fun MealFields(
             onChoose = { draft = draft.copy(state = it) },
         )
         TimeField(stringResource(R.string.time), draft.time) { draft = draft.copy(time = it) }
-        Problem(if (MealField.TIME in problems) stringResource(R.string.time_problem) else null)
+        FormProblem(if (MealField.TIME in problems) stringResource(R.string.time_problem) else null)
         if (draft.state == MealEntry.State.GIVEN) {
             WhoFed(state, meal.by, draft.doneBy) { draft = draft.copy(doneBy = it) }
             if (meal.foods.isNotEmpty()) {
@@ -127,7 +127,7 @@ internal fun MealFields(
                     )
                 }
             }
-            Problem(if (MealField.GRAMS in problems) stringResource(R.string.grams_given_problem) else null)
+            FormProblem(if (MealField.GRAMS in problems) stringResource(R.string.grams_given_problem) else null)
         }
         if (latest == null) CannotSaveYet(onTryAgain)
         Button(

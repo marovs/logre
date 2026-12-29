@@ -30,9 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.data.Member
+import logre.app.ui.Failed
 import logre.app.ui.Field
 import logre.app.ui.LostAccess
-import logre.app.ui.Problem
 import logre.app.ui.Section
 import logre.app.ui.Small
 import logre.app.ui.TitleBar
@@ -74,9 +74,9 @@ fun HouseholdContent(
     ) {
         when (state) {
             HouseholdState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            HouseholdState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
+            HouseholdState.CannotStart -> Failed(stringResource(R.string.cannot_start), actions::tryAgain)
             HouseholdState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-            HouseholdState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
+            HouseholdState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
             is HouseholdState.Ready -> {
                 if (removal != null) RemovalDialog(removal, state, actions::answer)
                 if (!state.sent) Small(stringResource(R.string.not_synced))

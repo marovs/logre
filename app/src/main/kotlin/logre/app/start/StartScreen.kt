@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.data.SavedHousehold
+import logre.app.ui.Failed
 import logre.app.ui.Field
 import logre.app.ui.Form
 import logre.app.ui.HiddenAmongRecentApps
-import logre.app.ui.Problem
 import logre.domain.household.InviteCode
 import logre.domain.household.personName
 
@@ -51,7 +51,7 @@ fun StartScreen(
     val name = (household as? SavedHousehold.Unfinished)?.name.orEmpty()
     when {
         state == StartState.NoStorage ->
-            Plain { Problem(stringResource(R.string.no_storage), viewModel::readAgain) }
+            Plain { Failed(stringResource(R.string.no_storage), viewModel::readAgain) }
         household == null -> Plain { CircularProgressIndicator() }
         step == StartStep.JOIN -> JoinScreen(name, problem, isWorking, viewModel::join, viewModel::close)
         present != null -> key(present) { content(present) }

@@ -36,8 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import logre.app.R
 import logre.app.ui.DogChips
+import logre.app.ui.Failed
 import logre.app.ui.LostAccess
-import logre.app.ui.Problem
 import logre.app.ui.SyncLines
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.day
@@ -129,9 +129,9 @@ fun TodayContent(
                     }
                     when (state) {
                         TodayState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                        TodayState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
+                        TodayState.CannotStart -> Failed(stringResource(R.string.cannot_start), actions::tryAgain)
                         TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-                        TodayState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
+                        TodayState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
                         is TodayState.Ready -> {
                             if (state.incomplete && messages == null) {
                                 Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)

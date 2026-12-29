@@ -27,7 +27,7 @@ import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.DateField
 import logre.app.ui.Field
-import logre.app.ui.Problem
+import logre.app.ui.FormProblem
 import logre.app.ui.TargetQuestion
 import logre.app.ui.TitleBar
 import logre.app.ui.WeightFields
@@ -165,7 +165,7 @@ fun DogFormScreen(
                 WeightFields(weight, today, if (isChecked) weightProblems else emptySet()) { weight = it }
             }
             val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
-            if (hasProblems) Problem(stringResource(R.string.form_has_problems))
+            if (hasProblems) FormProblem(stringResource(R.string.form_has_problems))
             val canSave = before == null || now != null
             if (!canSave) CannotSaveYet(onTryAgain)
             Button(
