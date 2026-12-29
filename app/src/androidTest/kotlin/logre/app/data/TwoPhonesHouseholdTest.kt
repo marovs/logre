@@ -54,7 +54,7 @@ class TwoPhonesHouseholdTest {
         }
 
     private suspend fun Phone.log(session: Session) =
-        meals().log(session, "dog", dinner, Samples.given(session.uid, 60, clock))
+        meals().log(session, "dog", dinner, Samples.given(session.uid, 60, clock.instant()))
 
     private suspend fun Phone.whoLogged(session: Session): List<String> {
         val names =

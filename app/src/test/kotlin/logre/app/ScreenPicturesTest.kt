@@ -75,7 +75,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import java.lang.reflect.Proxy
-import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -237,7 +236,7 @@ internal class ScreenPicturesTest(
         val bag = BagReading(gramsPerDay = 90, dogGrams = 3_470, readOn = today)
         val old = ada.foods.last().copy(id = "old", name = "Old test", deleted = true, updatedAt = joined)
         val less = ada.with(Amount.Calculated(-10)).let { it.copy(foods = it.foods + old) }
-        val given = Samples.given("bo", 60, Clock.fixed(joined, ZoneOffset.UTC))
+        val given = Samples.given("bo", 60, joined)
         assertLookAndWorkAsDecided(
             listOf(
                 food("page", food()),
@@ -290,7 +289,7 @@ internal class ScreenPicturesTest(
     private fun givenAt(
         hour: Int,
         by: String = "bo",
-    ) = Samples.given(by, 37, Clock.fixed(today.atTime(hour, 5).toInstant(ZoneOffset.UTC), ZoneOffset.UTC))
+    ) = Samples.given(by, 37, today.atTime(hour, 5).toInstant(ZoneOffset.UTC))
 
     private val newWeight =
         NotedWrite(
