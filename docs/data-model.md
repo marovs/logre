@@ -51,7 +51,17 @@ The detailed design behind the data model section of [plan.md](plan.md). Where t
 
 ### `invites/{code}`
 
-`householdId`, `householdName`, `createdBy`, `expiresAt` (at most 24 hours ahead), `usedBy`?, `usedAt`?. The code is 12 characters without I, L, O and U, which are easy to misread.
+`householdId`, `householdName`, `createdBy`, `expiresAt` (at most 24 hours ahead), `usedBy`?, `usedAt`?. The code is 12 characters without I, L, O and U, which are easy to misread. The app makes invites that last 12 hours, so that a phone whose clock is some hours ahead isn't refused. An invite can't be taken back, only expire or be used. Removing the person who made it also stops it.
+
+Anyone with the code gets in, so it is kept in memory only, copied only when asked for, hidden from the recent apps, and read only in transactions, which leave no trace in the log or in Firestore's copy on the phone.
+
+### Getting a household
+
+- **Founding or joining is a choice**, and only one of them runs at a time. A founding that nobody waits for any more is not taken into use, so the person can join instead. The household it may have created is empty and stays unused.
+- **Joining again is safe.** If the answer was lost but the phone got in, the same code or a new one finds that out, and a new one is not spent.
+- **A phone that has a household can't join another one**, because that would hide what is there. The invite is not used. It can when it has lost access: it was removed, or Android has lost its identity.
+- **An identity lost before the first household was finished** starts over with a new one, because nothing can have been stored yet.
+- **A full phone** fails before the invite is used, and is told that it is full, not that access is lost.
 
 ### `dogs/{id}`
 
@@ -143,7 +153,7 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 
 ### Only on the phone
 
-Household ID, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, and which notices about changed food have been closed.
+Household ID and time zone, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, and which notices about changed food have been closed.
 
 ## How a phone works out the plan
 
@@ -236,7 +246,9 @@ Ties go to the newest `createdAt`, then the ID.
 | Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
 | Correct an event or food | The changed fields | Yes |
 | Undo | `deletedAt` | Yes |
+| Change your name | `name` | Yes |
 | Invite | Invite | No |
+| Remove someone | `status`, `removedBy`, `removedAt`, in a transaction | No. A removal in a queue would look done without being so |
 | Join | Member and invite, in a transaction | No |
 | Replace a phone | Old member removed and invite created, together. Then join | No |
 
@@ -305,7 +317,7 @@ An offline phone can't know that someone else fed the dog. Today says so wheneve
 <details>
 <summary>Full rules</summary>
 
-This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in three places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt` is a time, and a meal entry, its answer and a bag reading hold only known fields.
+This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in these places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt`, `removedAt` and `usedAt` are times, a meal entry, its answer and a bag reading hold only known fields, a founder has no invite code, and versions are whole numbers. It leaves out one check that could never decide anything: that a returning member's code differs from the last one, since a used code is refused anyway.
 
 ```
 rules_version = '2';
