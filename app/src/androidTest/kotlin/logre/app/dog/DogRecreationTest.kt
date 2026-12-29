@@ -97,7 +97,7 @@ class DogRecreationTest {
                 override suspend fun open() = session
             }
         val repository = phone.dogs(AppClock())
-        return DogViewModel(sessions, repository, phone.follower(), AppClock(), saved)
+        return phones.closeAfterTest(DogViewModel(sessions, repository, phone.follower(), AppClock(), saved))
     }
 
     @Before

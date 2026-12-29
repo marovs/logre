@@ -1,7 +1,6 @@
 package logre.app.dog
 
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
@@ -57,7 +56,6 @@ class AddedTwiceTest {
     private val clock = AppClock()
     private val disk = SlowDisk()
     private val scope = CoroutineScope(Job() + Dispatchers.Main)
-    private val opened = ViewModelStore()
     private var saved = SavedStateHandle()
     private lateinit var phone: Phone
     private lateinit var session: Session
@@ -85,13 +83,9 @@ class AddedTwiceTest {
             }
         viewModel =
             onMain {
-                DogViewModel(
-                    sessions,
-                    phone.dogs(clock),
-                    phone.follower(clock),
-                    clock,
-                    saved,
-                ).also { opened.put("dogs", it) }
+                phones.closeAfterTest(
+                    DogViewModel(sessions, phone.dogs(clock), phone.follower(clock), clock, saved),
+                )
             }
         scope.launch { viewModel.state.collect {} }
     }
@@ -164,7 +158,7 @@ class AddedTwiceTest {
         val id = checkNotNull(viewModel.form.value).id
         save()
         waitingFor("the dog") { ready { it.dogs.isNotEmpty() } }
-        onMain { opened.clear() }
+        phones.closeViewModels()
         phone = waitingFor("the app to start again") { phones.restart(phone) }
         saved = before
         open()
@@ -183,7 +177,7 @@ class AddedTwiceTest {
         val id = checkNotNull(viewModel.form.value).id
         save()
         waitingFor("the dog") { ready { it.dogs.isNotEmpty() } }
-        onMain { opened.clear() }
+        phones.closeViewModels()
         waitingFor("the app to be ended before the dog was sent") {
             phone.firestore.terminate().await()
             phone.firestore.clearPersistence().await()
@@ -211,7 +205,7 @@ class AddedTwiceTest {
         val again = WeightDraft("3.6", clock.today(session))
         onMain { viewModel.log(dogId, "from the dialog", again) }
         waitingFor("the weight") { ready { it.shown?.weights?.size == 2 } }
-        onMain { opened.clear() }
+        phones.closeViewModels()
         phone = waitingFor("the app to start again") { phones.restart(phone) }
         open()
         waitingFor("the weight that was saved") { ready { it.shown?.weights?.size == 2 } }
