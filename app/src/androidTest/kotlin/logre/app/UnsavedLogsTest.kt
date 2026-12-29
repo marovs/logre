@@ -1,11 +1,16 @@
 package logre.app
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -35,6 +40,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -207,7 +213,14 @@ class UnsavedLogsTest {
     fun aLogIsNotSyncedUntilItHasBeenReadBack() =
         test { ann, _ ->
             ann.offline()
-            val log = async { ann.give() }
+            val log = async(start = CoroutineStart.UNDISPATCHED) { ann.give() }
+            assertFalse(
+                ann.phone
+                    .meals()
+                    .observe(ann.session, "Test", dinner.date)
+                    .first()
+                    .sent,
+            )
             val waiting =
                 ann.phone
                     .meals()
@@ -403,6 +416,24 @@ class UnsavedLogsTest {
             assertTrue(folder.mkdir())
             assertTrue(full.writes.isRemoved(bo.session))
             assertTrue(full.localCopy.isToBeCleared)
+        }
+
+    @Test
+    fun aLogThatAFullPhoneCannotNoteIsNotSent() =
+        test { ann, bo ->
+            val full =
+                object : DataStore<Preferences> {
+                    override val data = flowOf(emptyPreferences())
+
+                    override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                        throw IOException("No space left on device")
+                }
+            val phone = Phone(bo.phone.auth, bo.phone.firestore, SavedLogs(full))
+            val error = runCatching { Side(phone, bo.session).give() }.exceptionOrNull()
+            assertTrue("$error", error is NotNotedException)
+            phone.firestore.waitForPendingWrites().await()
+            assertEquals(MealStatus.NotLogged, ann.meal().status)
+            assertFalse(phone.localCopy.isToBeCleared)
         }
 
     @Test

@@ -22,10 +22,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,32 +70,49 @@ class NotedWrites(
     private val writing = Mutex()
     private val checking = Mutex()
 
+    /** Counted from the tap, because it takes a moment before a log is noted. */
+    private val underway = MutableStateFlow(0)
+
     /** Returns once the server has answered. Goes on if the caller stops waiting. */
     suspend fun write(
         session: Session,
         fill: Writes.() -> Unit,
-    ) = scope
-        .async {
-            val (log, sent) =
-                writing.withLock {
-                    val log = noteFor(session, Writes().apply(fill).all)
-                    try {
-                        saved.change { it.noted(log) }
-                    } catch (e: IOException) {
-                        throw NotNotedException(e)
-                    }
-                    confirmLater()
-                    log to send(log)
+    ) {
+        underway.update { it + 1 }
+        scope
+            .async {
+                try {
+                    noteAndSend(session, fill)
+                } finally {
+                    underway.update { it - 1 }
                 }
-            try {
-                sent.await()
-            } catch (e: FirebaseException) {
-                update { it.with(log.id, UnsavedLog.State.LOST) }
-                if (e.code == PERMISSION_DENIED) isRemoved(session)
-                throw RefusedException(e)
+            }.await()
+    }
+
+    private suspend fun noteAndSend(
+        session: Session,
+        fill: Writes.() -> Unit,
+    ) {
+        val (log, sent) =
+            writing.withLock {
+                val log = noteFor(session, Writes().apply(fill).all)
+                try {
+                    saved.change { it.noted(log) }
+                } catch (e: IOException) {
+                    throw NotNotedException(e)
+                }
+                confirmLater()
+                log to send(log)
             }
-            checkSent()
-        }.await()
+        try {
+            sent.await()
+        } catch (e: FirebaseException) {
+            update { it.with(log.id, UnsavedLog.State.LOST) }
+            if (e.code == PERMISSION_DENIED) isRemoved(session)
+            throw RefusedException(e)
+        }
+        checkSent()
+    }
 
     private suspend fun noteFor(
         session: Session,
@@ -357,7 +376,10 @@ class NotedWrites(
 
     /** [Observed.sent] once every log has been confirmed. */
     internal fun <T> Flow<Observed<T>>.untilConfirmed(session: Session): Flow<Observed<T>> {
-        val isWaiting = saved.observe().map { it.isWaitingFor(session.uid, session.householdId) }.distinctUntilChanged()
+        val isWaiting =
+            combine(saved.observe(), underway) { logs, count ->
+                count > 0 || logs.isWaitingFor(session.uid, session.householdId)
+            }.distinctUntilChanged()
         return combine(this, isWaiting) { read, waits -> if (waits) read.copy(sent = false) else read }.catch {
             if (it is AccessLostException) scope.launch { isRemoved(session) }
             throw it
