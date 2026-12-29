@@ -24,10 +24,13 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
+import logre.app.Samples
 import logre.app.data.Session
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
+import logre.domain.contact.Contact
+import logre.domain.contact.LastContact
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
@@ -48,6 +51,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -139,7 +143,7 @@ class DogContentTest {
             adultWeightQuestions = emptySet(),
             today = today,
             sent = true,
-            current = true,
+            contact = Contact.UpToDate,
             incomplete = false,
         )
     }
@@ -193,7 +197,7 @@ class DogContentTest {
         val warnings =
             listOf(
                 R.string.not_synced,
-                R.string.dog_not_current,
+                R.string.others_may_have_changed,
                 R.string.dog_not_saved,
                 R.string.dog_incomplete,
                 R.string.settings_missing,
@@ -202,7 +206,26 @@ class DogContentTest {
                 R.string.access_lost,
                 R.string.no_storage,
             )
-        for (warning in warnings) assertShown(text(warning), if (warning == expected) 1 else 0)
+        for (warning in warnings) {
+            val shown = compose.onAllNodes(hasText(text(warning), substring = true))
+            shown.assertCountEquals(if (warning == expected) 1 else 0)
+        }
+    }
+
+    @Test
+    fun nothingMovesWhateverIsSaidAboutContact() {
+        fun place() = compose.onNodeWithText(text(R.string.log_weight)).fetchSemanticsNode().positionInRoot
+        val ready = ready(first, used)
+        state = ready
+        val before = place()
+        val lasts =
+            listOf(LastContact.At(Instant.parse("2026-05-28T22:48:00Z")), LastContact.Never, LastContact.Unknown)
+        for (contact in lasts.flatMap { listOf(Contact.NotUpToDate(it), Contact.Checking(it)) } + Contact.UpToDate) {
+            for (sent in listOf(true, false)) {
+                state = ready.copy(contact = contact, sent = sent)
+                assertEquals("$contact, $sent", before, place())
+            }
+        }
     }
 
     @Test
@@ -211,8 +234,8 @@ class DogContentTest {
         assertOnlyWarning(null)
         state = ready.copy(sent = false)
         assertOnlyWarning(R.string.not_synced)
-        state = ready.copy(current = false)
-        assertOnlyWarning(R.string.dog_not_current)
+        state = ready.copy(contact = Samples.outOfDate)
+        assertOnlyWarning(R.string.others_may_have_changed)
         state = ready.copy(incomplete = true)
         assertOnlyWarning(R.string.dog_incomplete)
         state = ready.copy(shown = ready.shown?.copy(settings = emptyList()))
@@ -355,7 +378,7 @@ class DogContentTest {
     @Test
     fun missingSettingsMayBeEnteredOnlyWhenTheServerSaysTheyAreMissing() {
         val without = ready(first, used).run { copy(shown = shown?.copy(settings = emptyList())) }
-        state = without.copy(current = false)
+        state = without.copy(contact = Samples.outOfDate)
         assertShown(text(R.string.dog_not_here))
         assertShown(text(R.string.settings_missing), 0)
         assertShown(text(R.string.edit_dog, "Test"), 0)
@@ -367,7 +390,7 @@ class DogContentTest {
     @Test
     fun anEmptyListFromThePhoneMayBeOld() {
         val none = ready().copy(dogs = emptyList(), shown = null)
-        state = none.copy(current = false)
+        state = none.copy(contact = Samples.outOfDate)
         assertShown(text(R.string.no_dogs_here))
         assertShown(text(R.string.no_dog_yet), 0)
         state = none
@@ -380,7 +403,11 @@ class DogContentTest {
         val dogs = compose.onAllNodesWithTag(LOGRES_DOG)
         state = none
         dogs.assertCountEquals(1)
-        for (warned in listOf(none.copy(sent = false), none.copy(current = false), none.copy(incomplete = true))) {
+        for (warned in listOf(
+            none.copy(sent = false),
+            none.copy(contact = Samples.outOfDate),
+            none.copy(incomplete = true),
+        )) {
             state = warned
             dogs.assertCountEquals(0)
         }

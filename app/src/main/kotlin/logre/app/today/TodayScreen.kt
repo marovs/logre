@@ -209,7 +209,7 @@ private fun Day(
         }
     }
     val isHappy = state.sent && state.current && messages.isEmpty && shown.isEveryMealGiven()
-    StatusLine(status(state, shown), allStatuses(state, shown), Modifier.readAs(0f), hasLogresDog = isHappy)
+    StatusLine(status(state, shown), allStatuses(state), Modifier.readAs(0f), hasLogresDog = isHappy)
     MessageSign(
         messages,
         onSee = {

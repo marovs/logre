@@ -32,13 +32,13 @@ import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.StorageException
+import logre.app.data.contact
 import logre.app.data.days
 import logre.app.data.nights
 import logre.app.data.shown
 import logre.app.data.ticks
 import logre.app.data.today
 import logre.app.ui.savedValue
-import logre.domain.contact.Contact
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
@@ -346,19 +346,15 @@ class TodayViewModel(
             }
         }
 
-    /** What was shown before comes first, and is no longer up to date. Opening may have to wait for the server. */
     private fun observe(): Flow<TodayState> =
         flow {
             val before = state.value as? TodayState.Ready
             if (before == null) emit(TodayState.Loading)
-            val session = before?.session ?: sessions.open()
-            val pages = if (before == null) observe(session) else flow { emitAll(observe(sessions.open())) }
+            val read = { page: TodayState.Ready -> PageRead(page.shown?.run { record.dog.id }, page.current) }
             emitAll(
                 contacts
-                    .follow(session, before, pages) { PageRead(it.shown?.run { record.dog.id }, it.current) }
-                    .map { (page, contact) ->
-                        page.copy(current = contact == Contact.UpToDate, contact = contact)
-                    },
+                    .open(sessions, before, TodayState.Ready::session, read, keeps = true, ::observe)
+                    .map { (page, contact) -> page.copy(contact = contact) },
             )
         }.catch {
             when (it) {
@@ -383,7 +379,7 @@ class TodayViewModel(
                 names = everyone.value.associate { it.uid to it.name },
                 active = everyone.value.filter { it.isActive }.map { it.uid },
                 sent = read.sent && shown?.sent != false,
-                current = read.current && everyone.current && (shown?.current ?: read.value.isEmpty()),
+                contact = contact(read.current && everyone.current && (shown?.current ?: read.value.isEmpty())),
                 incomplete = read.incomplete || shown?.incomplete == true,
             )
         }

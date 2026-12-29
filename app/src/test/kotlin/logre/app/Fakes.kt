@@ -376,7 +376,7 @@ class FakeClosedNotices : ClosedNotices {
 /** What a phone remembers when the app is closed. Clocks run as the test decides. */
 class FakeContacts(
     private val clock: Clock,
-    private val sinceStart: () -> Long,
+    private val sinceStart: () -> Long = { 0 },
 ) : SavedContacts {
     val stored = MutableStateFlow(Remembered())
     var saves = 0

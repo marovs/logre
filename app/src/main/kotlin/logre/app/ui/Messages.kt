@@ -94,7 +94,7 @@ internal enum class StatusKind(
 
 internal data class Status(
     val kind: StatusKind,
-    val title: String,
+    val title: String?,
     val text: String,
 )
 
@@ -116,7 +116,7 @@ internal fun StatusLine(
         KeepsHeight(
             alternatives = {
                 Column {
-                    KeepsHeight({ for (title in all.map { it.title }.distinct()) StatusTitle(title) }) {}
+                    KeepsHeight({ for (title in all.mapNotNull { it.title }.distinct()) StatusTitle(title) }) {}
                     KeepsHeight({ for (status in all.distinctBy { it.kind to it.text }) StatusHelp(status) }) {}
                 }
             },
@@ -134,7 +134,13 @@ internal fun StatusLine(
 private fun DogAfter(status: Status) =
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         val measurer = rememberTextMeasurer()
-        val title = measurer.measure(status.title, MaterialTheme.typography.titleLarge, maxLines = 1).size.width
+        val title =
+            measurer
+                .measure(
+                    status.title.orEmpty(),
+                    MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                ).size.width
         val size = minOf(maxHeight, 48.dp)
         val dog = with(LocalDensity.current) { (LogreTheme.spacing.s + size).roundToPx() }
         if (title + dog <= constraints.maxWidth) LogresDog(Wag.WHEN_OPENED, size)
@@ -143,7 +149,7 @@ private fun DogAfter(status: Status) =
 @Composable
 private fun StatusText(status: Status) =
     Column(Modifier.fillMaxWidth()) {
-        StatusTitle(status.title)
+        status.title?.let { StatusTitle(it) }
         StatusHelp(status)
     }
 
