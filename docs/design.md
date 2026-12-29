@@ -9,7 +9,7 @@ The choices were made from pictures, which are not in the repo. What mattered in
 ## What comes first
 
 1. Has the dog eaten, how much, and who gave it
-2. Which meal is next, and logging it with one tap, half asleep and with one hand
+2. Which meal is next, and logging it with one tap
 3. That the phone may not know everything, when it isn't up to date
 
 Nothing may hide these, or make a wrong tap easier.
@@ -22,9 +22,9 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 - A tap in the bar only changes the page. It never logs anything.
 - The words in it grow to 1.3 times at most. At 2.0, *Husstand* is cut off.
 
-**Why:** it is always in the same place, near the thumb, and shows what the app has. Google advises a bar for [three to five parts of equal importance](https://developer.android.com/develop/ui/compose/components/navigation-bar), and says that [the top is a reach](https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns).
+**Why:** it is always in the same place, and shows what the app has. Google advises a bar for [three to five parts of equal importance](https://developer.android.com/develop/ui/compose/components/navigation-bar).
 
-**Turned down:** tabs along the top (the last ones are off the screen, and it is far to reach). A menu behind a button (one more tap, and you don't see what is in it. On websites, hidden menus made things [almost half as easy to discover](https://www.nngroup.com/articles/hamburger-menus/)).
+**Turned down:** tabs along the top (the last ones are off the screen). A menu behind a button (one more tap, and you don't see what is in it. On websites, hidden menus made things [almost half as easy to discover](https://www.nngroup.com/articles/hamburger-menus/)).
 
 ### The map
 
@@ -129,7 +129,7 @@ Toilet, sleep and treats each get a button that also says how it stands: *Toilet
 
 - **Loading, empty, failed:** what happened, what it means for the dog, and one button for what to do. The same parts on every page.
 - **One word for one thing.** *Change* (*Endre*) replaces *Correct*, *Edit*, *Rett* and *Rediger*. *Undo* (*Angre*) takes back what somebody did. *Delete* and *Remove* stay for foods and weights, and for people.
-- Everything works in both languages, with text at 2.0, on a phone 360 dp wide, with TalkBack, and with one hand. Buttons are [at least 48 dp](https://developer.android.com/develop/ui/compose/accessibility/api-defaults).
+- Everything works in both languages, with text at 2.0, on a phone 360 dp wide, and with TalkBack. Buttons are [at least 48 dp](https://developer.android.com/develop/ui/compose/accessibility/api-defaults).
 
 ## Must survive from today's app
 
