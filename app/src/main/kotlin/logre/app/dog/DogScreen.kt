@@ -9,11 +9,14 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
+import logre.app.ui.CHART_WEEKS
 import logre.app.ui.CardTextButton
+import logre.app.ui.ChartPoint
 import logre.app.ui.ContactLine
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
 import logre.app.ui.FormProblem
+import logre.app.ui.GrowthChart
 import logre.app.ui.ListRow
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
