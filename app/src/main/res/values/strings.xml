@@ -23,6 +23,7 @@
     <string name="no_dogs_here">This phone knows of no dogs yet, but the list may be old. Connect first if someone else may have added the dog.</string>
     <string name="add_dog">Add a dog</string>
     <string name="add_another_dog">Add another dog</string>
+    <string name="being_saved">Saving %1$s…</string>
     <string name="edit_dog">Edit %1$s</string>
     <string name="settings_missing">The expected adult weight is missing. Edit the dog to add it. Until then, weights can\'t be checked.</string>
     <string name="dog_not_here">The details about this dog aren\'t on this phone yet. Connect to get them.</string>
@@ -240,6 +241,7 @@
     <string name="only_yours_saved">Only what you have changed yourself is saved.</string>
     <string name="bag_replaced">Both figures from the bag are replaced with yours.</string>
     <string name="cannot_save_yet">You can save once the dog has been read.</string>
+    <string name="cannot_add_yet">You can save once the list of dogs has been read.</string>
     <string name="save_anyway">Save anyway</string>
     <string name="not_set">not set</string>
     <string name="fed_as_puppy">fed as a puppy</string>
