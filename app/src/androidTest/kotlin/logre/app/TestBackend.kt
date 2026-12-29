@@ -15,13 +15,16 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import logre.app.data.AppClock
+import logre.app.data.Contacts
 import logre.app.data.FirestoreDogRepository
 import logre.app.data.FirestoreMealRepository
 import logre.app.data.LocalCopy
 import logre.app.data.NotedWrites
 import logre.app.data.Observed
+import logre.app.data.PhoneTime
 import logre.app.data.SavedLogs
 import logre.app.data.Session
+import logre.app.data.StoredContacts
 import logre.domain.dog.DogRecord
 import logre.domain.household.InviteCode
 import org.junit.Assert.assertEquals
@@ -48,7 +51,8 @@ class Phone(
     val auth: FirebaseAuth,
     val firestore: FirebaseFirestore,
     val saved: SavedLogs = SavedLogs(newSettings()),
-    val localCopy: LocalCopy = LocalCopy(newFile("marker")),
+    val contacts: StoredContacts = StoredContacts(newSettings()),
+    val localCopy: LocalCopy = LocalCopy(newFile("marker"), contacts),
 ) {
     val uid: String get() = checkNotNull(auth.uid)
     var timesAskedToConfirm = 0
@@ -58,6 +62,11 @@ class Phone(
     fun dogs(clock: Clock = AppClock()) = FirestoreDogRepository(firestore, clock, writes)
 
     fun meals(clock: Clock = AppClock()) = FirestoreMealRepository(firestore, clock, writes)
+
+    fun contactsOfToday(clock: Clock = AppClock()): Contacts {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        return Contacts(contacts, PhoneTime(clock, context.contentResolver)::now)
+    }
 
     suspend fun store(
         session: Session,
@@ -115,7 +124,7 @@ class Phones : ExternalResource() {
         val firestore = FirebaseFirestore.getInstance(phone.firestore.app)
         firestore.useEmulator(Backend.HOST, Backend.FIRESTORE_PORT)
         open -= phone
-        return Phone(phone.auth, firestore, phone.saved, phone.localCopy).also { open += it }
+        return Phone(phone.auth, firestore, phone.saved, phone.contacts, phone.localCopy).also { open += it }
     }
 
     override fun after() = runBlocking { for (phone in open) phone.firestore.terminate().await() }

@@ -88,6 +88,7 @@ class TodayRecreationTest {
             meals = meals(),
             members = FirestoreMemberRepository(phone.firestore, clock),
             closedNotices = noNotices,
+            contacts = phone.contactsOfToday(),
             clock = clock,
             saved = saved,
         )

@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import logre.app.FakeClosedNotices
+import logre.app.FakeContacts
 import logre.app.FakeDogs
 import logre.app.FakeMeals
 import logre.app.FakeMembers
@@ -24,6 +25,9 @@ import logre.app.data.NotNotedException
 import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.fedPuppy
+import logre.domain.contact.Contact
+import logre.domain.contact.ContactWatch
+import logre.domain.contact.LastContact
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.Amount
@@ -70,6 +74,7 @@ class TodayViewModelTest {
     private val sessions = FakeSessions(session)
     private val dogs = FakeDogs(clock)
     private val meals = FakeMeals()
+    private val members = FakeMembers()
     private val closedNotices = FakeClosedNotices()
     private val saved = SavedStateHandle()
 
@@ -83,10 +88,12 @@ class TodayViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        TodayViewModel(sessions, dogs, meals, FakeMembers(), closedNotices, clock, saved).also { viewModel ->
+        TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
+
+    private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }.follow()
 
     private fun TodayViewModel.ready() = assertIs<TodayState.Ready>(state.value)
 
@@ -281,16 +288,67 @@ class TodayViewModelTest {
         }
 
     @Test
-    fun `it is known when meals or the dog were not read from the server`() =
+    fun `Today is up to date only when the server has answered every read`() =
         runTest {
             val viewModel = open()
-            assertTrue(viewModel.ready().current)
-            meals.isCurrent.value = false
-            runCurrent()
+            for (read in listOf(meals.isCurrent, dogs.isCurrent, dogs.isListCurrent, members.isCurrent)) {
+                assertTrue(viewModel.ready().current)
+                assertEquals(Contact.UpToDate, viewModel.ready().contact)
+                read.value = false
+                runCurrent()
+                assertFalse(viewModel.ready().current)
+                assertIs<Contact.Checking>(viewModel.ready().contact)
+                advanceTimeBy(ContactWatch.PATIENCE.toMillis() + 1_000)
+                runCurrent()
+                assertIs<Contact.NotUpToDate>(viewModel.ready().contact)
+                read.value = true
+                runCurrent()
+            }
+        }
+
+    @Test
+    fun `without dogs it is up to date once the server has said so`() =
+        runTest {
+            dogs.records.value = emptyList()
+            dogs.isListCurrent.value = false
+            val viewModel = open()
             assertFalse(viewModel.ready().current)
-            meals.isCurrent.value = true
-            dogs.isCurrent.value = false
+            dogs.isListCurrent.value = true
             runCurrent()
+            assertEquals(Contact.UpToDate, viewModel.ready().contact)
+        }
+
+    @Test
+    fun `Today that is opened again shows what it had, but not as up to date before the server has answered`() =
+        runTest {
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+            val open = launch { viewModel.state.collect {} }
+            runCurrent()
+            val answered = clock.now
+            open.cancel()
+            advanceTimeBy(1.minutes)
+            clock.now = answered.plusSeconds(60)
+            assertTrue(viewModel.ready().current)
+            meals.neverAnswers = true
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+            assertNotNull(viewModel.ready().shown)
+            assertFalse(viewModel.ready().current)
+            val last = assertIs<Contact.Checking>(viewModel.ready().contact).last
+            assertEquals(LastContact.At(answered), last)
+        }
+
+    @Test
+    fun `a dog that is still being read is not up to date`() =
+        runTest {
+            dogs.records.value = emptyList()
+            val viewModel = open()
+            assertTrue(viewModel.ready().current)
+            meals.neverAnswers = true
+            dogs.records.value = listOf(fedPuppy("Ada", today))
+            runCurrent()
+            assertNull(viewModel.ready().shown)
             assertFalse(viewModel.ready().current)
         }
 

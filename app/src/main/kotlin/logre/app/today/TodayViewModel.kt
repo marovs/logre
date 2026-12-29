@@ -15,16 +15,19 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.data.AccessLostException
 import logre.app.data.ClosedNotices
+import logre.app.data.Contacts
 import logre.app.data.DogRepository
 import logre.app.data.MealRepository
 import logre.app.data.MemberRepository
 import logre.app.data.NoConnectionException
 import logre.app.data.NotNotedException
 import logre.app.data.Observed
+import logre.app.data.PageRead
 import logre.app.data.RefusedException
 import logre.app.data.STOP_AFTER_MILLIS
 import logre.app.data.Session
@@ -35,6 +38,7 @@ import logre.app.data.nights
 import logre.app.data.shown
 import logre.app.data.today
 import logre.app.ui.savedValue
+import logre.domain.contact.Contact
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
@@ -74,6 +78,7 @@ class TodayViewModel(
     private val meals: MealRepository,
     private val members: MemberRepository,
     private val closedNotices: ClosedNotices,
+    private val contacts: Contacts,
     private val clock: Clock,
     saved: SavedStateHandle,
 ) : ViewModel(),
@@ -332,7 +337,7 @@ class TodayViewModel(
                 combine(list.shown(selected), clock.days(session), ::Pair).flatMapLatest { (dog, date) ->
                     if (dog == null) flowOf(null) else observeDay(session, dog, date)
                 }
-            emitAll(
+            val pages =
                 combine(list, day, members.observe(session)) { read, shown, everyone ->
                     TodayState.Ready(
                         session = session,
@@ -341,10 +346,17 @@ class TodayViewModel(
                         names = everyone.value.associate { it.uid to it.name },
                         active = everyone.value.filter { it.isActive }.map { it.uid },
                         sent = read.sent && shown?.sent != false,
-                        current = read.current && shown?.current != false,
+                        current = read.current && everyone.current && (shown?.current ?: read.value.isEmpty()),
                         incomplete = read.incomplete || shown?.incomplete == true,
                     )
-                },
+                }
+            val before = state.value as? TodayState.Ready
+            emitAll(
+                contacts
+                    .follow(session, before, pages) { PageRead(it.shown?.run { record.dog.id }, it.current) }
+                    .map { (page, contact) ->
+                        page.copy(current = contact == Contact.UpToDate, contact = contact)
+                    },
             )
         }.catch {
             when (it) {

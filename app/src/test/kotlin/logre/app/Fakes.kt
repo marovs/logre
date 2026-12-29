@@ -1,12 +1,13 @@
 package logre.app
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import logre.app.data.ClosedNotices
+import logre.app.data.Contacts
 import logre.app.data.DogRepository
 import logre.app.data.MealRepository
 import logre.app.data.Member
@@ -14,8 +15,10 @@ import logre.app.data.MemberRepository
 import logre.app.data.NewInvite
 import logre.app.data.NotNotedException
 import logre.app.data.Observed
+import logre.app.data.SavedContacts
 import logre.app.data.Session
 import logre.app.data.Sessions
+import logre.domain.contact.Moment
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Dog
 import logre.domain.dog.DogChange
@@ -45,6 +48,7 @@ import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.Resolution
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -75,6 +79,7 @@ class FakeDogs(
 ) : DogRepository {
     val records = MutableStateFlow(emptyList<DogRecord>())
     val isCurrent = MutableStateFlow(true)
+    val isListCurrent = MutableStateFlow(true)
     val changes = mutableListOf<WeightChange>()
     val edits = mutableListOf<DogChange>()
     var server = CompletableDeferred(Unit)
@@ -86,8 +91,8 @@ class FakeDogs(
     private var ids = 0
 
     override fun observeDogs(session: Session) =
-        combine(records, coming) { all, coming ->
-            Observed(all.map { it.dog }, sent = coming.isEmpty(), current = true, incomplete = false)
+        combine(records, coming, isListCurrent) { all, coming, isCurrent ->
+            Observed(all.map { it.dog }, sent = coming.isEmpty(), current = isCurrent, incomplete = false)
         }
 
     override fun observeRecord(
@@ -258,6 +263,9 @@ class FakeMeals : MealRepository {
     val isCurrent = MutableStateFlow(true)
     var server = CompletableDeferred(Unit)
     var observeFails: Exception? = null
+
+    /** Like Firestore while it neither has a copy nor knows whether there is a connection. */
+    var neverAnswers = false
     var writeFails: Exception? = null
 
     override fun observe(
@@ -265,9 +273,13 @@ class FakeMeals : MealRepository {
         dogId: String,
         from: LocalDate,
     ): Flow<Observed<List<Meal>>> =
-        observeFails?.let { flow { throw it } } ?: combine(stored, isCurrent) { all, isCurrent ->
-            val meals = all.filterKeys { (dog, key) -> dog == dogId && key.date >= from }.values.toList()
-            Observed(meals, sent = true, current = isCurrent, incomplete = false)
+        when {
+            neverAnswers -> flow { awaitCancellation() }
+            else ->
+                observeFails?.let { flow { throw it } } ?: combine(stored, isCurrent) { all, isCurrent ->
+                    val meals = all.filterKeys { (dog, key) -> dog == dogId && key.date >= from }.values.toList()
+                    Observed(meals, sent = true, current = isCurrent, incomplete = false)
+                }
         }
 
     override suspend fun log(
@@ -338,10 +350,43 @@ class FakeClosedNotices : ClosedNotices {
     }
 }
 
+/** What a phone remembers when the app is closed. Clocks run as the test decides. */
+class FakeContacts(
+    private val clock: Clock,
+    private val sinceStart: () -> Long,
+) : SavedContacts {
+    val stored = MutableStateFlow<Map<String, Moment>?>(emptyMap())
+    var saves = 0
+        private set
+
+    /** The time that the phone was asleep, which nobody in the app hears about. */
+    var slept: Duration = Duration.ZERO
+
+    fun now() = Moment(clock.instant(), Duration.ofMillis(sinceStart()) + slept, start = 1)
+
+    fun follow() = Contacts(this, ::now)
+
+    override fun observe(householdId: String) = stored
+
+    override fun save(
+        householdId: String,
+        contacts: Map<String, Moment>,
+    ) {
+        if (contacts.isEmpty()) return
+        saves++
+        stored.value = stored.value.orEmpty() + contacts
+    }
+
+    override suspend fun clear() {
+        stored.value = emptyMap()
+    }
+}
+
 class FakeMembers(
     members: List<Member> = listOf(Member("ann", "Ann", true), Member("bo", "Bo", true)),
 ) : MemberRepository {
     val stored = MutableStateFlow(members)
+    val isCurrent = MutableStateFlow(true)
     var invites = 0
         private set
     var isIncomplete = false
@@ -349,7 +394,9 @@ class FakeMembers(
     var server = CompletableDeferred(Unit)
 
     override fun observe(session: Session) =
-        stored.map { Observed(it, sent = true, current = true, incomplete = isIncomplete) }
+        combine(stored, isCurrent) { members, isCurrent ->
+            Observed(members, sent = true, current = isCurrent, incomplete = isIncomplete)
+        }
 
     override suspend fun rename(
         session: Session,
