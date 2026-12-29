@@ -388,7 +388,7 @@ data class UnsavedLogs(
             )
         val older =
             logs
-                .filterNot { it.isMadeAgainBy(log) }
+                .filterNot { mayReplace(it) && it.isMadeAgainBy(log) }
                 .map { old ->
                     if (!mayReplace(old)) return@map old
                     val writes = log.writes.fold(old.writes) { all, new -> all.map { it.replacedBy(new) } }

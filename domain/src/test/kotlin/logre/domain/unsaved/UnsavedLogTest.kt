@@ -456,6 +456,11 @@ class UnsavedLogTest {
         assertEquals(UnsavedLog.State.LOST, logs.last().state)
         val lost = UnsavedLogs(listOf(sent.copy(state = UnsavedLog.State.LOST)))
         assertEquals(listOf("later"), lost.neverSent(log("later", mealWrite(at(5)))).logs.map { it.id })
+
+        val again = log("again", weight("w", at(5)))
+        val waiting = UnsavedLogs(listOf(log("first", weight("w", at(0)))))
+        assertEquals(listOf("first", "again"), waiting.neverSent(again).logs.map { it.id })
+        assertEquals(listOf("again"), waiting.noted(again).logs.map { it.id })
     }
 
     @Test
