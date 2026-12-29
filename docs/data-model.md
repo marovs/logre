@@ -76,6 +76,15 @@ Everything below lives inside a dog.
 | `grams` | 50 to 120,000 | |
 | `measuredAt` | timestamp | Not in the future |
 | `decision`? | `use` (yes or no), `grams`, `by`, `at` | Counts only while `grams` matches, so correcting the weight cancels an old decision. `by` must be the person who writes it |
+| `usedBefore`? | list of up to five: `grams`?, `by`, `at` | Only for the notice about changed food, never for the food itself. See below |
+
+`usedBefore` says which weight was in use just before a change of this one, on the phone that made the change. It is written with every change of a weight.
+
+- A change that gives another weight in use adds an entry with who made it and when. `grams` is missing when no weight was in use.
+- A change that doesn't leaves the list as it is, so that the notice about an earlier change stays, with the right name. A new weight then gets an empty list.
+- Entries older than two days are left out when a new one is added.
+- When one change writes two weights, both get the same entry, and the household gets one notice.
+- A list that is missing or can't be read means that nobody knows. That is not the same as an empty one. The weight itself is still used.
 
 ### `foods/{id}`
 
@@ -212,7 +221,14 @@ Ties go to the newest `createdAt`, then the ID.
   - The newest weight is more than 30 days old.
   - The amount in force is lower than calculated or than an earlier amount, and the dog hasn't been weighed since it was set.
 
-**5. What changed.** For two days, Today shows each setting or weight that gives other grams than without it, and who did it. `recentChanges` works this out by taking that one change back and calculating again, so nothing extra is stored. With several changes at once the dog may never have got those grams, so the label is *without this change*. `foodsBefore` then adds one line with what it got before the first of them. That line is left out when a food or an old weight has been corrected since, because the old figure isn't stored. A yes stored together with a change of another weight only keeps the food as it is, and gives no notice. Undo sets or removes `deletedAt`. Which notices a person has closed is kept on the phone.
+**5. What changed.** For two days, Today shows what gave the dog other grams, and who did it. `recentChanges` works this out.
+- **A setting:** by taking that one change back and calculating again. With several changes at once the dog may never have got those grams, so the label is *without this change*. Undo sets or removes `deletedAt`.
+- **A weight:** by calculating with the weight in `usedBefore`, and today's settings, beside the one in use now. There is no notice when the grams are the same, such as for a no to a weight that was waiting, a corrected weight that nothing depends on, or a yes that only keeps the food as it is.
+- **A weight without `usedBefore`:** the notice says that a weight was changed, without old grams, Undo, or a claim that the food changed.
+- **Undo of a weight** is offered for one that was logged, deleted or refused, when that is the last thing that happened to it. The app first works out that it puts back the weight that was in use before, as the record is now. A newer weight can make that impossible. A corrected weight has no Undo, because its own old figure isn't stored. A restored one looks the same as a corrected one, so it has none either.
+- **Before all of it:** with several changes, `foodsBefore` adds one line with what the dog got before the first of them. That line is left out when a food has been corrected since, when a changed weight has no `usedBefore`, or when a weight and the adult weight or life stage have both changed.
+
+Which notices a person has closed is kept on the phone. Two phones that change weights offline at the same time each note what they saw, so a notice can then be missing or have the wrong old grams. The food is right all the same.
 
 **6. Around midnight.** Until 04:00 on the household's clock, Today also shows yesterday's meals that nobody has logged. *Given* on a meal that is also missing from yesterday asks which day is meant. The answer keeps the time of the tap, and the question is dropped when the date changes. A time typed before 04:00 belongs to the night after, for meals from noon on.
 
@@ -242,8 +258,8 @@ Ties go to the newest `createdAt`, then the ID.
 | Log a meal | Your entry only, replaced as a whole | Yes |
 | Correct a meal, undo it, or note how much was eaten | The changed fields of one entry | Yes |
 | Answer *same meal* or *fed twice* | `resolution` | Yes |
-| Log a weight, event or setting | One new document. For a weight, also the yes described in the next row if it is needed | Yes |
-| Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
+| Log a weight, event or setting | One new document. For a weight, also `usedBefore`, and the yes described in the next row if it is needed | Yes |
+| Correct, delete, restore, approve or refuse a weight | The changed fields, and `usedBefore` if another weight is in use after it. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
 | Correct an event or food | The changed fields | Yes |
 | Undo | `deletedAt` | Yes |
 | Change your name | `name`, in a transaction | No |
@@ -262,6 +278,7 @@ Ties go to the newest `createdAt`, then the ID.
 - A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
 - A field that somebody has given a newer value since has not been lost. A field that this phone has written again no longer counts for the first write.
 - Each write also remembers what the document was before this phone's own changes that weren't confirmed yet. If the server has any of those values, the write is lost. So is everything in an entry that isn't in the meal, because nobody can remove one.
+- `usedBefore` isn't compared, because it says nothing about whether the weight arrived.
 - When it can't be told whether a write was refused or changed back, the app says that it wasn't saved. Asking once too often is better than losing a log in silence.
 
 **Trying again** is a transaction, so it is stored once or not at all. It gives up, and says so, when
@@ -273,7 +290,7 @@ The other weights and settings are read just before the transaction, because a t
 
 It never sends a value that this phone has changed since. A field that was written again is left out of a change. A new document or a meal entry has to be whole, so it gets the newest values instead. The list describes what would be sent.
 
-Lost logs that it builds on go first, such as the meal behind a note about leftovers. Weights and settings are stamped with the new time, so that Today tells the others about changed food. When the dog was weighed or fed stays as it was.
+Lost logs that it builds on go first, such as the meal behind a note about leftovers. Weights and settings are stamped with the new time, also in `usedBefore`, so that Today tells the others about changed food. When the dog was weighed or fed stays as it was.
 
 **When this phone was removed.** Only the server's own record of the member, with the status `removed`, counts as proof. A refusal, a full disk, no connection or a lost sign-in never does. The logs are then marked as lost, and Firestore's copy is cleared the next time the app starts, because Firestore can't clear it while in use. Nothing is cleared while a log is still waiting. If clearing fails, the next start tries again. The list of lost logs stays until the person removes them from it.
 
@@ -456,11 +473,12 @@ service cloud.firestore {
 
         match /weights/{id} {
           function weightOk() {
-            return new().keys().hasOnly(['grams', 'measuredAt', 'decision'].concat(meta()))
+            return new().keys().hasOnly(['grams', 'measuredAt', 'decision', 'usedBefore'].concat(meta()))
               && whole(new().grams, 50, 120000)
               && notFuture(new().measuredAt)
               && optional('decision', new().decision.use is bool
-                   && new().decision.grams is int && new().decision.by is string);
+                   && new().decision.grams is int && new().decision.by is string)
+              && optional('usedBefore', new().usedBefore is list && new().usedBefore.size() <= 5);
           }
           allow read: if active(h);
           allow create: if active(h) && stamped() && weightOk();
