@@ -39,9 +39,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import logre.app.R
-import logre.domain.dog.WeightDraft
-import logre.domain.dog.WeightField
-import logre.domain.dog.problems
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -167,65 +164,6 @@ internal fun TimeField(
 private fun LocalDate.toUtcMillis() = atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
 
 private fun dateFromUtcMillis(millis: Long) = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-
-@Composable
-internal fun WeightFields(
-    draft: WeightDraft,
-    today: LocalDate,
-    problems: Set<WeightField>,
-    onChange: (WeightDraft) -> Unit,
-) {
-    Field(
-        label = stringResource(R.string.weight),
-        value = draft.kilos,
-        onChange = { onChange(draft.copy(kilos = it)) },
-        problem = if (WeightField.KILOS in problems) stringResource(R.string.weight_problem) else null,
-        keyboard = KeyboardType.Decimal,
-    )
-    DateField(
-        label = stringResource(R.string.weighed_on),
-        date = draft.date,
-        today = today,
-        onChange = { onChange(draft.copy(date = it)) },
-        problem = if (WeightField.DATE in problems) stringResource(R.string.weighed_on_problem) else null,
-    )
-}
-
-@Composable
-internal fun WeightDialog(
-    title: String,
-    initial: WeightDraft,
-    birthDate: LocalDate,
-    today: LocalDate,
-    onSave: (WeightDraft) -> Unit,
-    onClose: () -> Unit,
-) {
-    var draft by rememberSaved { initial }
-    var isChecked by rememberSaveable { mutableStateOf(false) }
-    val problems = draft.problems(birthDate, today)
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(title) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { WeightFields(draft, today, if (isChecked) problems else emptySet()) { draft = it } }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    isChecked = true
-                    if (problems.isEmpty()) {
-                        onSave(draft)
-                        onClose()
-                    }
-                },
-            ) { Text(stringResource(R.string.save)) }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) } },
-    )
-}
 
 @Composable
 internal fun Confirmation(

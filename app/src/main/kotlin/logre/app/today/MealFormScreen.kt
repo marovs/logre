@@ -20,25 +20,11 @@ import logre.app.ui.Choice
 import logre.app.ui.Field
 import logre.app.ui.Form
 import logre.app.ui.FormProblem
-import logre.app.ui.Now
-import logre.app.ui.Preview
 import logre.app.ui.Small
-import logre.app.ui.TargetQuestion
 import logre.app.ui.TimeField
 import logre.app.ui.day
-import logre.app.ui.decimalSeparator
-import logre.app.ui.label
 import logre.app.ui.mealName
 import logre.app.ui.rememberSaved
-import logre.app.ui.stage
-import logre.domain.dog.Activity
-import logre.domain.dog.AdultDraft
-import logre.domain.dog.DogField
-import logre.domain.dog.adultDraft
-import logre.domain.dog.check
-import logre.domain.dog.problems
-import logre.domain.dog.targetToConfirm
-import logre.domain.food.with
 import logre.domain.meal.MealDraft
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealField
@@ -169,57 +155,4 @@ private fun WhoFed(
         chosen = chosen,
         onChoose = onChoose,
     )
-}
-
-@Composable
-internal fun AdultFormScreen(
-    form: AdultForm,
-    state: TodayState.Ready?,
-    onSave: (AdultDraft) -> Unit,
-    onTryAgain: () -> Unit,
-    onClose: () -> Unit,
-) {
-    var draft by rememberSaved { form.before.adultDraft(decimalSeparator) }
-    var isChecked by rememberSaveable { mutableStateOf(false) }
-    val now = state?.shown?.takeIf { it.record.dog.id == form.before.dog.id }?.let { Now(it.record, it.date) }
-    val expected = now?.record?.adultWeight
-    val problems = draft.problems(expected)
-    Form(stringResource(R.string.feed_as_adult), onClose, Modifier.ignoresTapsForOthers(form to now?.record)) {
-        if (now != null && now.record.lifeStage != form.before.lifeStage) {
-            ChangedMeanwhile(stage(now.record.lifeStage))
-            Text(stringResource(R.string.save_again))
-        }
-        Text(stringResource(R.string.can_be_adult))
-        Field(
-            label = stringResource(R.string.target_weight),
-            value = draft.target,
-            onChange = { draft = draft.copy(target = it) },
-            problem =
-                if (isChecked && DogField.TARGET in problems) {
-                    stringResource(R.string.target_weight_problem)
-                } else {
-                    null
-                },
-            keyboard = KeyboardType.Decimal,
-        )
-        Small(stringResource(R.string.target_help))
-        TargetQuestion(draft.targetToConfirm(expected), draft.confirmed) { draft = draft.copy(confirmed = it) }
-        Choice(
-            label = stringResource(R.string.activity),
-            options = Activity.entries.map { it to stringResource(it.label()) },
-            chosen = draft.activity,
-            onChoose = { draft = draft.copy(activity = it) },
-            problem =
-                if (isChecked && DogField.ACTIVITY in problems) stringResource(R.string.activity_problem) else null,
-        )
-        Preview(now) { record -> draft.check(record.adultWeight)?.let { record.with(it) } }
-        if (now == null) CannotSaveYet(onTryAgain)
-        Button(
-            enabled = now != null,
-            onClick = {
-                isChecked = true
-                if (problems.isEmpty()) onSave(draft)
-            },
-        ) { Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save)) }
-    }
 }

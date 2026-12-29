@@ -30,7 +30,6 @@ import logre.app.ui.Field
 import logre.app.ui.FormProblem
 import logre.app.ui.TargetQuestion
 import logre.app.ui.TitleBar
-import logre.app.ui.WeightFields
 import logre.app.ui.day
 import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
