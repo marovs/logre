@@ -149,6 +149,14 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 | `activity` | `kind`: `walk`, `play`, `training`, `other` |
 | `extra` | `name`, `kcal`, and `foodId`? with `grams`? |
 
+So far the app and the rules know `toilet` only. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
+
+- **The last trip** is the one with the newest `startedAt`, whoever logged it and whenever. When nothing happened on it, the app also says when something last did. A deleted one doesn't count.
+- **A time that hasn't come** is never the last trip. Up to 5 minutes ahead is taken for the difference between two clocks, and counts as now. After that, Today says that a trip is logged for later, and that what it shows is only the last it knows of.
+- **Two people who log the same trip** make two events, and both stay in the list. The last trip is still right, and one of them can be undone. The app doesn't guess that two are one, because a dog can be out twice in ten minutes.
+- **A correction** writes only what differs. `pee` and `poop` are written together, so that two answers to what happened never become a third that nobody gave.
+- **An event that was deleted** can be restored for two days from Today.
+
 ### `bodyChecks/{id}`
 
 `score` (1 to 9), `checkedAt`, `note`?.
@@ -257,6 +265,7 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 | Health | All health records and recent doses | Tens |
 
 - Each query filters and sorts on one field, so Firestore's automatic indexes are enough. Deleted items are filtered on the phone.
+- Today reads events with two queries: those with `startedAt` since midnight two days ago, and those with `deletedAt` since then. The second is there so that an old one can be restored after it was deleted, and is nearly always empty.
 - Rules add at least one read per request, for membership.
 - 20 opens a day is about 3,000 reads of the 50,000 free. The weekly overview is the expensive screen, but would have to be opened dozens of times a day to matter.
 
@@ -302,7 +311,7 @@ A form, and everything that is worked out when something is saved, builds on wha
 2. A background job waits for a connection and for Firestore to send its queue. An open app does the same at once.
 3. It then reads the documents from the server and compares. A match clears the note. Otherwise a bar at the bottom of every screen says "Not saved: Dinner 28 Dec 2026, given 17:02", with a way to try again.
 
-**When the phone can't note a meal,** most likely because it is full, nothing is sent. The meal is still in the same bar, with the same way to try again, until it is saved or the person removes it, which also works while the phone is full. The app writes it into the list together with the next change that the list has room for. Until then only the running app knows it, so it is forgotten if the app is ended first. It never replaces a log about the same meal that still waits for an answer.
+**When the phone can't note a meal,** most likely because it is full, nothing is sent. The meal is still in the same bar, with the same way to try again, until it is saved or the person removes it, which also works while the phone is full. The app writes it into the list together with the next change that the list has room for. Until then only the running app knows it, so it is forgotten if the app is ended first. It never replaces a log about the same meal that still waits for an answer. The same goes for an event.
 
 **What counts as a match.** `NotedWrite.isIn` in `:domain` compares only the fields that were written and changed something.
 - A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
@@ -334,7 +343,7 @@ Lost logs that it builds on go first, such as the meal behind a note about lefto
 
 An offline phone can't know that someone else fed the dog. Today says so whenever something it shows comes from the phone's own copy and not from the server.
 
-**What counts as contact.** The server must have answered every read that Today is built from: the list of dogs, the members, and the dog's weights, settings, foods and meals. One of them from the phone's own copy is enough for *not up to date*. A write that was accepted isn't contact, because it says nothing about what others have done.
+**What counts as contact.** The server must have answered every read that Today is built from: the list of dogs, the members, and the dog's weights, settings, foods, meals and events. One of them from the phone's own copy is enough for *not up to date*. A write that was accepted isn't contact, because it says nothing about what others have done.
 
 **Three states**, worked out by `ContactWatch` in `:domain`:
 
@@ -593,6 +602,7 @@ service cloud.firestore {
           allow update: if active(h) && doseOk(old().entries);
         }
 
+        // In use for toilet, and stricter there: firebase/firestore.rules
         match /events/{id} {
           function eventOk() {
             let t = new().type;
