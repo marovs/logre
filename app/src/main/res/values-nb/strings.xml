@@ -20,7 +20,6 @@
     <string name="dog_not_saved">Den siste endringen ble ikke lagret. Se over og prøv igjen.</string>
     <string name="dog_not_current">Ikke sjekket mot serveren. Noen andre kan ha endret noe.</string>
     <string name="dog_incomplete">Denne versjonen av Logre kan ikke lese alt som er lagret om hunden. Oppdater appen før dere stoler på det den viser.</string>
-    <string name="no_dogs">Ingen hunder ennå. Legg til hunden for å følge vekt og vekst.</string>
     <string name="no_dogs_here">Denne telefonen kjenner ingen hunder ennå, men listen kan være gammel. Koble til nett først hvis noen andre kan ha lagt til hunden.</string>
     <string name="no_dog_yet">Ingen hund her ennå</string>
     <string name="no_dog_yet_help">Legg til hunden, så kan alle i husstanden se og logge måltidene.</string>

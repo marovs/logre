@@ -21,7 +21,6 @@
     <string name="dog_not_saved">The last change was not saved. Check it and try again.</string>
     <string name="dog_not_current">Not checked with the server. Someone else may have changed something.</string>
     <string name="dog_incomplete">This version of Logre can\'t read everything stored about the dog. Update the app before you trust what it shows.</string>
-    <string name="no_dogs">No dogs yet. Add yours to follow its weight and growth.</string>
     <string name="no_dogs_here">This phone knows of no dogs yet, but the list may be old. Connect first if someone else may have added the dog.</string>
     <string name="no_dog_yet">No dog here yet</string>
     <string name="no_dog_yet_help">Add your dog, and everyone in the household can see and log the meals.</string>
