@@ -18,9 +18,12 @@ import logre.app.data.NotNotedException
 import logre.app.data.Session
 import logre.app.fedPuppy
 import logre.app.puppyWithQuestions
+import logre.app.writtenAndRead
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.ChangedBy
+import logre.domain.dog.DogDraft
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Sex
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.settingChangedBy
@@ -45,6 +48,9 @@ class DogSavedTwiceTest {
     private val clock = TestClock(Instant.parse("2026-12-28T17:00:00Z"))
     private val today = LocalDate.of(2026, 12, 28)
     private val dogs = FakeDogs(clock)
+    private var saved = SavedStateHandle()
+    private val new = DogDraft("New", today.minusWeeks(12), Sex.FEMALE, "", "8", "")
+    private val weight = WeightDraft("3.4", today)
 
     @BeforeTest
     fun setUp() {
@@ -56,7 +62,7 @@ class DogSavedTwiceTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        DogViewModel(FakeSessions(session), dogs, clock, SavedStateHandle()).also { viewModel ->
+        DogViewModel(FakeSessions(session), dogs, clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
@@ -254,5 +260,164 @@ class DogSavedTwiceTest {
             viewModel.save(draft, null)
             if (viewModel.form.value != null) viewModel.save(draft, null)
             assertEquals(theirs to "Mixed", record().dog.birthDate to record().dog.breed)
+        }
+
+    private fun names() = dogs.records.value.map { it.dog.name }
+
+    private fun DogViewModel.add(draft: DogDraft = new) {
+        startAdding()
+        save(draft, weight)
+    }
+
+    @Test
+    fun `a new dog is told about from the tap until it is stored, and is not among the stored ones before that`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.add()
+            runCurrent()
+            assertEquals(listOf("New"), viewModel.ready().coming.map { it.name })
+            assertEquals(listOf("Ada"), viewModel.ready().dogs.map { it.name })
+            assertFalse(viewModel.ready().sent)
+            noted()
+            assertEquals(emptyList(), viewModel.ready().coming)
+            assertEquals(listOf("Ada", "New"), viewModel.ready().dogs.map { it.name })
+            assertEquals(
+                "New",
+                viewModel
+                    .ready()
+                    .shown
+                    ?.dog
+                    ?.name,
+            )
+        }
+
+    @Test
+    fun `a new dog that could not be noted is said not to be saved, and can be added again`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.add()
+            notNoted()
+            assertTrue(viewModel.refused.value)
+            assertEquals(emptyList(), viewModel.ready().coming)
+            viewModel.add()
+            assertFalse(viewModel.refused.value)
+            assertEquals(listOf("Ada", "New"), names())
+        }
+
+    @Test
+    fun `a note that never finishes keeps nobody from the other dogs or from adding one more`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.add()
+            runCurrent()
+            assertEquals(
+                "Ada",
+                viewModel
+                    .ready()
+                    .shown
+                    ?.dog
+                    ?.name,
+            )
+            viewModel.edit()
+            assertNotNull(viewModel.form.value).let { assertEquals("Ada", it.before?.dog?.name) }
+            viewModel.closeForm()
+            viewModel.add(new.copy(name = "Other"))
+            runCurrent()
+            assertNull(viewModel.form.value)
+            assertEquals(listOf("New", "Other"), viewModel.ready().coming.map { it.name })
+        }
+
+    @Test
+    fun `two dogs with the same name can be added right after each other`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            repeat(2) { viewModel.add() }
+            noted()
+            assertEquals(listOf("Ada", "New", "New"), names())
+        }
+
+    @Test
+    fun `a form that comes back after it was saved closes and shows the dog, as somebody has made it since`() =
+        runTest {
+            val viewModel = open()
+            viewModel.startAdding()
+            val before = saved.writtenAndRead()
+            viewModel.save(new, weight)
+            val id =
+                dogs.records.value
+                    .last()
+                    .dog.id
+            dogs.edit(id) { it.copy(dog = it.dog.copy(name = "Theirs", changedBy = "bo")) }
+            saved = before
+            val again = open()
+            assertNull(again.form.value)
+            assertEquals(
+                "Theirs",
+                again
+                    .ready()
+                    .shown
+                    ?.dog
+                    ?.name,
+            )
+            again.save(new, weight)
+            assertEquals(listOf("Ada", "Theirs"), names())
+        }
+
+    @Test
+    fun `a form that comes back also closes while its dog is on its way`() =
+        runTest {
+            val viewModel = open()
+            viewModel.startAdding()
+            val before = saved.writtenAndRead()
+            hold()
+            viewModel.save(new, weight)
+            saved = before
+            val again = open()
+            assertNull(again.form.value)
+            assertEquals(listOf("New"), again.ready().coming.map { it.name })
+            noted()
+            assertEquals(
+                "New",
+                again
+                    .ready()
+                    .shown
+                    ?.dog
+                    ?.name,
+            )
+            assertEquals(listOf("Ada", "New"), names())
+        }
+
+    @Test
+    fun `a form that comes back without having been stored is saved once`() =
+        runTest {
+            val viewModel = open()
+            viewModel.startAdding()
+            val form = assertNotNull(viewModel.form.value)
+            saved = saved.writtenAndRead()
+            val again = open()
+            assertEquals(form, again.form.value)
+            repeat(2) { again.save(new, weight) }
+            assertEquals(listOf("Ada", "New"), names())
+            assertEquals(
+                form.id,
+                dogs.records.value
+                    .last()
+                    .dog.id,
+            )
+        }
+
+    @Test
+    fun `nothing is added before the dogs have been read, and the form stays open`() =
+        runTest {
+            open().startAdding()
+            saved = saved.writtenAndRead()
+            val unread = DogViewModel(FakeSessions(session), dogs, clock, saved)
+            unread.save(new, weight)
+            assertNotNull(unread.form.value)
+            assertEquals(listOf("Ada"), names())
         }
 }
