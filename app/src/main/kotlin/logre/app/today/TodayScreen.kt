@@ -81,6 +81,13 @@ fun TodayScreen(
     val question by viewModel.question.collectAsStateWithLifecycle()
     val meal = viewModel.mealForm.collectAsStateWithLifecycle().value
     val adult = viewModel.adultForm.collectAsStateWithLifecycle().value
+    val ready = state as? TodayState.Ready
+    val open =
+        viewModel.trips.form
+            .collectAsStateWithLifecycle()
+            .value
+    val trip = open?.takeUnless { it.isStoredIn(ready.day(it.dogId)) }
+    if (open != null && trip == null) ClosesWhenStored(open, viewModel.trips)
     when {
         state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin)
         meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayState.Ready, viewModel) }
@@ -94,7 +101,9 @@ fun TodayScreen(
                     viewModel::closeAdult,
                 )
             }
-        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin, question)
+        trip?.isPage == true ->
+            key(trip.trip.id) { TripFormScreen(trip, ready, viewModel.trips, viewModel::tryAgain) }
+        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin, question, trip)
     }
 }
 
@@ -107,8 +116,10 @@ fun TodayContent(
     onFood: (String) -> Unit,
     onJoin: () -> Unit,
     question: DayQuestion? = null,
+    trip: TripForm? = null,
 ) {
     val shown = (state as? TodayState.Ready)?.shown
+    if (trip != null && trip.dogId == shown?.record?.dog?.id) TripSheet(trip, actions.trips)
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
     val isOld = (state as? TodayState.Ready)?.contact is Contact.NotUpToDate
     val page = rememberPageScroll(warnsAtOnce = isOld)
@@ -224,6 +235,7 @@ private fun Day(
                 MealCard(state, shown.record.dog.id, meal, actions, canLogNow = true, modifier)
             }
         }
+        TripList(state, shown, actions.trips)
         if (!messages.isEmpty) {
             val modifier = if (messages.askedAbout == null) Modifier.bringIntoViewRequester(seen) else Modifier
             MessageList(state, shown, messages, actions, onDogs, modifier)

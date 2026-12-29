@@ -22,6 +22,7 @@ import logre.app.data.AccessLostException
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
+import logre.app.data.EventRepository
 import logre.app.data.MealRepository
 import logre.app.data.MemberRepository
 import logre.app.data.NoConnectionException
@@ -79,6 +80,7 @@ class TodayViewModel(
     private val sessions: Sessions,
     private val dogs: DogRepository,
     private val meals: MealRepository,
+    private val events: EventRepository,
     private val members: MemberRepository,
     private val closedNotices: ClosedNotices,
     private val contacts: Contacts,
@@ -93,6 +95,7 @@ class TodayViewModel(
     private val openMeal = saved.savedValue<MealForm>("meal")
     private val openQuestion = saved.savedValue<DayQuestion>("question")
     private val openAdult = saved.savedValue<AdultForm>("adult")
+    override val trips = Trips(events, clock, saved, viewModelScope) { state.value as? TodayState.Ready }
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val mealForm: StateFlow<MealForm?> = openMeal.flow
@@ -409,9 +412,10 @@ class TodayViewModel(
         combine(
             dogs.observeRecord(session, dog),
             meals.observe(session, dog.id, date.minusDays(DAYS_BACK)),
+            events.observe(session, dog.id, session.tripsFrom(date)),
             clock.nights(session),
             closedNotices.observe(),
-        ) { record, logged, isNight, closed ->
+        ) { record, logged, trips, isNight, closed ->
             Observed(
                 value =
                     shownDay(
@@ -420,9 +424,9 @@ class TodayViewModel(
                         logged.value,
                         isNight,
                         closed,
-                    ).copy(expected = record.expected, under = record.under),
-                sent = record.sent && logged.sent,
-                current = record.current && logged.current,
+                    ).copy(expected = record.expected, under = record.under, trips = trips.shown()),
+                sent = record.sent && logged.sent && trips.sent,
+                current = record.current && logged.current && trips.current,
                 incomplete = record.incomplete || logged.incomplete,
             )
         }.flatMapLatest { day ->

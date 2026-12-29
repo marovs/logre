@@ -90,6 +90,7 @@ class LastContactTest {
                 sessions = sessions,
                 dogs = phone.dogs(),
                 meals = phone.meals(),
+                events = phone.events(),
                 members = FirestoreMemberRepository(phone.firestore, clock),
                 closedNotices = noNotices,
                 contacts = phone.follower(),

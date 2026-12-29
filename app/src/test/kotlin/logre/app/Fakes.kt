@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.flow
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
+import logre.app.data.EventRepository
 import logre.app.data.MealRepository
 import logre.app.data.Member
 import logre.app.data.MemberRepository
@@ -19,6 +20,11 @@ import logre.app.data.RefusedException
 import logre.app.data.SavedContacts
 import logre.app.data.Session
 import logre.app.data.Sessions
+import logre.app.data.changesTo
+import logre.app.data.documentForFirestore
+import logre.app.data.eventFrom
+import logre.app.data.fields
+import logre.app.data.plain
 import logre.domain.contact.Moment
 import logre.domain.contact.Remembered
 import logre.domain.dog.AdultWeight
@@ -41,6 +47,7 @@ import logre.domain.dog.WeightChange
 import logre.domain.dog.stored
 import logre.domain.dog.version
 import logre.domain.dog.with
+import logre.domain.event.Event
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
 import logre.domain.food.withChanges
@@ -49,6 +56,8 @@ import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.Resolution
+import logre.domain.unsaved.FieldPath
+import logre.domain.unsaved.NotedWrite
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -362,6 +371,109 @@ class FakeMeals : MealRepository {
         stored.value += (dogId to key) to meal.copy(entries = entries)
     }
 }
+
+/** Merges corrections as Firestore does, through the documents that the app stores. */
+class FakeEvents(
+    private val clock: TestClock,
+) : EventRepository {
+    private data class Coming(
+        val dogId: String,
+        val change: (List<Event>) -> List<Event>,
+    )
+
+    /** By dog. */
+    val stored = MutableStateFlow(emptyMap<String, List<Event>>())
+    val isCurrent = MutableStateFlow(true)
+    var isIncomplete = false
+    var writes = 0
+        private set
+    var server = CompletableDeferred(Unit)
+
+    /** Held, the phone has not noted what is written. If it fails, nothing is stored. */
+    var note = CompletableDeferred(Unit)
+    private val coming = MutableStateFlow(emptyList<Coming>())
+    private var ids = 0
+
+    override fun observe(
+        session: Session,
+        dogId: String,
+        from: Instant,
+    ) = combine(stored, coming, isCurrent) { stored, coming, isCurrent ->
+        val all = stored[dogId].orEmpty()
+        val read = all.filter { it.startedAt >= from || it.deletedAt?.let { at -> at >= from } == true }
+        Observed(
+            value = read,
+            sent = coming.isEmpty(),
+            current = isCurrent,
+            incomplete = isIncomplete,
+            expected = coming.filter { it.dogId == dogId }.fold(read) { events, made -> made.change(events) },
+        )
+    }
+
+    override fun newId() = "trip${ids++}"
+
+    override suspend fun add(
+        session: Session,
+        dogId: String,
+        event: Event,
+    ) = write(dogId) { it + event }
+
+    override suspend fun correct(
+        session: Session,
+        dogId: String,
+        before: Event,
+        after: Event,
+    ) {
+        val changes = before.changesTo(after)
+        if (changes.isEmpty()) return
+        val now = clock.now
+        write(dogId) { events ->
+            events.map { if (it.id == before.id) it.with(changes, session.uid, now) else it }
+        }
+    }
+
+    fun put(
+        dogId: String,
+        event: Event,
+    ) {
+        stored.value += dogId to stored.value[dogId].orEmpty().filter { it.id != event.id } + event
+    }
+
+    private suspend fun write(
+        dogId: String,
+        change: (List<Event>) -> List<Event>,
+    ) {
+        writes++
+        val made = Coming(dogId, change)
+        coming.value += made
+        try {
+            note.await()
+            stored.value += dogId to change(stored.value[dogId].orEmpty())
+        } finally {
+            coming.value -= made
+        }
+        server.await()
+    }
+}
+
+internal fun Event.with(
+    changes: Map<FieldPath, Any?>,
+    by: String,
+    at: Instant,
+): Event {
+    val stamps = mapOf(listOf("updatedBy") to by, listOf("updatedAt") to at)
+    val write =
+        NotedWrite(
+            "events/$id",
+            NotedWrite.Kind.CHANGE,
+            changes.mapValues { it.value.plain() } + stamps,
+            before = stored(),
+        )
+    return checkNotNull(eventFrom(id, write.after.documentForFirestore()))
+}
+
+private fun Event.stored() =
+    fields().mapValues { it.value.plain() } + mapOf("updatedBy" to updatedBy, "updatedAt" to updatedAt)
 
 class FakeClosedNotices : ClosedNotices {
     private val closed = MutableStateFlow(emptySet<String>())

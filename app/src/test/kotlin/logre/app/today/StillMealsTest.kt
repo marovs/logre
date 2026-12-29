@@ -125,8 +125,17 @@ class StillMealsTest {
 
     private val unknown = PlanChange.WeightChanged(weighed.weights.last())
 
+    private val allTrips =
+        List(4) { Samples.trip("$it", later.plusSeconds(it * 60L), note = "A long note about the trip") }
+
+    private fun trips(count: Int) =
+        ready { copy(trips = ShownTrips(allTrips.take(count)).at(later.plusSeconds(3_600))) }
+
     private val messages =
         mapOf(
+            "a trip" to trips(1),
+            "four trips" to trips(4),
+            "a trip that hasn't come" to ready { copy(trips = ShownTrips(allTrips).at(later.minusSeconds(3_600))) },
             "a refused weight" to refusedWeight(),
             "a weight that nobody noted" to ready(weighed) { copy(changes = listOf(unknown)) },
             "a change" to ready { copy(changes = changes(1)) },

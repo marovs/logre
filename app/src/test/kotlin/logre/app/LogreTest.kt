@@ -95,6 +95,7 @@ class LogreTest {
             override fun forget(id: String) = Unit
         }
     private val meals = FakeMeals()
+    private val events = FakeEvents(clock)
     private val members = FakeMembers()
     private var saved = List(4) { SavedStateHandle() }
     private lateinit var today: TodayViewModel
@@ -106,7 +107,7 @@ class LogreTest {
     private fun start() {
         val contacts = FakeContacts(clock, SystemClock::uptimeMillis).follow()
         val closed = FakeClosedNotices()
-        today = TodayViewModel(sessions, stored, meals, members, closed, contacts, clock, saved[0])
+        today = TodayViewModel(sessions, stored, meals, events, members, closed, contacts, clock, saved[0])
         dogs = DogViewModel(sessions, stored, contacts, clock, saved[1])
         food = FoodViewModel(sessions, stored, contacts, clock, saved[2])
         household = HouseholdViewModel(sessions, members, contacts, clock, saved[3])

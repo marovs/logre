@@ -91,6 +91,7 @@ class SameAnswerTest {
                 FakeSessions(session),
                 dogs,
                 FakeMeals(),
+                FakeEvents(clock),
                 FakeMembers(),
                 FakeClosedNotices(),
                 contacts,

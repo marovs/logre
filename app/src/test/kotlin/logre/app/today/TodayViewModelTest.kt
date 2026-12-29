@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.setMain
 import logre.app.FakeClosedNotices
 import logre.app.FakeContacts
 import logre.app.FakeDogs
+import logre.app.FakeEvents
 import logre.app.FakeMeals
 import logre.app.FakeMembers
 import logre.app.FakeSessions
@@ -74,6 +75,7 @@ class TodayViewModelTest {
     private val sessions = FakeSessions(session)
     private val dogs = FakeDogs(clock)
     private val meals = FakeMeals()
+    private val events = FakeEvents(clock)
     private val members = FakeMembers()
     private val closedNotices = FakeClosedNotices()
     private val saved = SavedStateHandle()
@@ -88,10 +90,13 @@ class TodayViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved).also { viewModel ->
+        viewModel().also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
+
+    private fun TestScope.viewModel() =
+        TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
 
     private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }.follow()
 
@@ -385,7 +390,7 @@ class TodayViewModelTest {
     fun `Today that is opened again shows what it had, but not as up to date before the server has answered`() =
         runTest {
             val viewModel =
-                TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             val answered = clock.now
@@ -405,7 +410,8 @@ class TodayViewModelTest {
     @Test
     fun `Today that is opened again is checked at once, also while the household is being opened`() =
         runTest {
-            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             open.cancel()
@@ -426,7 +432,8 @@ class TodayViewModelTest {
     fun `a phone that slept right after Today was left checks at once`() =
         runTest {
             val phone = FakeContacts(clock) { testScheduler.currentTime }
-            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, phone.follow(), clock, saved)
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, phone.follow(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             open.cancel()
@@ -441,7 +448,8 @@ class TodayViewModelTest {
     @Test
     fun `turning the phone does not start Today again`() =
         runTest {
-            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             open.cancel()

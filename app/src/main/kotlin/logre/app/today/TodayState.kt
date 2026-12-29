@@ -56,6 +56,7 @@ data class ShownDay(
     /** [record] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
     val expected: DogRecord = record,
     val under: Set<Version> = emptySet(),
+    val trips: ShownTrips = ShownTrips(),
 )
 
 /** What follows the clock while the day is on the screen. */
@@ -67,6 +68,7 @@ internal fun ShownDay.at(now: Instant): ShownDay =
                 .filter { it.unlogged(now, record.householdZone) == Unlogged.NOT_GIVEN_YET }
                 .map { it.meal.key }
                 .toSet(),
+        trips = trips.at(now),
     )
 
 /** A log that somebody writes or corrects. */
@@ -142,6 +144,8 @@ sealed interface TodayState {
 
 /** A log names the dog and the meal it was made for, also if the screen has moved on by then. */
 interface TodayActions {
+    val trips: TripActions
+
     fun tryAgain()
 
     fun select(dogId: String)

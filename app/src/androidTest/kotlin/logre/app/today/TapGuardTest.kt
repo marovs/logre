@@ -40,6 +40,8 @@ import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
+import logre.domain.event.Event
+import logre.domain.event.TripToLog
 import logre.domain.food.recentChanges
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -70,6 +72,7 @@ class TapGuardTest {
     private var question by mutableStateOf<DayQuestion?>(null)
     private var unsaved by mutableStateOf(Unsaved())
     private var form by mutableStateOf<MealForm?>(null)
+    private var trip by mutableStateOf<TripForm?>(null)
     private var millisToReact by mutableLongStateOf(0)
     private var isInFront = false
     private var isMenuOpen = false
@@ -110,7 +113,7 @@ class TapGuardTest {
                 when {
                     meal != null -> MealFields(meal, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
                     adult != null -> AdultFormScreen(adult, state, { calls += "save" }, {}, {})
-                    else -> TodayContent(state, false, actions, {}, {}, {}, question)
+                    else -> TodayContent(state, false, actions, {}, {}, {}, question, trip)
                 }
             }
             UnsavedBar(unsaved, {}, {})
@@ -139,7 +142,7 @@ class TapGuardTest {
         val before = SystemClock.uptimeMillis()
         change()
         compose.waitForIdle()
-        if (question == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
+        if (question == null && trip == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
         val now = SystemClock.uptimeMillis()
         millisToReact = now - before
         tap(button, index, now)
@@ -253,6 +256,38 @@ class TapGuardTest {
         assertTooSoon("given b", R.string.mark_given) {
             state = logged(breakfast.copy(entries = breakfast.entries + Samples.given("ann", 61)))
         }
+    }
+
+    private fun tripsAt(vararg trips: Event) =
+        Samples.ready(puppy, today) { copy(trips = ShownTrips(trips.toList()).at(tripAt.plusSeconds(3_600))) }
+
+    private val tripAt = Instant.parse("2026-12-28T07:05:00Z")
+
+    @Test
+    fun anAnswerInTheSheetForATripThatHasJustOpened() {
+        show()
+        assertTooSoon("log PEE", R.string.pee) {
+            val log = TripToLog("trip", before = null, tripAt, "ann", ZoneOffset.UTC)
+            trip = TripForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
+        }
+    }
+
+    @Test
+    fun undoOfATripThatHasTakenThePlaceOfAnother() {
+        val old = Samples.trip("old", tripAt)
+        state = tripsAt(old)
+        show()
+        nodes(R.string.undo)[0].performScrollTo()
+        assertTooSoon("undo new", R.string.undo) { state = tripsAt(old, Samples.trip("new", tripAt.plusSeconds(60))) }
+    }
+
+    @Test
+    fun restoreOfATripThatHasJustBeenUndone() {
+        val old = Samples.trip("old", tripAt)
+        state = tripsAt(old)
+        show()
+        nodes(R.string.undo)[0].performScrollTo()
+        assertTooSoon("restore old", R.string.restore) { state = tripsAt(old.copy(deletedAt = tripAt)) }
     }
 
     /** What the menu can restore depends on the logs of others. */

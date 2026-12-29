@@ -43,6 +43,14 @@ internal fun <T : Any> CollectionReference.observe(
     unsettled: Flow<Unsettled>,
     isUsed: (Map<String, Any?>) -> Boolean = { true },
     read: (String, Map<String, Any?>) -> T?,
+): Flow<Observed<List<T>>> = observe(path, unsettled, isUsed, read)
+
+/** The same for some of the documents in the collection at [path]. Those that are on their way are never left out. */
+internal fun <T : Any> Query.observe(
+    path: String,
+    unsettled: Flow<Unsettled>,
+    isUsed: (Map<String, Any?>) -> Boolean,
+    read: (String, Map<String, Any?>) -> T?,
 ): Flow<Observed<List<T>>> =
     combine(read(), unsettled.map { it.of(path) }.distinctUntilChanged()) { stored, writes ->
         val observed = stored.read(isUsed, read)

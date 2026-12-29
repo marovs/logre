@@ -9,6 +9,7 @@ import logre.app.data.Session
 import logre.app.today.ShownDay
 import logre.app.today.TodayActions
 import logre.app.today.TodayState
+import logre.app.today.TripActions
 import logre.app.today.at
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
@@ -25,6 +26,9 @@ import logre.domain.dog.Setting
 import logre.domain.dog.Sex
 import logre.domain.dog.UsualMeal
 import logre.domain.dog.Weight
+import logre.domain.event.Event
+import logre.domain.event.Happened
+import logre.domain.event.Toilet
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
 import logre.domain.food.ServedFood
@@ -38,6 +42,7 @@ import java.io.ObjectInputStream
 import java.io.ObjectOutputStream
 import java.lang.reflect.Proxy
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -101,6 +106,15 @@ object Samples {
         )
     }
 
+    fun trip(
+        id: String,
+        startedAt: Instant,
+        details: Toilet = Toilet(pee = true, poop = false),
+        by: String = "ann",
+        note: String? = null,
+        deletedAt: Instant? = null,
+    ) = Event(id, startedAt, by, details, deletedAt ?: startedAt, by, note, deletedAt)
+
     fun given(
         uid: String,
         grams: Int,
@@ -135,15 +149,32 @@ fun SavedStateHandle.writtenAndRead(): SavedStateHandle {
     return SavedStateHandle(keys().associateWith { copy(get(it)) })
 }
 
-/** Tells what was asked for, and of which meal, such as "given b". */
-fun recordingActions(onCall: (String) -> Unit) =
-    Proxy.newProxyInstance(Samples::class.java.classLoader, arrayOf(TodayActions::class.java)) { proxy, method, sent ->
-        when (method.name) {
-            "equals" -> proxy === sent[0]
-            "hashCode" -> 0
-            else -> {
-                val meal = sent.orEmpty().filterIsInstance<ShownMeal>().firstOrNull()
-                onCall(listOfNotNull(method.name, meal?.meal?.key?.slotId).joinToString(" "))
-            }
+/** Tells what was asked for, and of which meal or trip, such as "given b". */
+fun recordingActions(onCall: (String) -> Unit): TodayActions {
+    val trips = recording<TripActions>(onCall)
+    return recording<TodayActions>(onCall, mapOf("getTrips" to trips))
+}
+
+private inline fun <reified T> recording(
+    crossinline onCall: (String) -> Unit,
+    known: Map<String, Any> = emptyMap(),
+) = Proxy.newProxyInstance(Samples::class.java.classLoader, arrayOf(T::class.java)) { proxy, method, sent ->
+    when (method.name) {
+        in known -> known[method.name]
+        "equals" -> proxy === sent[0]
+        "hashCode" -> 0
+        "now" -> Instant.parse("2026-12-28T14:00:00Z")
+        else -> {
+            val about =
+                sent.orEmpty().firstNotNullOfOrNull {
+                    when (it) {
+                        is ShownMeal -> it.meal.key.slotId
+                        is Event -> it.id
+                        is Happened -> it.name
+                        else -> null
+                    }
+                }
+            onCall(listOfNotNull(method.name, about).joinToString(" "))
         }
-    } as TodayActions
+    }
+} as T

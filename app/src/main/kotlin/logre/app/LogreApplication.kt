@@ -13,7 +13,9 @@ import logre.app.data.CheckedSessions
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
+import logre.app.data.EventRepository
 import logre.app.data.FirestoreDogRepository
+import logre.app.data.FirestoreEventRepository
 import logre.app.data.FirestoreMealRepository
 import logre.app.data.FirestoreMemberRepository
 import logre.app.data.FirestoreSessions
@@ -48,6 +50,8 @@ class LogreApplication : Application() {
         private set
     lateinit var meals: MealRepository
         private set
+    lateinit var events: EventRepository
+        private set
     lateinit var dogs: DogRepository
         private set
     lateinit var members: MemberRepository
@@ -78,6 +82,7 @@ class LogreApplication : Application() {
         households = started
         sessions = CheckedSessions(started, writes, logs)
         meals = FirestoreMealRepository(firestore, clock, writes)
+        events = FirestoreEventRepository(firestore, clock, writes)
         members = FirestoreMemberRepository(firestore, clock)
         dogs = FirestoreDogRepository(firestore, clock, writes)
         closedNotices = SavedClosedNotices(settings)
