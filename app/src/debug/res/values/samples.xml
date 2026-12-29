@@ -40,8 +40,6 @@
     <string name="sample_grams">Dry food (grams)</string>
     <string name="sample_grams_wrong">Enter whole grams, at most 5000.</string>
     <string name="sample_code">Invite code</string>
-    <string name="sample_no_dog">No dog here yet</string>
-    <string name="sample_no_dog_text">Add your dog, and everyone in the household can see and log the meals.</string>
     <string name="sample_sure">Yes, this is right</string>
     <string name="sample_all_eaten">All of it</string>
     <string name="sample_half_eaten">About half</string>

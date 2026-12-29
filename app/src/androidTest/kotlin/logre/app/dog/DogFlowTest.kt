@@ -89,7 +89,7 @@ class DogFlowTest {
         runBlocking<Unit> { app.households.found("Test") }
         ActivityScenario.launch(MainActivity::class.java).use {
             openDogs()
-            waitFor(text(R.string.no_dogs))
+            waitFor(text(R.string.no_dog_yet))
             tap(text(R.string.add_dog))
             tap(text(R.string.save))
             waitFor(text(R.string.form_has_problems))
@@ -125,7 +125,7 @@ class DogFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             openDogs()
             waitFor(text(R.string.kilos, "3.7") + " at 12 weeks")
-            compose.onAllNodesWithText(text(R.string.no_dogs)).assertCountEquals(0)
+            compose.onAllNodesWithText(text(R.string.no_dog_yet)).assertCountEquals(0)
         }
     }
 

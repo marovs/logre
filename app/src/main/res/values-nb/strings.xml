@@ -22,6 +22,8 @@
     <string name="dog_incomplete">Denne versjonen av Logre kan ikke lese alt som er lagret om hunden. Oppdater appen før dere stoler på det den viser.</string>
     <string name="no_dogs">Ingen hunder ennå. Legg til hunden for å følge vekt og vekst.</string>
     <string name="no_dogs_here">Denne telefonen kjenner ingen hunder ennå, men listen kan være gammel. Koble til nett først hvis noen andre kan ha lagt til hunden.</string>
+    <string name="no_dog_yet">Ingen hund her ennå</string>
+    <string name="no_dog_yet_help">Legg til hunden, så kan alle i husstanden se og logge måltidene.</string>
     <string name="add_dog">Legg til hund</string>
     <string name="add_another_dog">Legg til en hund til</string>
     <string name="being_saved">Lagrer %1$s …</string>
@@ -404,6 +406,9 @@
     <string name="join_has_household">Telefonen har allerede en husstand, så invitasjonen ble ikke brukt. Gå tilbake for å se husstanden.</string>
     <string name="join_no_connection">Logre når ikke serveren. Prøv igjen med den samme koden. Den virker også hvis du kom inn på første forsøk.</string>
     <string name="join_unreadable">Du er med, men denne versjonen av Logre kan ikke lese husstanden. Oppdater appen og skriv inn den samme koden igjen.</string>
+    <string name="joined">Du er med</string>
+    <string name="joined_help">Nå ser du de samme hundene, måltidene og loggene som de andre i husstanden.</string>
+    <string name="go_to_today">Gå til I dag</string>
     <string name="household">Husstand</string>
     <string name="members">Hvem er med</string>
     <string name="name_and_me">%1$s (deg)</string>

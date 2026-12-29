@@ -12,6 +12,7 @@ import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -111,7 +112,7 @@ class LogresDogTest {
 
     @Test
     fun itWagsInAButton() {
-        show { LogresDogInButton(20.dp) }
+        show { LogresDogInButton(20.dp, Color.Black) }
         assertTrue(picturesFor(SECOND).toSet().size > 5)
     }
 
@@ -123,7 +124,7 @@ class LogresDogTest {
     fun theTailIsNeverCutOffInDarkMode() = assertNothingIsCutOff { LogresDog(Wag.WHILE_SHOWN, 200.dp) }
 
     @Test
-    fun theTailIsNeverCutOffInAButton() = assertNothingIsCutOff { LogresDogInButton(200.dp) }
+    fun theTailIsNeverCutOffInAButton() = assertNothingIsCutOff { LogresDogInButton(200.dp, Color.Black) }
 
     private fun assertNothingIsCutOff(dog: @Composable () -> Unit) {
         show(dog)
@@ -148,7 +149,7 @@ class LogresDogTest {
             compose.onNodeWithTag("dog").assertWidthIsEqualTo(100.dp).assertHeightIsEqualTo(100.dp)
         }
         val dog = compose.onNodeWithTag("dog", useUnmergedTree = true).fetchSemanticsNode()
-        val said = (listOf(dog) + dog.children).flatMap { node -> node.config.map { it.key } }.toSet()
+        val said = dog.withAllBelow().flatMap { node -> node.config.map { it.key } }.toSet()
         assertEquals(setOf(SemanticsProperties.TestTag, SemanticsProperties.Shape), said)
     }
 
@@ -162,4 +163,7 @@ class LogresDogTest {
         assertEquals(Tail.STILL, tails.last())
         assertFalse(tails.zipWithNext().any { (before, now) -> kotlin.math.abs(before.stem - now.stem) > 1 })
     }
+
+    private fun SemanticsNode.withAllBelow(): List<SemanticsNode> =
+        listOf(this) + children.flatMap { it.withAllBelow() }
 }

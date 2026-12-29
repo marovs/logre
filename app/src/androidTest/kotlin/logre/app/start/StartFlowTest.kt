@@ -127,6 +127,10 @@ class StartFlowTest {
         waitFor(text(R.string.join_now))
         compose.onAllNodesWithText("Bo").assertCountEquals(1)
         tap(R.string.join_now)
+        waitFor(text(R.string.joined))
+        endTheProcess()
+        waitFor(text(R.string.joined))
+        tap(R.string.go_to_today)
         waitFor("In ${home.householdId}")
     }
 }

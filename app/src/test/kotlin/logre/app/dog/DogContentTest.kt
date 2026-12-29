@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,6 +16,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.data.Session
+import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
@@ -273,9 +275,24 @@ class DogContentTest {
         val none = ready().copy(dogs = emptyList(), shown = null)
         state = none.copy(current = false)
         assertShown(text(R.string.no_dogs_here))
-        assertShown(text(R.string.no_dogs), 0)
+        assertShown(text(R.string.no_dog_yet), 0)
         state = none
-        assertShown(text(R.string.no_dogs))
+        assertShown(text(R.string.no_dog_yet))
+    }
+
+    @Test
+    fun logresDogIsNeverBesideAWarning() {
+        val none = ready().copy(dogs = emptyList(), shown = null)
+        val dogs = compose.onAllNodesWithTag(LOGRES_DOG)
+        state = none
+        dogs.assertCountEquals(1)
+        for (warned in listOf(none.copy(sent = false), none.copy(current = false), none.copy(incomplete = true))) {
+            state = warned
+            dogs.assertCountEquals(0)
+        }
+        state = none
+        refused = true
+        dogs.assertCountEquals(0)
     }
 
     @Test
@@ -283,7 +300,7 @@ class DogContentTest {
         val none = ready().copy(dogs = emptyList(), shown = null, sent = false)
         state = none.copy(coming = ready().dogs)
         assertShown(text(R.string.being_saved, "Test"))
-        assertShown(text(R.string.no_dogs), 0)
+        assertShown(text(R.string.no_dog_yet), 0)
         tap(R.string.add_another_dog)
         assertEquals(listOf("add"), calls)
     }
