@@ -92,16 +92,7 @@ fun DogRecord.recentChanges(
             val before = without(setting, now).dayFoods(today)
             before?.takeIf { it != after }?.let { PlanChange.BySetting(setting, it, after) }
         }
-    val byWeight =
-        weights
-            .flatMap { weight -> weight.usedBefore.orEmpty().map { it to weight } }
-            .filter { (used, _) -> used.at.isRecent() }
-            .groupBy({ it.first }, { it.second })
-            .mapNotNull { (used, together) ->
-                val weight = together.minWith(compareBy({ it.eventAt(used.at) == WeightEvent.APPROVED }, { it.id }))
-                val before = using(used.grams).dayFoods(today)
-                if (before == after) null else PlanChange.ByWeight(weight, used, before, after)
-            }
+    val byWeight = changesByWeight(today, after) { it.isRecent() }
     val unknown =
         weights
             .filter { it.usedBefore == null && it.changedAt.isRecent() && !onlyKeepsTheFood(it) }
@@ -112,6 +103,36 @@ fun DogRecord.recentChanges(
         }
     return (bySetting + byWeight + unknown + foods + listOfNotNull(mealsTomorrow(today, now)))
         .sortedWith(compareByDescending<PlanChange> { it.at }.thenBy { it.id })
+}
+
+/**
+ * What a later change of the same weight took back is not told about again, unless nothing else would say that the food
+ * is another than before the first of them.
+ */
+private fun DogRecord.changesByWeight(
+    today: LocalDate,
+    after: List<ServedFood>?,
+    isRecent: (Instant) -> Boolean,
+): List<PlanChange.ByWeight> {
+    val moves = weights.flatMap { it.usedBefore.orEmpty() }.distinct().sortedBy { it.at }
+    val usedAfter = moves.zip(moves.drop(1).map { it.grams } + review?.inUse?.grams).toMap()
+
+    fun UsedBefore.isTakenBackIn(weight: Weight): Boolean {
+        val own = weight.usedBefore.orEmpty().sortedBy { it.at }
+        val since = own.drop(own.indexOf(this) + 1).map { usedAfter[it] }
+        return own.take(own.indexOf(this) + 1).any { it.grams in since }
+    }
+
+    val recent =
+        moves.filter { isRecent(it.at) }.map { used ->
+            val together = weights.filter { used in it.usedBefore.orEmpty() }
+            val weight = together.minWith(compareBy({ it.eventAt(used.at) == WeightEvent.APPROVED }, { it.id }))
+            PlanChange.ByWeight(weight, used, using(used.grams).dayFoods(today), after)
+        }
+    val different = recent.filter { it.before != after }
+    val told = different.filterNot { change -> change.usedBefore.isTakenBackIn(change.weight) }
+    val isSilent = told.isEmpty() && recent.firstOrNull() in different
+    return if (isSilent) different.takeLast(1) else told
 }
 
 /**
@@ -156,21 +177,30 @@ private fun DogRecord.without(
 
 /**
  * Takes the change of a weight back. Null when that doesn't put back the weight that was in use, as the record is now,
- * or when somebody has changed the weight since or would have to be asked about another one.
+ * or when somebody has changed the weight since or another one would need a yes.
  */
 fun DogRecord.undo(change: PlanChange.ByWeight): WeightChange? {
     val weight = weights.find { it.id == change.weight.id && it.changedAt == change.at } ?: return null
-    val ways =
-        when (change.event) {
-            WeightEvent.NEW -> listOf(weight.copy(deleted = true))
-            WeightEvent.DELETED -> listOf(weight.copy(deleted = false))
-            WeightEvent.REFUSED -> listOf(weight.copy(decision = null), weight.decided(true))
-            WeightEvent.APPROVED, WeightEvent.CORRECTED_OR_RESTORED -> emptyList()
-        }
-    return ways.firstNotNullOfOrNull { way ->
-        changeWeight(way)?.takeIf { it.ask == null && it.usedAfter?.grams == change.usedBefore.grams }
+
+    fun ifItPutsBack(changed: Weight) =
+        changeWeight(changed)?.takeIf { it.confirm == null && it.usedAfter?.grams == change.usedBefore.grams }
+    return when (change.event) {
+        WeightEvent.NEW -> ifItPutsBack(weight.copy(deleted = true))
+        WeightEvent.DELETED -> ifItPutsBack(weight.copy(deleted = false))
+        WeightEvent.REFUSED ->
+            ifItPutsBack(weight.copy(decision = null))
+                ?: ifItPutsBack(weight.decided(true))?.takeIf {
+                    it.usedAfter?.id == weight.id && othersAreAsTheyWere(weight, change.at)
+                }
+        WeightEvent.APPROVED, WeightEvent.CORRECTED_OR_RESTORED -> null
     }
 }
+
+/** Only the grams of the weight in use are noted, so one that was changed since may be the one that was in use. */
+private fun DogRecord.othersAreAsTheyWere(
+    weight: Weight,
+    at: Instant,
+): Boolean = weights.none { it.id != weight.id && it.createdAt < at && it.changedAt >= at }
 
 /** With a weight of this many [grams] in use, or none, whatever the others are. */
 private fun DogRecord.using(grams: Int?): DogRecord {

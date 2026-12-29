@@ -111,11 +111,11 @@ data class NotedWrite(
 
     /**
      * Leaves out what [newer] has written again, so that trying again can't bring it back. A new document or part has
-     * to be whole, and takes the newer values instead.
+     * to be whole, and takes the newer values instead. What was in use before belongs to each change, so it stays.
      */
     internal fun replacedBy(newer: NotedWrite): NotedWrite {
         if (newer.path != path) return this
-        val news = newer.fields.filterKeys { it.singleOrNull() !in STAMP }
+        val news = newer.fields.filterKeys { it.singleOrNull() !in STAMP && it != USED_BEFORE }
         if (kind == Kind.CHANGE) return copy(fields = fields.filterKeys { own -> news.keys.none { own.isWithin(it) } })
         val mine = news.filterKeys { new -> kind == Kind.NEW || fields.keys.any { new.isWithin(it) } }
         val document = mine.entries.fold(copy(before = null).after) { all, (path, value) -> all.with(path, value) }
@@ -132,7 +132,15 @@ data class NotedWrite(
         if (older.path != path) this else copy(earlier = (earlier + older.bases).distinct())
 
     internal val isReplaced: Boolean
-        get() = kind != Kind.NEW && leaves.keys.all { it.singleOrNull() in STAMP || it in replaced }
+        get() = kind != Kind.NEW && leaves.keys.none(::isTelling)
+
+    /** Takes over what [older] noted about the weight in use, when this was built on it and replaces all of it. */
+    internal fun noting(older: NotedWrite): NotedWrite {
+        val noted = older.fields[USED_BEFORE]
+        val isBuiltOnIt = older.path == path && noted != null && before?.at(USED_BEFORE) == noted
+        val takesOver = isBuiltOnIt && USED_BEFORE !in fields && older.replacedBy(this).isReplaced
+        return if (takesOver) copy(fields = fields + (USED_BEFORE to noted)) else this
+    }
 
     /** What the document became, or would have become. */
     val after: Map<String, Any?>
@@ -300,7 +308,10 @@ data class UnsavedLogs(
 
     fun noted(log: UnsavedLog): UnsavedLogs {
         val waiting = logs.filter { it.isWaiting }.flatMap { it.writes }
-        val new = log.copy(writes = log.writes.map { waiting.fold(it) { write, older -> write.following(older) } })
+        val new =
+            log.copy(
+                writes = log.writes.map { waiting.fold(it) { write, older -> write.following(older).noting(older) } },
+            )
         val older =
             logs
                 .map { old ->

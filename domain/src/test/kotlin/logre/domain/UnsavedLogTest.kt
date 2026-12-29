@@ -511,6 +511,78 @@ class UnsavedLogTest {
         )
     }
 
+    private val note = listOf("usedBefore")
+
+    private fun NotedWrite.with(vararg more: Pair<FieldPath, Any?>) = copy(fields = fields + more)
+
+    @Test
+    fun `a lost log is gone once the same thing is done again, whatever it noted about the weight in use`() {
+        val again = change(at(5), refusal.before.orEmpty(), listOf("decision"), mapOf("use" to false, "at" to at(5)))
+        val lost = UnsavedLogs(listOf(log("lost", refusal, state = UnsavedLog.State.LOST)))
+        val logs = lost.noted(log("again", again.copy(path = refusal.path))).logs
+        assertEquals(listOf("again"), logs.map { it.id })
+        assertFalse(
+            note in
+                logs
+                    .single()
+                    .writes
+                    .single()
+                    .fields,
+        )
+    }
+
+    @Test
+    fun `a log that replaces a waiting one it was built on takes over its note`() {
+        val yes = change(at(5), refusal.after, listOf("decision"), mapOf("use" to true, "at" to at(5)), refusal.path)
+        val logs = UnsavedLogs().noted(log("first", refusal)).noted(log("second", yes)).logs
+        assertEquals(listOf("second"), logs.map { it.id })
+        assertEquals(
+            refusal.fields[note],
+            logs
+                .single()
+                .writes
+                .single()
+                .fields[note],
+        )
+    }
+
+    @Test
+    fun `trying only the first of two logs again sends its own note and not the newer one`() {
+        val lost = UnsavedLog.State.LOST
+        val new = weight("w", at(1)).with(note to listOf(noteAt(at(1))))
+        val moved = change(at(2), new.after, listOf("grams"), 3_600L, new.path)
+        val fix = moved.with(note to listOf(noteAt(at(1)), noteAt(at(2))))
+        val both =
+            UnsavedLogs()
+                .noted(log("one", new))
+                .noted(log("two", fix))
+                .with("one", lost)
+                .with("two", lost)
+        val sent =
+            both
+                .again("one", at(60))
+                .logs
+                .first()
+                .writes
+                .single()
+        assertEquals(3_600L, sent.after["grams"])
+        assertEquals(listOf(noteAt(at(60))), sent.after["usedBefore"])
+
+        val change = refusal.with(note to listOf(noteAt(at(1))))
+        val later = change(at(2), change.after, note, listOf(noteAt(at(1)), noteAt(at(2))), change.path)
+        val changes = UnsavedLogs().noted(log("one", change)).noted(log("two", later)).with("one", lost)
+        assertEquals(
+            listOf(noteAt(at(60))),
+            changes
+                .again("one", at(60))
+                .logs
+                .first()
+                .writes
+                .single()
+                .fields[note],
+        )
+    }
+
     private fun noteAt(at: Instant) = mapOf("grams" to 3_900L, "by" to "ann", "at" to at)
 
     private companion object {

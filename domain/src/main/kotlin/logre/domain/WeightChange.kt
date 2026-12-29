@@ -41,11 +41,14 @@ fun WeightChange.stored(
             changedBy = by,
             decidedAt = if (decision == old?.decision) decidedAt else at.takeIf { decision != null },
             usedBefore =
-                if (isMoved) (noted.filter { it.at > at - TOLD_FOR } + move).takeLast(MOST_NOTED) else noted,
+                if (isMoved) noted.filter { it.at > at - TOLD_FOR }.firstAndLatest() + move else noted,
         )
     }
     return copy(after = after.stamped(before), confirm = confirm?.decided(true)?.stamped(confirm))
 }
+
+/** Leaves room for one more. The first says what the food was before all of them. */
+private fun List<UsedBefore>.firstAndLatest() = if (size < MOST_NOTED) this else take(1) + takeLast(MOST_NOTED - 2)
 
 /** The record once the [change] has been stored. */
 fun DogRecord.with(change: WeightChange): DogRecord {

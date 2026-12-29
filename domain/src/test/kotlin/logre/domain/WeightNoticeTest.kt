@@ -258,6 +258,70 @@ class WeightNoticeTest {
     }
 
     @Test
+    fun `undo never stores a yes on a mistyped weight that nobody approved`() {
+        val held =
+            puppy(weight(4_000, dayOld(80), id = "used"))
+                .does(weight(3_000, dayOld(89), id = "typo"), dayOld(89))
+                .does(weight(4_300, dayOld(88), hoursAgo(70), id = "late"), hoursAgo(70))
+                .does(weight(4_200, hoursAgo(60), id = "new"), hoursAgo(60))
+        val refused = held.does(held.weighing("typo").decided(false), hoursAgo(2))
+        assertEquals(listOf(99, 179), held.grams())
+        assertEquals(listOf(100, 181), refused.grams())
+        assertNull(refused.undo(refused.only()))
+    }
+
+    @Test
+    fun `undo stores no yes when another weight of the same size may be the one that was used`() {
+        val start =
+            puppy(weight(3_800, dayOld(80), id = "a"))
+                .does(weight(3_300, dayOld(87), id = "b"), hoursAgo(80))
+                .let { it.does(it.weighing("b").decided(true), hoursAgo(79)) }
+                .does(weight(3_300, dayOld(88), id = "c"), hoursAgo(78))
+        assertEquals("c", start.review?.inUse?.id)
+        val refused = start.does(start.weighing("b").decided(false), hoursAgo(3))
+        val deleted = refused.does(refused.weighing("c").copy(deleted = true), hoursAgo(1))
+        val change = deleted.told().map { assertIs<PlanChange.ByWeight>(it) }.single { it.weight.id == "b" }
+        assertEquals(3_300, change.usedBefore.grams)
+        assertNull(deleted.undo(change))
+    }
+
+    @Test
+    fun `after many changes of one weight, the first still says what the food was before all of them`() {
+        val many =
+            listOf(3_600, 4_000, 4_100, 4_050, 4_150, 4_200, 4_250).foldIndexed(used) { n, all, grams ->
+                all.does(all.weighing("b").copy(grams = grams), hoursAgo(10L - n))
+            }
+        val noted = many.weighing("b").usedBefore.orEmpty()
+        assertEquals(5, noted.size)
+        assertEquals(3_900, noted.first().grams)
+        assertEquals(4_200, noted.last().grams)
+        assertEquals(used.grams(), many.foodsBefore(many.told(), today).grams())
+    }
+
+    private val PlanChange.ByWeight.isMistake get() = weight.id == "b" && event == WeightEvent.NEW
+
+    @Test
+    fun `a mistake that was deleted is not told about again when the right weight is logged`() {
+        val start = puppy(weight(3_700, dayOld(84), id = "a"))
+        val typo = start.does(weight(4_200, hoursAgo(3), id = "b"), hoursAgo(3))
+        val deleted = typo.does(typo.weighing("b").copy(deleted = true), hoursAgo(2))
+        val right = deleted.does(weight(3_900, hoursAgo(1), id = "c"), hoursAgo(1))
+        val told = right.told().map { assertIs<PlanChange.ByWeight>(it) }
+        assertEquals(listOf(WeightEvent.NEW, WeightEvent.DELETED), told.map { it.event })
+        assertEquals(listOf("c", "b"), told.map { it.weight.id })
+        assertEquals(0, told.count { it.isMistake })
+    }
+
+    @Test
+    fun `a no that got a yes is not told about again after a newer weight`() {
+        val no = used.does(used.weighing("b").decided(false), hoursAgo(20))
+        val yes = no.does(no.weighing("b").decided(true), hoursAgo(19), by = "bo")
+        assertEquals(listOf("bo"), yes.told().map { it.by })
+        val newer = yes.does(weight(4_000, hoursAgo(1), id = "c"), hoursAgo(1), by = "bo")
+        assertEquals(listOf("bo", "bo"), newer.told().map { it.by })
+    }
+
+    @Test
     fun `what was in use before never decides the food`() {
         val waiting = weight(3_300, dayOld(91), id = "c")
         for (record in listOf(used, kept, used.copy(weights = used.weights + waiting))) {
