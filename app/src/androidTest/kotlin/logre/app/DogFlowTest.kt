@@ -2,6 +2,9 @@ package logre.app
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
@@ -43,7 +46,19 @@ class DogFlowTest {
     ) = app.getString(id, *arguments)
 
     private fun waitFor(text: String) =
-        compose.waitUntilAtLeastOneExists(hasText(text, substring = true), TIMEOUT_MILLIS)
+        try {
+            compose.waitUntilAtLeastOneExists(hasText(text, substring = true), TIMEOUT_MILLIS)
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("Waited for \"$text\", but the screen showed ${shownTexts()}", e)
+        }
+
+    private fun shownTexts() =
+        compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { node ->
+            node.config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+        }
 
     /** These lines move everything below them when the server answers, so a tap on its way misses. */
     private fun waitUntilNothingMoves() {
