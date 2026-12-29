@@ -60,6 +60,8 @@ data class NotedWrite(
     /** A setting replaces the last one of its kind. */
     val settingKind: String? get() = if (isIn("settings")) after["kind"] as? String else null
 
+    internal val isMeal: Boolean get() = isIn("meals")
+
     private fun isIn(collection: String) = path.split("/").dropLast(1).last() == collection
 
     /** Nothing but this write can have led to what is [stored]. */
@@ -302,6 +304,9 @@ data class UnsavedLog(
 
     val isWaiting: Boolean get() = state == State.SENT || state == State.AGAIN
 
+    /** Meals are never worked out from each other, so one can be sent later without the others. */
+    val isAboutMeal: Boolean get() = writes.all { it.isMeal }
+
     /** What is [stored] by path. Everything arrives together, so proof of one part is proof of all. */
     fun isIn(stored: Map<String, Map<String, Any?>?>): Boolean =
         isProvenBy(stored) || writes.all { it.isIn(stored[it.path]) }
@@ -366,7 +371,16 @@ data class UnsavedLogs(
         householdId: String,
     ): Boolean = logs.any { it.isWaiting && it.uid == uid && it.householdId == householdId }
 
-    fun noted(log: UnsavedLog): UnsavedLogs {
+    fun noted(log: UnsavedLog): UnsavedLogs = adding(log) { true }
+
+    /** [log] never left the phone, so what still waits for an answer isn't replaced by it. */
+    fun neverSent(log: UnsavedLog): UnsavedLogs =
+        if (logs.any { it.id == log.id }) this else adding(log.copy(state = UnsavedLog.State.LOST)) { !it.isWaiting }
+
+    private fun adding(
+        log: UnsavedLog,
+        mayReplace: (UnsavedLog) -> Boolean,
+    ): UnsavedLogs {
         val waiting = logs.filter { it.isWaiting }.flatMap { it.writes }
         val new =
             log.copy(
@@ -374,8 +388,9 @@ data class UnsavedLogs(
             )
         val older =
             logs
-                .filterNot { it.isMadeAgainBy(log) }
+                .filterNot { mayReplace(it) && it.isMadeAgainBy(log) }
                 .map { old ->
+                    if (!mayReplace(old)) return@map old
                     val writes = log.writes.fold(old.writes) { all, new -> all.map { it.replacedBy(new) } }
                     old.copy(writes = writes.filterNot { it.isReplaced })
                 }.filterNot { it.writes.isEmpty() }

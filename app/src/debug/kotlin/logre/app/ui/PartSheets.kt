@@ -175,6 +175,7 @@ private fun Cards() =
                 )
             },
             { ListRow(stringResource(R.string.sample_meals_a_day), value = "3", onClick = {}) },
+            { ListRow(stringResource(R.string.sample_meals_a_day), value = "3", isEnabled = false, onClick = {}) },
             {
                 val title = stringResource(R.string.sample_reminders)
                 SwitchRow(title, isOn = true, {}, text = stringResource(R.string.sample_reminders_text))

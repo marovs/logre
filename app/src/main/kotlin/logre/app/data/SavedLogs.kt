@@ -6,10 +6,15 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.RemovedFrom
 import logre.domain.unsaved.UnsavedLog
@@ -25,8 +30,17 @@ import kotlin.time.Duration.Companion.seconds
 class SavedLogs(
     private val store: DataStore<Preferences>,
 ) {
+    /** What couldn't be written to the list, oldest first. It is written with the next change that can be. */
+    private val unwritten = MutableStateFlow(emptyList<UnsavedLog>())
+    private val changing = Mutex()
+
     /** Null while the phone can't read it. That is never the same as an empty list. */
     fun observe(): Flow<UnsavedLogs?> =
+        combine(written(), unwritten) { logs, more -> logs?.including(more) }.distinctUntilChanged()
+
+    private fun UnsavedLogs.including(more: List<UnsavedLog>) = more.fold(this) { all, log -> all.neverSent(log) }
+
+    private fun written(): Flow<UnsavedLogs?> =
         store.data
             .map<Preferences, UnsavedLogs?> { it.read() }
             .retryWhen { error, _ ->
@@ -36,13 +50,29 @@ class SavedLogs(
                         delay(READ_AGAIN)
                     }
                 }
-            }.distinctUntilChanged()
+            }
 
     suspend fun now(): UnsavedLogs? = observe().first()
 
-    suspend fun change(block: (UnsavedLogs) -> UnsavedLogs) {
-        store.edit { it[LOGS] = block(it.read()).toJson().toString() }
-    }
+    suspend fun change(block: (UnsavedLogs) -> UnsavedLogs) =
+        changing.withLock {
+            val more = unwritten.value
+            store.edit { it[LOGS] = block(it.read().including(more)).toJson().toString() }
+            forgetUnwritten(more.map { it.id }.toSet())
+        }
+
+    /** One that couldn't be written can be removed also while the phone is full. One in the list can't, and stays. */
+    suspend fun forget(id: String) =
+        try {
+            change { it.without(id) }
+        } catch (_: IOException) {
+            forgetUnwritten(setOf(id))
+        }
+
+    private fun forgetUnwritten(ids: Set<String>) = unwritten.update { logs -> logs.filterNot { it.id in ids } }
+
+    /** For a log that couldn't be noted, and so was never sent. Until the list can be written, only the app knows it. */
+    fun keepUnwritten(log: UnsavedLog) = unwritten.update { UnsavedLogs(it).neverSent(log).logs }
 
     private fun Preferences.read() = this[LOGS]?.let { readable { unsavedLogsFrom(JSONObject(it)) } } ?: UnsavedLogs()
 
