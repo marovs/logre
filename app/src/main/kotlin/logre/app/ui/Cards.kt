@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -88,6 +89,9 @@ internal fun RowCard(
     }
 }
 
+/** As pale as Material makes what is off. */
+private const val OFF = 0.38f
+
 /** Opens something when it has [onClick], and then ends with an arrow. */
 @Composable
 internal fun ListRow(
@@ -95,11 +99,16 @@ internal fun ListRow(
     modifier: Modifier = Modifier,
     text: String? = null,
     value: String? = null,
+    isEnabled: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) = PlainRow(
     title,
     listOfNotNull(text, value.takeIf { isTextLarge() }),
-    if (onClick == null) modifier else modifier.clickable(role = Role.Button, onClick = onClick),
+    when {
+        onClick == null -> modifier
+        isEnabled -> modifier.clickable(role = Role.Button, onClick = onClick)
+        else -> modifier.clickable(enabled = false, role = Role.Button, onClick = onClick).alpha(OFF)
+    },
 ) {
     if (value != null && !isTextLarge()) Text(value)
     if (onClick != null) Sign(R.drawable.ic_chevron_right, tint = MaterialTheme.colorScheme.onSurfaceVariant)

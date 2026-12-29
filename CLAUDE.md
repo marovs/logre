@@ -90,6 +90,13 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - A test lies in the package of what it tests. Helpers for several lie in `logre.app` and `logre.domain`.
 - These are packages and not Gradle modules. Split into modules when a measured build is slow because of the rest of `:app`, or when something besides the app needs a part.
 
+## How screens are built
+
+- `docs/design.md`, *How it should look*, has every value and part. `HouseholdScreen` shows how a screen uses them. The other screens move in #59 (every screen).
+- A screen is put together from the parts in `logre.app.ui`. It never sets a colour, text size, corner or spacing that isn't in `LogreTheme`, and never uses Material's own buttons, cards, dialogs or fields.
+- Use `KeepsHeight` for a line that changes above the meals, or above anything else that must not move.
+- A new part, or a new state of one, gets a sample in `PartSheets.kt`. The picture tests and the gallery draw from there.
+
 ## How it fits together
 
 - `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
