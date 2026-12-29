@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.app.ui.UndoButton
 import logre.app.ui.day
 import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
@@ -34,49 +36,66 @@ import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.kilosText
 import logre.domain.dog.outcomeOf
+import logre.domain.dog.version
+import logre.domain.food.PlanChange
 import java.io.Serializable
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.UUID
 
 @Composable
 internal fun LogWeight(
     record: DogRecord,
+    expected: DogRecord,
     today: LocalDate,
     actions: DogActions,
 ) {
-    var isOpen by rememberSaveable { mutableStateOf(false) }
-    Button(onClick = { isOpen = true }) { Text(stringResource(R.string.log_weight)) }
-    if (isOpen) {
-        WeightDialog(
-            title = stringResource(R.string.log_weight_for, record.dog.name),
-            initial = WeightDraft("", today),
-            birthDate = record.dog.birthDate,
-            today = today,
-            onSave = { actions.log(record.dog.id, it) },
-            onClose = { isOpen = false },
-        )
+    var newId by rememberSaveable { mutableStateOf<String?>(null) }
+    Button(onClick = { newId = UUID.randomUUID().toString() }) { Text(stringResource(R.string.log_weight)) }
+    val id = newId ?: return
+    if (expected.weights.any { it.id == id }) {
+        // The dialog comes back after it was saved, if the app was ended before Android noted that it was closed.
+        LaunchedEffect(id) { newId = null }
+        return
     }
+    WeightDialog(
+        title = stringResource(R.string.log_weight_for, record.dog.name),
+        initial = WeightDraft("", today),
+        birthDate = record.dog.birthDate,
+        today = today,
+        onSave = { actions.log(record.dog.id, id, it) },
+        onClose = { newId = null },
+    )
 }
 
 @Composable
 internal fun Weights(
+    state: DogState.Ready,
     record: DogRecord,
-    expected: DogRecord,
-    under: Set<Version>,
-    today: LocalDate,
     actions: DogActions,
 ) {
     val review = record.review ?: return
-    val deleted = record.weights.filter { it.deleted }
+    val dogId = record.dog.id
+    val zone = record.householdZone
+    val (justDeleted, deleted) =
+        record.weights.filter { it.deleted }.partition { it.id in state.undoable.deletedIds }
+    val undoable = state.undoable.changes.filterIsInstance<PlanChange.ByWeight>()
     var showsDeleted by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var correctedId by rememberSaveable { mutableStateOf<String?>(null) }
     Column {
         Text(stringResource(R.string.weights), style = MaterialTheme.typography.titleMedium)
-        for (reviewed in review.weights.asReversed()) {
-            val isInUse = reviewed.weight.id == review.inUse?.id
-            WeightRow(reviewed.weight, status(reviewed.outcome, isInUse), record.householdZone) {
-                openId = reviewed.weight.id
+        val rows = review.weights.asReversed().map { it.weight to it.outcome } + justDeleted.map { it to null }
+        for ((weight, outcome) in rows.sortedByDescending { it.first.measuredAt }) {
+            if (outcome == null) {
+                DeletedWeight(dogId, weight, zone, actions)
+                continue
+            }
+            val change = undoable.find { it.weight.id == weight.id }
+            WeightRow(weight, status(outcome, weight.id == review.inUse?.id), zone, onOpen = { openId = weight.id }) {
+                if (change != null) {
+                    UndoButton(it, isRestore = false, change.id) { actions.undo(dogId, change) }
+                }
             }
         }
         if (deleted.isNotEmpty()) {
@@ -86,23 +105,25 @@ internal fun Weights(
         }
         if (showsDeleted) {
             for (weight in deleted.sortedByDescending { it.measuredAt }) {
-                WeightRow(weight, R.string.weight_is_deleted, record.householdZone) { openId = weight.id }
+                DeletedWeight(dogId, weight, zone, actions)
             }
         }
     }
     record.weights.find { it.id == openId }?.let { weight ->
         WeightActions(
-            dogId = record.dog.id,
+            dogId = dogId,
             weight = weight,
             outcome = review.outcomeOf(weight.id),
-            zone = record.householdZone,
+            zone = zone,
             actions = actions,
             onCorrect = { correctedId = weight.id },
             onClose = { openId = null },
         )
     }
-    expected.weights.find { it.id == correctedId }?.let {
-        key(it.id) { CorrectWeight(ShownWeight(it, under), record, today, actions) { correctedId = null } }
+    (state.expected ?: record).weights.find { it.id == correctedId }?.let {
+        key(it.id) {
+            CorrectWeight(ShownWeight(it, state.under), record, state.today, actions) { correctedId = null }
+        }
     }
 }
 
@@ -149,16 +170,30 @@ private fun status(
     }
 
 @Composable
+private fun DeletedWeight(
+    dogId: String,
+    weight: Weight,
+    zone: ZoneId,
+    actions: DogActions,
+) = WeightRow(weight, R.string.weight_is_deleted, zone, onOpen = null) {
+    UndoButton(it, isRestore = true, weight.version) { actions.setDeleted(dogId, weight, deleted = false) }
+}
+
+@Composable
 private fun WeightRow(
     weight: Weight,
     @StringRes status: Int?,
     zone: ZoneId,
-    onOpen: () -> Unit,
-) = Column(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-    Column(Modifier.padding(vertical = 12.dp)) {
-        Text(stringResource(R.string.label_and_value, day(weight.day(zone)), kilos(weight.grams)))
+    onOpen: (() -> Unit)?,
+    undo: @Composable (what: String) -> Unit,
+) = Column {
+    val what = stringResource(R.string.label_and_value, day(weight.day(zone)), kilos(weight.grams))
+    val opens = if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen)
+    Column(Modifier.fillMaxWidth().then(opens).padding(vertical = 12.dp)) {
+        Text(what)
         if (status != null) Text(stringResource(status), style = MaterialTheme.typography.bodySmall)
     }
+    undo(what)
     HorizontalDivider()
 }
 

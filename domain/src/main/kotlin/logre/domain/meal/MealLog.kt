@@ -1,6 +1,7 @@
 package logre.domain.meal
 
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Draft
 import logre.domain.food.Food
 import logre.domain.food.ServedFood
 import logre.domain.food.parseWhole
@@ -65,7 +66,10 @@ data class MealDraft(
     val doneBy: String,
     /** By food ID. Blank means none of it. */
     val grams: Map<String, String>,
-) : Serializable
+) : Draft {
+    override val entered get() =
+        copy(grams = if (state == MealEntry.State.GIVEN) grams.mapValues { it.value.trim() } else emptyMap())
+}
 
 fun MealToLog.toDraft(): MealDraft =
     MealDraft(

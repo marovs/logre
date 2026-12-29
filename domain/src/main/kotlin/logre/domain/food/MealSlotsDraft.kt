@@ -1,6 +1,7 @@
 package logre.domain.food
 
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Draft
 import logre.domain.dog.MealName
 import logre.domain.dog.MealSlot
 import logre.domain.dog.MealSlots
@@ -27,7 +28,14 @@ data class MealSlotDraft(
 /** What a person has typed about the day's meals, before any of it is checked. */
 data class MealSlotsDraft(
     val slots: List<MealSlotDraft>,
-) : Serializable {
+) : Draft {
+    override val entered get() =
+        MealSlotsDraft(
+            slots.map { slot ->
+                slot.copy(own = if (slot.usual == null) slot.own.trim() else "", percent = slot.percent.trim())
+            },
+        )
+
     /** Null when something typed isn't a whole number. */
     val sum: Int? get() = slots.map { parseWhole(it.percent) ?: return null }.sum()
 

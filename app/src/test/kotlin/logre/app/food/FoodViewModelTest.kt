@@ -32,6 +32,7 @@ import logre.domain.food.FoodDraft
 import logre.domain.food.FoodKind
 import logre.domain.food.FoodMixDraft
 import logre.domain.food.MealSlotsDraft
+import logre.domain.food.PlanChange
 import logre.domain.food.bagChecks
 import logre.domain.food.check
 import logre.domain.food.confirmation
@@ -99,6 +100,66 @@ class FoodViewModelTest {
             viewModel.open("Ada", FoodForm.Kind.MEALS)
             viewModel.save(MealSlotsDraft.threeMeals())
             assertEquals(3, assertIs<DayPlan.Calculated>(record().plan(today)).meals.size)
+        }
+
+    @Test
+    fun `an amount, shares and meals can be taken back and brought back on the page itself`() =
+        runTest {
+            val viewModel = open()
+            val before = record()
+            val slots = assertNotNull(before.savedMealSlots).toDraft().slots
+            val meals = listOf(slots[0].copy(percent = "35"), slots[1].copy(percent = "40")) + slots.drop(2)
+            val changes =
+                listOf<FoodViewModel.() -> Unit>(
+                    { open("Ada", FoodForm.Kind.AMOUNT).also { save(AmountDraft(AmountKind.LESS, "10")) } },
+                    {
+                        open("Ada", FoodForm.Kind.SHARES)
+                        save(FoodMixDraft(mapOf("dry" to "50", "wet" to "50")))
+                    },
+                    { open("Ada", FoodForm.Kind.MEALS).also { save(MealSlotsDraft(meals)) } },
+                )
+            for (change in changes) {
+                dogs.records.value = listOf(before)
+                clock.now = clock.now.plusSeconds(60)
+                viewModel.change()
+                runCurrent()
+                val changed = record()
+
+                fun offered() = assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes.single()
+                val undo = offered()
+                clock.now = clock.now.plusSeconds(60)
+                repeat(2) { viewModel.undo("Ada", undo) }
+                runCurrent()
+                assertEquals(grams(before), grams())
+                assertEquals(before.savedMealSlots, record().savedMealSlots)
+                assertFalse(viewModel.refused.value)
+                if (undo is PlanChange.MealsTomorrow) {
+                    assertEquals(emptyList(), assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes)
+                    continue
+                }
+                clock.now = clock.now.plusSeconds(60)
+                viewModel.undo("Ada", offered())
+                runCurrent()
+                assertEquals(grams(changed), grams())
+                assertFalse(viewModel.refused.value)
+            }
+        }
+
+    @Test
+    fun `an undo that somebody else came before is not made, and that is told`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada", FoodForm.Kind.AMOUNT)
+            viewModel.save(AmountDraft(AmountKind.LESS, "10"))
+            runCurrent()
+            val undo = assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes.single()
+            clock.now = clock.now.plusSeconds(60)
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-20))
+            val theirs = record()
+            viewModel.undo("Ada", undo)
+            runCurrent()
+            assertEquals(theirs, record())
+            assertTrue(viewModel.refused.value)
         }
 
     @Test

@@ -11,17 +11,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
-import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Field
-import logre.app.ui.Form
 import logre.app.ui.FormProblem
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.Small
 import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
-import logre.app.ui.rememberSaved
+import logre.app.ui.rememberTyped
 import logre.domain.food.EnergyUnit
 import logre.domain.food.Food
 import logre.domain.food.FoodDraft
@@ -46,7 +44,8 @@ internal fun FoodFields(
     onClose: () -> Unit,
 ) {
     val food = form.food
-    var draft by rememberSaved { food?.toDraft(decimalSeparator) ?: FoodDraft() }
+    val typed = rememberTyped { food?.toDraft(decimalSeparator) ?: FoodDraft() }
+    var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = draft.problems()
 
@@ -56,8 +55,8 @@ internal fun FoodFields(
         text: Int,
     ) = if (isChecked && field in problems) stringResource(text) else null
 
-    Form(stringResource(if (food == null) R.string.add_food else R.string.edit_food), onClose) {
-        ChangedMeanwhile(form, now) { record -> described(record.foods.find { it.id == food?.id }) }
+    val title = stringResource(if (food == null) R.string.add_food else R.string.edit_food)
+    FoodPage(title, form, now, typed, onClose, { record -> described(record.foods.find { it.id == food?.id }) }) {
         val bagNow = now?.run { record.foods.find { it.id == food?.id }?.bag }
         if (food != null && now != null && bagNow != food.bag && draft.changesBag(food)) {
             Text(stringResource(R.string.bag_replaced))

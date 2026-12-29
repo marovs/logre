@@ -10,13 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
-import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Field
-import logre.app.ui.Form
 import logre.app.ui.FormProblem
 import logre.app.ui.Now
 import logre.app.ui.Preview
-import logre.app.ui.rememberSaved
+import logre.app.ui.rememberTyped
 import logre.domain.dog.DogRecord
 import logre.domain.food.FoodMixDraft
 import logre.domain.food.FoodMixProblem
@@ -33,11 +31,11 @@ internal fun SharesForm(
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var draft by rememberSaved { form.before.toFoodMixDraft() }
+    val typed = rememberTyped { form.before.toFoodMixDraft() }
+    var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
-    Form(stringResource(R.string.change_shares), onClose) {
-        ChangedMeanwhile(form, now) { shares(it) }
+    FoodPage(stringResource(R.string.change_shares), form, now, typed, onClose, { shares(it) }) {
         Text(stringResource(R.string.shares_help))
         for ((foodId, share) in draft.shares) {
             val name =

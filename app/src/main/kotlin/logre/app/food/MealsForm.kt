@@ -12,17 +12,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
-import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Field
-import logre.app.ui.Form
 import logre.app.ui.FormProblem
 import logre.app.ui.LogreCard
 import logre.app.ui.Now
 import logre.app.ui.TimeField
 import logre.app.ui.label
 import logre.app.ui.mealName
-import logre.app.ui.rememberSaved
+import logre.app.ui.rememberTyped
 import logre.app.ui.time
 import logre.domain.dog.DogRecord
 import logre.domain.dog.UsualMeal
@@ -43,11 +41,12 @@ internal fun MealsForm(
     onClose: () -> Unit,
 ) {
     val saved = form.before.savedMealSlots
-    var draft by rememberSaved { saved?.toDraft() ?: MealSlotsDraft.threeMeals() }
+    val typed = rememberTyped { saved?.toDraft() ?: MealSlotsDraft.threeMeals() }
+    var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problem = draft.problem()
-    Form(stringResource(if (saved == null) R.string.choose_meals else R.string.change_meals), onClose) {
-        ChangedMeanwhile(form, now) { meals(it) }
+    val title = stringResource(if (saved == null) R.string.choose_meals else R.string.change_meals)
+    FoodPage(title, form, now, typed, onClose, { meals(it) }) {
         Text(stringResource(R.string.meals_help))
         if (saved != null) Text(stringResource(R.string.meals_from_tomorrow))
         for (slot in draft.slots) {

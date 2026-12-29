@@ -15,7 +15,9 @@ import logre.app.data.Session
 import logre.app.dog.DogNotice
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodViewModel
+import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Setting
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.recentChanges
@@ -56,7 +58,9 @@ class FastAndSlowTest {
     ): Pair<String, Outcome> {
         val clock = TestClock(start)
         val dogs = FakeDogs(clock)
-        dogs.records.value = listOf(puppyWithQuestions(start, session.timeZone))
+        val puppy = puppyWithQuestions(start, session.timeZone)
+        val less = Setting("less", Amount.Calculated(-10), start.minusSeconds(3_600), start.minusSeconds(3_600))
+        dogs.records.value = listOf(if (seed % 4 < 2) puppy else puppy.copy(settings = puppy.settings + less))
         val dog = DogViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
         val food = FoodViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
         backgroundScope.launch { dog.state.collect {} }
@@ -81,6 +85,7 @@ class FastAndSlowTest {
     fun `two or three changes in a hurry end like the same changes with time between them`() =
         runTest(timeout = 5.minutes) {
             var different = 0
+            var undone = 0
             for (seed in 1..600) {
                 val taps = 2 + seed % 2
                 val (done, slow) = run(seed, taps, isFast = false)
@@ -95,7 +100,9 @@ class FastAndSlowTest {
                 assertEquals(slow.notice, fast.notice, what)
                 assertEquals(slow.plan, fast.plan, what)
                 if (slow.changes.isNotEmpty()) different++
+                if (slow.record.settings.any { it.deletedAt != null }) undone++
             }
             assertTrue(different > 200, "Only $different of them changed the food")
+            assertTrue(undone > 20, "Only $undone of them took a setting back")
         }
 }

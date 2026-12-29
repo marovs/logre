@@ -2,7 +2,6 @@ package logre.app.dog
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -27,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
+import logre.app.ui.GuardedColumn
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreCard
 import logre.app.ui.LostAccess
@@ -91,7 +91,7 @@ fun DogContent(
 ) {
     val shown = (state as? DogState.Ready)?.shown
     Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack) }) { padding ->
-        Column(
+        GuardedColumn(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -174,13 +174,13 @@ private fun ShownDog(
             AdultWeightCard(state.adultWeightQuestions, record, adultWeight, actions)
         }
         GrowthCard(record, adultWeight, review.inUse)
-        LogWeight(record, state.today, actions)
+        LogWeight(record, state.expected ?: record, state.today, actions)
     }
     if (review != null) {
         Text(stringResource(R.string.food_and_meals_help))
         Button(onClick = { onFood(dogId) }) { Text(stringResource(R.string.food_and_meals)) }
     }
-    if (review != null) Weights(record, state.expected ?: record, state.under, state.today, actions)
+    if (review != null) Weights(state, record, actions)
     if (missing == null || missing == MissingSettings.NOT_STORED) {
         OutlinedButton(onClick = { actions.startEditing(dogId, reviewsAdultWeight = false) }) {
             Text(stringResource(R.string.edit_dog, record.dog.name))
@@ -284,7 +284,6 @@ private fun AdultWeightCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NoticeCard(
     notice: DogNotice,
@@ -292,11 +291,11 @@ private fun NoticeCard(
 ) = LogreCard {
     val before = notice.usedBefore
     val after = notice.usedAfter
-    val undo = notice.undo
-    if (undo != null) {
+    val saved = notice.saved
+    if (saved != null) {
         val done =
             when {
-                !undo.deleted -> R.string.weight_deleted
+                saved.deleted -> R.string.weight_deleted
                 before?.id == after?.id && before?.grams == after?.grams -> R.string.weight_logged_not_used
                 else -> null
             }
@@ -312,14 +311,7 @@ private fun NoticeCard(
             },
         )
     }
-    FlowRow {
-        if (undo != null) {
-            TextButton(
-                onClick = { actions.setDeleted(notice.dogId, undo, undo.deleted) },
-            ) { Text(stringResource(R.string.undo)) }
-        }
-        TextButton(onClick = actions::closeNotice) { Text(stringResource(R.string.close)) }
-    }
+    TextButton(onClick = actions::closeNotice) { Text(stringResource(R.string.close)) }
 }
 
 @Composable

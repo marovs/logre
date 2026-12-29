@@ -20,6 +20,7 @@ import logre.app.data.NotNotedException
 import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
+import logre.app.fedPuppy
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
@@ -31,6 +32,7 @@ import logre.domain.dog.Sex
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
+import logre.domain.food.PlanChange
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -39,6 +41,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -125,19 +128,72 @@ class DogViewModelTest {
             val viewModel = open()
             viewModel.add()
             pass(7)
-            viewModel.log(viewModel.id(), WeightDraft("3,8", date()))
+            viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3,8", date()))
             runCurrent()
             assertEquals(3_800, viewModel.used())
             val notice = assertNotNull(viewModel.notice.value)
             assertEquals(3_400 to 3_800, notice.usedBefore?.grams to notice.usedAfter?.grams)
-            val undo = assertNotNull(notice.undo)
-            viewModel.setDeleted(viewModel.id(), undo, undo.deleted)
+            val logged = assertNotNull(notice.saved)
+            viewModel.setDeleted(viewModel.id(), logged, deleted = true)
             runCurrent()
             assertEquals(3_400, viewModel.used())
-            val restore = assertNotNull(viewModel.notice.value?.undo)
-            viewModel.setDeleted(viewModel.id(), restore, restore.deleted)
+            val deleted = assertNotNull(viewModel.notice.value?.saved)
+            viewModel.setDeleted(viewModel.id(), deleted, deleted = false)
             runCurrent()
             assertEquals(3_800, viewModel.used())
+        }
+
+    @Test
+    fun `a weight that changed the food can be taken back after the app was started again, once`() =
+        runTest {
+            dogs.records.value = listOf(fedPuppy("Ada", today))
+            val first = open()
+            first.log("Ada", "new", WeightDraft("3,9", today))
+            runCurrent()
+            assertEquals(3_900, first.used())
+            val viewModel = open()
+            assertNull(viewModel.notice.value)
+            val change =
+                assertIs<PlanChange.ByWeight>(
+                    viewModel
+                        .ready()
+                        .undoable.changes
+                        .single(),
+                )
+            repeat(2) { viewModel.undo("Ada", change) }
+            runCurrent()
+            assertEquals(3_470, viewModel.used())
+            assertEquals(1, dogs.changes.count { it.after.deleted })
+            assertFalse(viewModel.refused.value)
+            assertEquals(setOf("new"), viewModel.ready().undoable.deletedIds)
+        }
+
+    @Test
+    fun `an undo of a weight that somebody else came before is not made, and that is told`() =
+        runTest {
+            dogs.records.value = listOf(fedPuppy("Ada", today))
+            val viewModel = open()
+            viewModel.log("Ada", "new", WeightDraft("3,6", today))
+            runCurrent()
+            val undo =
+                assertIs<PlanChange.ByWeight>(
+                    viewModel
+                        .ready()
+                        .undoable.changes
+                        .single(),
+                )
+            clock.now = clock.now.plusSeconds(60)
+            dogs.edit("Ada") { record ->
+                val theirs = record.weights.last().copy(grams = 3_700, changedAt = clock.now, changedBy = "bo")
+                record.copy(weights = record.weights.dropLast(1) + theirs)
+            }
+            runCurrent()
+            assertEquals(emptyList(), viewModel.ready().undoable.changes)
+            val theirs = dogs.records.value
+            viewModel.undo("Ada", undo)
+            runCurrent()
+            assertEquals(theirs, dogs.records.value)
+            assertTrue(viewModel.refused.value)
         }
 
     @Test
@@ -145,9 +201,9 @@ class DogViewModelTest {
         runTest {
             val viewModel = open()
             viewModel.add()
-            viewModel.log(viewModel.id(), WeightDraft("3,5", today.plusDays(1)))
-            viewModel.log(viewModel.id(), WeightDraft("3,5", puppy.birthDate!!.minusDays(1)))
-            viewModel.log(viewModel.id(), WeightDraft("3500", today))
+            viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3,5", today.plusDays(1)))
+            viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3,5", puppy.birthDate!!.minusDays(1)))
+            viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3500", today))
             val first = viewModel.record().weights.single()
             viewModel.correct(viewModel.id(), first, emptySet(), WeightDraft("3,5", today.plusDays(1)))
             assertEquals(emptyList(), dogs.changes)
@@ -159,7 +215,7 @@ class DogViewModelTest {
             val viewModel = open()
             viewModel.add("3,4")
             pass(14)
-            viewModel.log(viewModel.id(), WeightDraft("4,8", date()))
+            viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("4,8", date()))
             runCurrent()
             assertEquals(4_800, viewModel.used())
             val older = viewModel.record().weights.first { it.grams == 3_400 }
@@ -184,7 +240,7 @@ class DogViewModelTest {
             val viewModel = open()
             viewModel.add("4,3")
             pass(1)
-            viewModel.log(viewModel.id(), WeightDraft("3,9", date()))
+            viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3,9", date()))
             runCurrent()
             val shown = viewModel.record().weights.first { it.grams == 3_900 }
             dogs.edit(viewModel.record().dog.id) { record ->
@@ -207,7 +263,7 @@ class DogViewModelTest {
                 viewModel.add()
                 pass(7)
                 dogs.server = CompletableDeferred()
-                viewModel.log(viewModel.id(), WeightDraft("3,8", date()))
+                viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3,8", date()))
                 runCurrent()
                 assertNotNull(viewModel.notice.value)
                 dogs.server.completeExceptionally(error)
@@ -304,7 +360,7 @@ class DogViewModelTest {
             viewModel.add()
             addOlderDog()
             runCurrent()
-            viewModel.log("older", WeightDraft("3,8", today))
+            viewModel.log("older", dogs.newId(), WeightDraft("3,8", today))
             viewModel.keepAdultWeight("older")
             viewModel.startEditing("older", reviewsAdultWeight = false)
             assertEquals(emptyList(), dogs.changes)

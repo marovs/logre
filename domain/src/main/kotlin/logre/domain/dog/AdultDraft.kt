@@ -13,7 +13,9 @@ data class AdultDraft(
     val target: String,
     val activity: Activity? = null,
     val confirmed: TargetConfirmation? = null,
-) : Serializable
+) : Draft {
+    override val entered get() = copy(target = target.trim(), confirmed = null)
+}
 
 /**
  * Suggests the middle of the expected adult weight. How active the dog is, nobody has said. Once somebody has confirmed
