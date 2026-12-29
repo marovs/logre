@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import logre.domain.DayPlan
@@ -99,45 +99,48 @@ fun TodayContent(
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (messages != null) {
-                MessageSign(messages) {
-                    val screen = Rect(0f, 0f, 1f, scroll.viewportSize.toFloat())
-                    scope.launch { seen.bringIntoView(screen) }
+        GuardedCards { cards ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (messages != null) {
+                    MessageSign(messages) {
+                        val screen = Rect(0f, 0f, 1f, scroll.viewportSize.toFloat())
+                        scope.launch { seen.bringIntoView(screen) }
+                    }
                 }
-            }
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scroll)
-                    .then(if (messages == null) Modifier else Modifier.staysWhenShorter(scroll))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (refused && messages == null) {
-                    Text(stringResource(R.string.not_saved), color = MaterialTheme.colorScheme.error)
-                }
-                when (state) {
-                    TodayState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                    TodayState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
-                    TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-                    TodayState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
-                    is TodayState.Ready -> {
-                        if (state.incomplete && messages == null) {
-                            Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
-                        }
-                        SyncLines(state.sent, state.current, R.string.not_current)
-                        when {
-                            state.dogs.isEmpty() -> {
-                                Text(stringResource(if (state.current) R.string.no_dogs else R.string.no_dogs_here))
-                                Button(onClick = { onDogs(null) }) { Text(stringResource(R.string.dogs)) }
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .shows(cards)
+                        .verticalScroll(scroll)
+                        .then(if (messages == null) Modifier else Modifier.staysWhenShorter(scroll))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (refused && messages == null) {
+                        Text(stringResource(R.string.not_saved), color = MaterialTheme.colorScheme.error)
+                    }
+                    when (state) {
+                        TodayState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                        TodayState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
+                        TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
+                        TodayState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
+                        is TodayState.Ready -> {
+                            if (state.incomplete && messages == null) {
+                                Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
                             }
-                            shown == null || messages == null ->
-                                CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-                            else ->
-                                key(shown.record.dog.id) {
-                                    Day(state, shown, messages, actions, onDogs, onFood, seen)
+                            SyncLines(state.sent, state.current, R.string.not_current)
+                            when {
+                                state.dogs.isEmpty() -> {
+                                    Text(stringResource(if (state.current) R.string.no_dogs else R.string.no_dogs_here))
+                                    Button(onClick = { onDogs(null) }) { Text(stringResource(R.string.dogs)) }
                                 }
+                                shown == null || messages == null ->
+                                    CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                                else ->
+                                    key(shown.record.dog.id) {
+                                        Day(state, shown, messages, actions, onDogs, onFood, seen, cards)
+                                    }
+                            }
                         }
                     }
                 }
@@ -170,41 +173,39 @@ private fun Day(
     onDogs: (String?) -> Unit,
     onFood: (String) -> Unit,
     seen: BringIntoViewRequester,
+    cards: CardList,
 ) {
     val dog = shown.record.dog
-    val cards = rememberCardColumn()
-    CompositionLocalProvider(LocalCardColumn provides cards) {
-        Column(Modifier.holds(cards), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            DogChips(state.dogs, dog.id, actions::select)
-            Text(
-                stringResource(R.string.label_and_value, dog.name, day(shown.date)),
-                style = MaterialTheme.typography.titleMedium,
-            )
-            if (shown.isNight) {
-                val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }
-                if (missing.isNotEmpty()) {
-                    Text(stringResource(R.string.yesterday), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.yesterday_not_logged))
-                    Meals(state, dog.id, missing, actions)
-                    Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
-                }
+    Column(Modifier.holds(cards), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        DogChips(state.dogs, dog.id, actions::select)
+        Text(
+            stringResource(R.string.label_and_value, dog.name, day(shown.date)),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        if (shown.isNight) {
+            val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }
+            if (missing.isNotEmpty()) {
+                Text(stringResource(R.string.yesterday), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.yesterday_not_logged))
+                Meals(state, dog.id, missing, actions)
+                Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
             }
-            for (meal in shown.meals) {
-                key(meal.meal.key) {
-                    val isAskedAbout = meal.meal.key == messages.askedAbout
-                    val modifier = if (isAskedAbout) Modifier.bringIntoViewRequester(seen) else Modifier
-                    MealCard(state, dog.id, meal, actions, canLogNow = true, modifier)
-                }
-            }
-            if (!messages.isEmpty) {
-                val modifier = if (messages.askedAbout == null) Modifier.bringIntoViewRequester(seen) else Modifier
-                MessageList(state, shown, messages, actions, onDogs, modifier)
-            }
-            val plan = shown.plan
-            if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan)
-            OutlinedButton(onClick = { onFood(dog.id) }) { Text(stringResource(R.string.food_and_meals)) }
-            Earlier(state, shown, actions)
         }
+        for (meal in shown.meals) {
+            key(meal.meal.key) {
+                val isAskedAbout = meal.meal.key == messages.askedAbout
+                val modifier = if (isAskedAbout) Modifier.bringIntoViewRequester(seen) else Modifier
+                MealCard(state, dog.id, meal, actions, canLogNow = true, modifier)
+            }
+        }
+        if (!messages.isEmpty) {
+            val modifier = if (messages.askedAbout == null) Modifier.bringIntoViewRequester(seen) else Modifier
+            MessageList(state, shown, messages, actions, onDogs, modifier)
+        }
+        val plan = shown.plan
+        if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan)
+        OutlinedButton(onClick = { onFood(dog.id) }) { Text(stringResource(R.string.food_and_meals)) }
+        Earlier(state, shown, actions)
     }
 }
 
@@ -268,6 +269,7 @@ private fun WhichDay(
     onChoose: (ShownMeal?) -> Unit,
 ) = AlertDialog(
     onDismissRequest = { onChoose(null) },
+    modifier = Modifier.ignoresTapsForOthers(question),
     title = { Text(stringResource(R.string.which_day)) },
     text = { Text(stringResource(R.string.which_day_help, mealName(question.yesterday.name))) },
     confirmButton = {
@@ -275,4 +277,5 @@ private fun WhichDay(
         TextButton(onClick = { onChoose(question.today) }) { Text(stringResource(R.string.meal_today)) }
     },
     dismissButton = { TextButton(onClick = { onChoose(null) }) { Text(stringResource(R.string.cancel)) } },
+    properties = DialogProperties(dismissOnClickOutside = false),
 )

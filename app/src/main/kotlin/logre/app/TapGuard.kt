@@ -2,12 +2,13 @@ package logre.app
 
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -15,81 +16,99 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
 
-/** The column that the guarded cards are in. Places are measured in it, so that scrolling is no movement. */
-internal class CardColumn {
+/** How long a person may take to notice that something has changed under their finger. */
+internal val LocalMillisToReact = staticCompositionLocalOf { 700L }
+
+/** The list that the guarded cards are in. Places are measured in it, so that scrolling is no movement. */
+internal class CardList {
     var coordinates: LayoutCoordinates? = null
+    var isInFront = true
+        private set
+    var uncoveredAt = 0L
+        private set
 
-    /** Cards that were there when the screen opened took nobody else's place. */
-    var isOpen = false
+    private var size: IntSize? = null
+
+    private fun uncovered() {
+        uncoveredAt = SystemClock.uptimeMillis()
+    }
+
+    /** Compose also tells about the same size again. */
+    fun isSeenThrough(now: IntSize) {
+        if (now != size) uncovered()
+        size = now
+    }
+
+    /** Behind a dialog or a menu, until the phone says that it has gone. */
+    fun isInFront(now: Boolean) {
+        if (now != isInFront) uncovered()
+        isInFront = now
+    }
 }
 
-internal val LocalCardColumn = staticCompositionLocalOf { CardColumn() }
+private val LocalCardList = staticCompositionLocalOf<CardList?> { null }
 
 @Composable
-internal fun rememberCardColumn(): CardColumn {
-    val column = remember { CardColumn() }
-    LaunchedEffect(column) {
-        withFrameNanos { }
-        column.isOpen = true
-    }
-    return column
+internal fun GuardedCards(content: @Composable (CardList) -> Unit) {
+    val cards = remember { CardList() }
+    val isInFront = LocalWindowInfo.current.isWindowFocused
+    SideEffect { cards.isInFront(isInFront) }
+    CompositionLocalProvider(LocalCardList provides cards) { content(cards) }
 }
 
-internal fun Modifier.holds(column: CardColumn) = onPlaced { column.coordinates = it }
+/** On what the list is seen through. It grows when something beside it goes away. */
+internal fun Modifier.shows(cards: CardList) = onSizeChanged(cards::isSeenThrough)
 
-private class Place(
-    private val column: CardColumn,
+internal fun Modifier.holds(cards: CardList) = onPlaced { cards.coordinates = it }
+
+private class Guard(
+    private val cards: CardList?,
+    private var shown: Any?,
 ) {
     private var bounds: Rect? = null
+    private var changedAt = SystemClock.uptimeMillis()
 
-    /** What has been part of this card all the time since shortly before it moved. */
-    private var kept = Rect.Zero
-    private var movedAt = 0L
+    fun shows(now: Any?) {
+        if (now != shown) changedAt = SystemClock.uptimeMillis()
+        shown = now
+    }
 
     fun placed(card: LayoutCoordinates) {
-        val coordinates = column.coordinates?.takeIf { it.isAttached } ?: return
-        val now = coordinates.localBoundingBoxOf(card, clipBounds = false)
-        val before = bounds
-        if (now == before) return
-        val time = SystemClock.uptimeMillis()
-        val known =
-            when {
-                before == null -> if (column.isOpen) Rect.Zero else now
-                time - movedAt < TIME_TO_REACT -> kept
-                else -> before
-            }
-        kept = known.intersect(now)
-        movedAt = time
+        val list = cards?.coordinates?.takeIf { it.isAttached } ?: return
+        val now = list.localBoundingBoxOf(card, clipBounds = false)
+        if (now != bounds) changedAt = SystemClock.uptimeMillis()
         bounds = now
     }
 
-    /** A touch may be a little older than the movement and still come after it. */
-    fun isMeantForAnother(
-        touched: Offset,
+    /** A touch may be a little older than the change and still come after it. */
+    fun isTooSoon(
         at: Long,
+        millisToReact: Long,
     ): Boolean {
-        val corner = bounds?.topLeft ?: return false
-        return at - movedAt in -TIME_TO_REACT..TIME_TO_REACT && !kept.contains(corner + touched)
-    }
-
-    private companion object {
-        const val TIME_TO_REACT = 700L
+        val last = maxOf(changedAt, cards?.uncoveredAt ?: 0)
+        return at > last - 1_000 && (at < last + millisToReact || cards?.isInFront == false)
     }
 }
 
-/** Ignores a tap that comes just after this card took the place of something else, because it was meant for that. */
+/**
+ * Ignores a tap that comes just after this has appeared, moved or changed, because it was meant for what was there
+ * before. [shown] is what decides which buttons there are and what they do.
+ */
 @Composable
-internal fun Modifier.ignoresTapsForOthers(): Modifier {
-    val column = LocalCardColumn.current
-    val place = remember(column) { Place(column) }
-    return onGloballyPositioned(place::placed).pointerInput(place) {
+internal fun Modifier.ignoresTapsForOthers(shown: Any? = null): Modifier {
+    val cards = LocalCardList.current
+    val guard = remember(cards) { Guard(cards, shown) }
+    SideEffect { guard.shows(shown) }
+    val millisToReact by rememberUpdatedState(LocalMillisToReact.current)
+    return onGloballyPositioned(guard::placed).pointerInput(guard) {
         awaitPointerEventScope {
             while (true) {
                 for (change in awaitPointerEvent(PointerEventPass.Initial).changes) {
-                    if (change.changedToDown() && place.isMeantForAnother(change.position, change.uptimeMillis)) {
-                        change.consume()
-                    }
+                    if (change.changedToDown() && guard.isTooSoon(change.uptimeMillis, millisToReact)) change.consume()
                 }
             }
         }

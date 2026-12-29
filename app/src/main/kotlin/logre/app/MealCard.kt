@@ -74,7 +74,7 @@ internal fun MealCard(
     val status = shown.meal.status
     val name = mealName(shown.name)
     val card = CardActions(state, dogId, shown, actions)
-    Card(modifier.fillMaxWidth().ignoresTapsForOthers()) {
+    Card(modifier.fillMaxWidth().ignoresTapsForOthers(shown to canLogNow)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val slot = shown.slot
             Text(

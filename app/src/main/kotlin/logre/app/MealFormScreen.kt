@@ -10,6 +10,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.domain.Activity
@@ -62,7 +63,13 @@ internal fun MealFields(
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = if (isChecked) meal.problems(draft, now()) else emptySet()
     val latest = state?.latest(form.dogId, key)
-    Form(stringResource(R.string.name_and_time, mealName(meal.shown.name), day(key.date)), onClose) {
+    Form(
+        stringResource(R.string.name_and_time, mealName(meal.shown.name), day(key.date)),
+        onClose,
+        Modifier.ignoresTapsForOthers(
+            form to latest,
+        ),
+    ) {
         val logged = if (meal.entry == null) latest?.current.orEmpty() else emptyList()
         if (state != null && logged.isNotEmpty()) {
             Text(stringResource(R.string.already_logged), color = MaterialTheme.colorScheme.error)
@@ -158,7 +165,7 @@ internal fun AdultFormScreen(
     val now = state?.shown?.takeIf { it.record.dog.id == form.before.dog.id }?.let { Now(it.record, it.date) }
     val expected = now?.record?.adultWeight
     val problems = draft.problems(expected)
-    Form(stringResource(R.string.feed_as_adult), onClose) {
+    Form(stringResource(R.string.feed_as_adult), onClose, Modifier.ignoresTapsForOthers(form)) {
         if (now != null && now.record.lifeStage != form.before.lifeStage) {
             ChangedMeanwhile(stage(now.record.lifeStage))
             Text(stringResource(R.string.save_again))

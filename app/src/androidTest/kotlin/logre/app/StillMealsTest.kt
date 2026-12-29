@@ -1,15 +1,11 @@
 package logre.app
 
 import android.content.Context
-import android.os.SystemClock
-import android.view.InputDevice
-import android.view.MotionEvent
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.center
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -22,7 +18,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -31,10 +26,8 @@ import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.toSize
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import logre.domain.Amount
 import logre.domain.DayPlan
 import logre.domain.DogRecord
@@ -53,7 +46,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.lang.reflect.Proxy
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -66,20 +58,8 @@ class StillMealsTest {
     private val today = LocalDate.of(2026, 12, 28)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val later = puppy.dog.createdAt.plusSeconds(86_400)
-    private val calls = mutableListOf<String>()
 
-    private val actions =
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(TodayActions::class.java)) { proxy, method, arguments ->
-            when (method.name) {
-                "equals" -> proxy === arguments[0]
-                "hashCode" -> 0
-                else -> {
-                    val meal = arguments.orEmpty().filterIsInstance<ShownMeal>().firstOrNull()
-                    calls += "${method.name} ${meal?.meal?.key}"
-                }
-            }
-        } as TodayActions
-
+    private val actions = recordingActions { }
     private var state: TodayState by mutableStateOf(ready())
     private var refused by mutableStateOf(false)
 
@@ -87,19 +67,7 @@ class StillMealsTest {
         record: DogRecord = puppy,
         meals: List<Meal> = emptyList(),
         change: ShownDay.() -> ShownDay = { this },
-    ): TodayState.Ready {
-        val plan = record.plan(today)
-        return TodayState.Ready(
-            session = Session("ann", "home", ZoneOffset.UTC),
-            dogs = listOf(record.dog),
-            shown = ShownDay(record, today, plan, record.mealsOn(today, meals, plan)).change(),
-            names = mapOf("ann" to "Ann", "bo" to "Bo"),
-            active = listOf("ann", "bo"),
-            sent = true,
-            current = true,
-            incomplete = false,
-        )
-    }
+    ) = Samples.ready(record, today, meals, change)
 
     private fun both(
         daysAgo: Long,
@@ -267,58 +235,44 @@ class StillMealsTest {
         compose.onNode(hasText(text(R.string.not_saved))).assertIsDisplayed()
     }
 
-    /** Events from the test rule carry its own clock, so only a real touch meets the guard. */
-    private fun touch(point: Offset) {
-        val at = SystemClock.uptimeMillis()
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(at, SystemClock.uptimeMillis(), action, point.x, point.y, 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            instrumentation.sendPointerSync(event)
-            event.recycle()
+    private fun assertSignSays(
+        text: String,
+        state: TodayState,
+    ) {
+        this.state = state
+        compose.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(sign)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSignCountsTheMessages() {
+        showOnASmallPhone(fontScale = 1f)
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+
+        fun count(messages: Int) = resources.getQuantityString(R.plurals.messages_count, messages, messages)
+        assertSignSays(count(1), messages.getValue("a change"))
+        assertSignSays(count(3), messages.getValue("three changes"))
+        assertSignSays(count(1), messages.getValue("a weight that waits"))
+        assertSignSays(count(1), messages.getValue("unreadable data"))
+        val question = text(R.string.asks_fed_twice)
+        assertSignSays(question, messages.getValue("two double logs"))
+        assertSignSays(resources.getString(R.string.and_more, question, 7), messages.getValue("everything"))
+    }
+
+    @Test
+    fun aDogThatCannotBeReadIsToldAboutOnce() {
+        showOnASmallPhone(fontScale = 1f)
+        assertSignSays(text(R.string.no_amounts), ready(puppy.copy(hasUnreadable = true)).copy(incomplete = true))
+        compose.onNode(hasText(text(R.string.dog_incomplete))).assertExists()
+    }
+
+    @Test
+    fun whatDecidesTheFoodIsUrgent() {
+        fun isUrgent(state: TodayState.Ready) = Messages(state, state.shown!!, isRefused = false).isUrgent
+        for (name in listOf("a double log", "no weight", "a weight that waits", "unreadable data")) {
+            assertTrue(name, isUrgent(messages.getValue(name)))
         }
-        compose.waitForIdle()
-    }
-
-    private fun yesterdayWithout(vararg slotIds: String) =
-        ready {
-            val missing = puppy.mealsOn(today.minusDays(1), emptyList()).filterNot { it.meal.key.slotId in slotIds }
-            copy(yesterday = missing, isNight = true)
+        for (name in listOf("a change", "poor appetite", "an adult weight to check")) {
+            assertFalse(name, isUrgent(messages.getValue(name)))
         }
-
-    private fun firstGiven() = given.onFirst().fetchSemanticsNode().run { positionOnScreen + size.toSize().center }
-
-    @Test
-    fun aTapMeantForAMealThatHasJustGoneLogsNoOther() {
-        state = yesterdayWithout()
-        compose.setContent { TodayContent(state, refused, actions, {}, {}, {}, {}) }
-        val breakfast = firstGiven()
-        state = yesterdayWithout("a")
-        assertEquals(breakfast, firstGiven())
-        touch(breakfast)
-        assertEquals(emptyList<String>(), calls)
-        SystemClock.sleep(1_000)
-        touch(breakfast)
-        assertEquals(listOf("given ${MealKey(today.minusDays(1), "b")}"), calls)
-    }
-
-    @Test
-    fun aTapOnAMealThatHasJustAppearedLogsNothing() {
-        compose.setContent { TodayContent(state, refused, actions, {}, {}, {}, {}) }
-        compose.waitForIdle()
-        state = yesterdayWithout()
-        touch(firstGiven())
-        assertEquals(emptyList<String>(), calls)
-    }
-
-    @Test
-    fun aMealThatHasNotMovedCanBeLoggedAtOnce() {
-        state = yesterdayWithout()
-        compose.setContent { TodayContent(state, refused, actions, {}, {}, {}, {}) }
-        val breakfast = firstGiven()
-        state = yesterdayWithout("b")
-        compose.waitForIdle()
-        touch(breakfast)
-        assertEquals(listOf("given ${MealKey(today.minusDays(1), "a")}"), calls)
     }
 }

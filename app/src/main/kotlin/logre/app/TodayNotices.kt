@@ -62,7 +62,7 @@ internal fun Changes(
     if (before != null && now != null) {
         Text(stringResource(R.string.food_before_all, foods(before), foods(shown.record.served(now.foods))))
     }
-    for (change in shown.changes) key(change.id) { Change(state, shown, change, actions, onDogs) }
+    for (change in shown.changes) key(change.id, shown.record.weights) { Change(state, shown, change, actions, onDogs) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,8 +37,10 @@ internal class Messages(
     shown: ShownDay,
     val isRefused: Boolean,
 ) {
-    val isIncomplete = state.incomplete
     val reasons: Set<NotCalculatedReason> = (shown.plan as? DayPlan.NotCalculated)?.reasons.orEmpty()
+
+    /** Unless the [reasons] say it already. */
+    val isIncomplete = state.incomplete && NotCalculatedReason.UNREADABLE !in reasons
     val asksAboutWeight = shown.record.review?.question != null
     val appetite: PoorAppetite? = shown.appetite.takeIf { state.current }
     val hasTurnedOne = state.current && shown.record.canBecomeAdult(shown.date)
@@ -63,6 +66,8 @@ internal class Messages(
                 hasTurnedOne,
             ).count { it }
 
+    val isUrgent = asksAboutFeeding || isRefused || isIncomplete || reasons.isNotEmpty() || asksAboutWeight
+
     /** Those that stand under the meals. */
     val isEmpty = count == 0 && shown.unanswered.isEmpty()
 }
@@ -81,12 +86,11 @@ internal fun MessageSign(
     SignText(pluralStringResource(R.plurals.messages_count, 88, 88), hidden)
     val count = messages.count
     if (count > 0 || messages.asksAboutFeeding) {
-        val isUrgent = messages.asksAboutFeeding || messages.isRefused || messages.reasons.isNotEmpty()
         val colors = MaterialTheme.colorScheme
         Surface(
             onClick = onSee,
             modifier = Modifier.matchParentSize(),
-            color = if (isUrgent) colors.errorContainer else colors.secondaryContainer,
+            color = if (messages.isUrgent) colors.errorContainer else colors.secondaryContainer,
         ) {
             SignText(
                 when {
@@ -145,7 +149,7 @@ internal fun MessageList(
     if (messages.reasons.isNotEmpty()) NotCalculated(messages.reasons, state.current)
     Questions(shown, messages.reasons, onDogs)
     Changes(state, shown, actions, onDogs)
-    messages.appetite?.let { EatsLess(shown, it, actions) }
+    messages.appetite?.let { key(it) { EatsLess(shown, it, actions) } }
     if (messages.hasTurnedOne) TurnedOne(dog) { actions.openAdultForm(dog.id) }
 }
 
