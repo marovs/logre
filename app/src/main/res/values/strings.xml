@@ -26,8 +26,10 @@
     <string name="add_dog">Add a dog</string>
     <string name="add_another_dog">Add another dog</string>
     <string name="being_saved">Saving %1$s…</string>
-    <string name="edit_dog">Edit %1$s</string>
-    <string name="settings_missing">The expected adult weight is missing. Edit the dog to add it. Until then, weights can\'t be checked.</string>
+    <string name="about_dog">About %1$s</string>
+    <string name="born_on">Born %1$s</string>
+    <string name="change_dog">Change %1$s</string>
+    <string name="settings_missing">The expected adult weight is missing. Add it to the details about the dog. Until then, weights can\'t be checked.</string>
     <string name="dog_not_here">The details about this dog aren\'t on this phone yet. Connect to get them.</string>
     <string name="name">Name</string>
     <string name="name_problem">Enter a name of at most 40 characters</string>
@@ -67,8 +69,7 @@
     <string name="undo">Undo</string>
     <string name="log_weight">Log weight</string>
     <string name="log_weight_for">Log weight for %1$s</string>
-    <string name="correct_weight">Correct the weight of %1$s</string>
-    <string name="correct">Correct</string>
+    <string name="change_weight">Change the weight of %1$s</string>
     <string name="delete">Delete</string>
     <string name="restore">Restore</string>
     <string name="use_weight">Use this weight</string>
@@ -94,7 +95,7 @@
     <string name="adult_weight_near">The dog has passed 90 percent of its adult weight before it is one year old.</string>
     <string name="change">Change</string>
     <string name="still_right">Still right</string>
-    <string name="growth">Growth</string>
+    <string name="weight_and_growth">Weight and growth</string>
     <string name="no_weight_used">No weight is used yet</string>
     <string name="weight_at_age">%1$s at %2$s</string>
     <string name="growth_within">Inside the expected area, %1$s</string>
@@ -138,7 +139,7 @@
     <string name="per_day_after">Per day after the change: %1$s</string>
     <string name="no_amounts">No amounts to show</string>
     <string name="stopped_too_young">Logre doesn\'t calculate food for dogs under 8 weeks. Follow the breeder and the vet. You can enter a fixed amount.</string>
-    <string name="stopped_no_stage">Edit the dog to say whether it is fed as a puppy or an adult.</string>
+    <string name="stopped_no_stage">Choose in the details about the dog whether it is fed as a puppy or an adult.</string>
     <string name="stopped_no_food">Add the food the dog gets, and how it is shared.</string>
     <string name="stopped_no_meals">Choose the day\'s meals.</string>
     <string name="stopped_no_weight">Log the dog\'s weight.</string>

@@ -19,6 +19,7 @@ import logre.app.data.Session
 import logre.app.dog.DogScreen
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
+import logre.app.dog.WeightScreen
 import logre.app.food.FoodForm
 import logre.app.food.FoodScreen
 import logre.app.food.FoodState
@@ -28,6 +29,7 @@ import logre.domain.dog.WeightDraft
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,7 +66,7 @@ class UndoTapTest {
     private fun show(screen: @Composable () -> Unit) = compose.setContent { LogreTheme { screen() } }
 
     private fun showDog() {
-        show { DogScreen({}, {}, dog) }
+        show { WeightScreen({}, {}, dog) }
         compose.waitUntil(TIMEOUT) { (dog.state.value as? DogState.Ready)?.shown != null }
         dog.log("Ada", "new", WeightDraft("3.6", today))
         pass()
@@ -116,6 +118,30 @@ class UndoTapTest {
         assertEquals(true, isDeleted())
         touch(placeOf(R.string.restore))
         assertEquals(false, isDeleted())
+    }
+
+    /** The question comes above *Log weight* and pushes it down, so the finger may be on its way there. */
+    @Test
+    fun aTapMeantForLogWeightDoesNotAnswerAQuestionThatHasJustCome() {
+        show { DogScreen({}, {}, {}, dog) }
+        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogState.Ready)?.shown != null }
+        dog.log("Ada", "low", WeightDraft("2.0", today))
+        compose.waitUntil(TIMEOUT) {
+            compose.onAllNodes(hasText(text(R.string.no_it_is_wrong))).fetchSemanticsNodes().isNotEmpty()
+        }
+        val answer =
+            compose
+                .onNodeWithText(text(R.string.no_it_is_wrong))
+                .fetchSemanticsNode()
+                .boundsInWindow.center
+
+        fun use() = record().weights.single { it.id == "low" }.decision
+        val before = use()
+        touch(answer)
+        assertEquals(before, use())
+        pass()
+        touch(answer)
+        assertNotEquals(before, use())
     }
 
     @Test

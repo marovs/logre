@@ -25,8 +25,10 @@
     <string name="add_dog">Legg til hund</string>
     <string name="add_another_dog">Legg til en hund til</string>
     <string name="being_saved">Lagrer %1$s …</string>
-    <string name="edit_dog">Rediger %1$s</string>
-    <string name="settings_missing">Forventet voksenvekt mangler. Rediger hunden for å legge den inn. Før det kan ikke vektene kontrolleres.</string>
+    <string name="about_dog">Om %1$s</string>
+    <string name="born_on">Født %1$s</string>
+    <string name="change_dog">Endre %1$s</string>
+    <string name="settings_missing">Forventet voksenvekt mangler. Legg den inn i opplysningene om hunden. Før det kan ikke vektene kontrolleres.</string>
     <string name="dog_not_here">Opplysningene om hunden er ikke på denne telefonen ennå. Koble til nett for å hente dem.</string>
     <string name="name">Navn</string>
     <string name="name_problem">Skriv et navn på høyst 40 tegn</string>
@@ -66,8 +68,7 @@
     <string name="undo">Angre</string>
     <string name="log_weight">Logg vekt</string>
     <string name="log_weight_for">Logg vekt for %1$s</string>
-    <string name="correct_weight">Rett vekten til %1$s</string>
-    <string name="correct">Rett</string>
+    <string name="change_weight">Endre vekten til %1$s</string>
     <string name="delete">Slett</string>
     <string name="restore">Gjenopprett</string>
     <string name="use_weight">Bruk denne vekten</string>
@@ -93,7 +94,7 @@
     <string name="adult_weight_near">Hunden har passert 90 prosent av voksenvekten før den er ett år.</string>
     <string name="change">Endre</string>
     <string name="still_right">Stemmer fortsatt</string>
-    <string name="growth">Vekst</string>
+    <string name="weight_and_growth">Vekt og vekst</string>
     <string name="no_weight_used">Ingen vekt brukes ennå</string>
     <string name="weight_at_age">%1$s ved %2$s</string>
     <string name="growth_within">Innenfor forventet område, %1$s</string>
@@ -137,7 +138,7 @@
     <string name="per_day_after">Per dag etter endringen: %1$s</string>
     <string name="no_amounts">Ingen mengder å vise</string>
     <string name="stopped_too_young">Logre regner ikke ut fôr til hunder under 8 uker. Følg oppdretteren og veterinæren. Dere kan legge inn en fast mengde.</string>
-    <string name="stopped_no_stage">Rediger hunden for å velge om den skal få mat som valp eller voksen.</string>
+    <string name="stopped_no_stage">Velg i opplysningene om hunden om den skal få mat som valp eller voksen.</string>
     <string name="stopped_no_food">Legg inn fôret hunden får, og hvordan det fordeles.</string>
     <string name="stopped_no_meals">Velg måltidene hunden får i løpet av dagen.</string>
     <string name="stopped_no_weight">Logg vekten til hunden.</string>

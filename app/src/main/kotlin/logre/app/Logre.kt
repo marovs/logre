@@ -20,6 +20,7 @@ import logre.app.data.SavedHousehold
 import logre.app.dog.DogScreen
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
+import logre.app.dog.WeightScreen
 import logre.app.food.FoodScreen
 import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
@@ -60,7 +61,12 @@ internal fun Logre(
                 ?.id
         val isAnother = place.part == Part.TODAY && onToday != null && onToday != dogs.selectedId
         if (isAnother) dogs.select(onToday)
-        place = if (isAnother) to.closeFood() else to
+        place = if (isAnother) to.closeInDog() else to
+    }
+
+    fun openWeight() {
+        pages.removeState(Page.WEIGHT.name)
+        place = place.openWeight()
     }
 
     fun openFood(dogId: String) {
@@ -79,12 +85,13 @@ internal fun Logre(
             when (place.page) {
                 Page.TODAY ->
                     TodayScreen(
-                        onDogs = { go(place.closeFood().choose(Part.DOG)) },
+                        onDogs = { go(place.closeInDog().choose(Part.DOG)) },
                         onFood = ::openFood,
                         onJoin = onJoin,
                         viewModel = today,
                     )
-                Page.DOG -> DogScreen(::openFood, onJoin, dogs)
+                Page.DOG -> DogScreen(::openWeight, ::openFood, onJoin, dogs)
+                Page.WEIGHT -> WeightScreen(onBack = { go(place.back()) }, onJoin, dogs)
                 Page.FOOD -> FoodScreen(onBack = { go(place.back()) }, onJoin, food)
                 Page.HOUSEHOLD -> HouseholdScreen(onJoin, household)
             }
@@ -103,7 +110,7 @@ private fun dogName(
     val read =
         when (page) {
             Page.TODAY -> (today.state.collectAsStateWithLifecycle().value as? TodayState.Ready)?.dogs
-            Page.DOG -> (dogs.state.collectAsStateWithLifecycle().value as? DogState.Ready)?.dogs
+            Page.DOG, Page.WEIGHT -> (dogs.state.collectAsStateWithLifecycle().value as? DogState.Ready)?.dogs
             Page.FOOD, Page.HOUSEHOLD -> null
         }
     val name = if (read == null) last else read.singleOrNull()?.name
@@ -147,7 +154,7 @@ private fun hasBar(
             val adult by today.adultForm.collectAsStateWithLifecycle()
             state != TodayState.AccessLost && meal == null && adult == null
         }
-        Page.DOG -> {
+        Page.DOG, Page.WEIGHT -> {
             val state by dogs.state.collectAsStateWithLifecycle()
             val form by dogs.form.collectAsStateWithLifecycle()
             state != DogState.AccessLost && form == null

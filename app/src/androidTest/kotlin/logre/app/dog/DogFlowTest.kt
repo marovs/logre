@@ -84,7 +84,16 @@ class DogFlowTest {
     private fun log(kilos: String) {
         tap(text(R.string.log_weight))
         compose.onNode(hasSetTextAction() and hasText(text(R.string.weight))).performTextInput(kilos)
-        compose.onNodeWithText(text(R.string.save)).performClick()
+        save()
+    }
+
+    private fun save() = compose.onNodeWithText(text(R.string.save)).performClick()
+
+    private fun waitForWeightThatSays(status: String) {
+        tap(text(R.string.weight_and_growth))
+        waitFor(status)
+        compose.onNodeWithContentDescription(text(R.string.back)).performClick()
+        waitFor(text(R.string.log_weight))
     }
 
     @Test
@@ -94,7 +103,7 @@ class DogFlowTest {
             openDogs()
             waitFor(text(R.string.no_dog_yet))
             tap(text(R.string.add_dog))
-            tap(text(R.string.save))
+            save()
             waitFor(text(R.string.form_has_problems))
             for (problem in listOf(R.string.name_problem, R.string.sex_problem, R.string.weight_problem)) {
                 waitFor(text(problem))
@@ -110,15 +119,15 @@ class DogFlowTest {
             type(R.string.lowest, "7")
             type(R.string.highest, "9.5")
             type(R.string.weight, "3,4")
-            tap(text(R.string.save))
+            save()
 
-            waitFor(text(R.string.weight_in_use))
             waitFor(text(R.string.food_and_meals))
+            waitForWeightThatSays(text(R.string.weight_in_use))
             waitFor(text(R.string.kilos, "3.4") + " at 12 weeks")
             log("37")
             waitFor(text(R.string.question_gain, text(R.string.kilos, "37.0"), text(R.string.kilos, "3.4")))
             tap(text(R.string.no_it_is_wrong))
-            waitFor(text(R.string.weight_refused))
+            waitForWeightThatSays(text(R.string.weight_refused))
             log("3.7")
             waitFor(text(R.string.weight_used_changed, text(R.string.kilos, "3.7"), text(R.string.kilos, "3.4")))
             app.writes.waitUntilConfirmed(runBlocking { app.sessions.open() })

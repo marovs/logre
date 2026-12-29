@@ -1,5 +1,8 @@
 package logre.app.ui
 
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -24,6 +27,7 @@ class FormPageTest {
     private var saved = 0
     private var isSaving by mutableStateOf(false)
     private var wrong by mutableStateOf(emptySet<Int>())
+    private var mustWait by mutableStateOf(false)
     private var wrongWhenSaved = emptySet<Int>()
 
     private fun show() =
@@ -33,7 +37,18 @@ class FormPageTest {
                     saved += 1
                     wrong = wrongWhenSaved
                 }
-                FormPage("Title", "Save", save, onBack = {}, isSaving = isSaving) {
+                val problem = "Something is wrong".takeIf { wrong.isNotEmpty() }
+                val obstacle: @Composable ColumnScope.() -> Unit = { Text("Wait") }
+                FormPage(
+                    "Title",
+                    "Save",
+                    save,
+                    onBack = {},
+                    isSaveEnabled = !mustWait,
+                    isSaving = isSaving,
+                    problem = problem,
+                    obstacle = obstacle.takeIf { mustWait },
+                ) {
                     for (index in 0..29) {
                         Field("Field $index", "", {}, problem = if (index in wrong) "Wrong $index" else null)
                     }
@@ -53,6 +68,15 @@ class FormPageTest {
         wrongWhenSaved = setOf(25)
         compose.onNodeWithText("Save").performClick()
         compose.onNodeWithText("Wrong 25", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun whatStopsSavingIsSeenWhenItComes() {
+        show()
+        compose.onNodeWithText("Field 29").performScrollTo()
+        mustWait = true
+        compose.onNodeWithText("Wait").assertIsDisplayed()
+        compose.onNodeWithText("Save").assertIsNotEnabled().assertIsDisplayed()
     }
 
     @Test

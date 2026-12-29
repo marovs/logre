@@ -675,6 +675,7 @@ class LogreTest {
 
     /** Only what is at the very bottom leaves room for Android's own buttons. */
     @Test
+    @Config(qualifiers = "w360dp-h480dp")
     fun theRoomForAndroidsButtonsIsLeftOnce() {
         compose.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false) }
         show()
@@ -739,7 +740,6 @@ class LogreTest {
                     .boundsInRoot.bottom >=
                 buttons.toInt(),
         )
-        compose.onNodeWithText(text(R.string.save)).performScrollTo()
         assertRightAbove(text(R.string.save), top(text(R.string.see)))
     }
 

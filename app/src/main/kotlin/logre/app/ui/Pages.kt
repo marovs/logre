@@ -113,10 +113,12 @@ internal fun Page(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    subtitle: String? = null,
     scroll: PageScroll = rememberPageScroll(),
+    line: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) = Scaffold(modifier, topBar = { TitleBar(title, onBack) }) { padding ->
-    PageContent(Modifier.padding(padding), scroll.state, content)
+) = Scaffold(modifier, topBar = { TitleBar(title, onBack, subtitle) }) { padding ->
+    PageContent(Modifier.padding(padding), scroll, line, content)
 }
 
 /** How far a page has been scrolled, and when it last moved by itself, which the tap guard must know. */
@@ -156,26 +158,28 @@ internal fun rememberPageScroll(
 /** Without a title, for the first pages. */
 @Composable
 internal fun BarePage(content: @Composable ColumnScope.() -> Unit) =
-    Scaffold { padding -> PageContent(Modifier.padding(padding), rememberScrollState(), content) }
+    Scaffold { padding -> PageContent(Modifier.padding(padding), content = content) }
 
 @Composable
 private fun PageContent(
     modifier: Modifier,
-    scroll: ScrollState,
+    scroll: PageScroll = rememberPageScroll(),
+    line: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
-) = Column(
-    modifier
-        .fillMaxSize()
-        .verticalScroll(scroll)
-        .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.s),
-    verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
-    content = content,
-)
+) = Column(modifier.fillMaxSize().verticalScroll(scroll.state)) {
+    line()
+    GuardedColumn(
+        Modifier.fillMaxWidth().padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.s),
+        Arrangement.spacedBy(LogreTheme.spacing.m),
+        scroll,
+        content,
+    )
+}
 
 /**
- * [save] is always in sight, above the keyboard. [problem] says why it didn't work. It stands at the top, and the page
- * moves there when it comes, because beside [save] it takes the room from the field that must be corrected. When
- * something is wrong in a field, the page moves to the first mistake.
+ * [save] is always in sight, above the keyboard. [problem] says why it didn't work, and [obstacle] why it can't be
+ * tapped. They stand at the top, and the page moves there when they come, because beside [save] they take the room from
+ * the field that must be corrected. When something is wrong in a field, the page moves to the first mistake.
  */
 @Composable
 internal fun FormPage(
@@ -187,13 +191,16 @@ internal fun FormPage(
     isSaveEnabled: Boolean = true,
     isSaving: Boolean = false,
     problem: String? = null,
+    obstacle: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mistakes = remember { Mistakes() }
     val scope = rememberCoroutineScope()
-    val scroll = rememberScrollState()
+    val scroll = rememberPageScroll()
     var taps by remember { mutableIntStateOf(0) }
-    LaunchedEffect(problem, taps) { if (problem != null) scroll.scrollTo(0) }
+    LaunchedEffect(problem, taps, obstacle != null) {
+        if (problem != null || obstacle != null) scroll.state.scrollTo(0)
+    }
     val onTap: () -> Unit = {
         taps++
         onSave()
@@ -225,6 +232,7 @@ internal fun FormPage(
                 if (problem != null) {
                     Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(problem) }
                 }
+                obstacle?.invoke(this)
                 content()
             }
         }

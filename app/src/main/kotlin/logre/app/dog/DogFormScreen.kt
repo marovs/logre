@@ -1,8 +1,7 @@
 package logre.app.dog
 
 import androidx.annotation.StringRes
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,7 +17,7 @@ import logre.app.ui.Choice
 import logre.app.ui.DateField
 import logre.app.ui.Field
 import logre.app.ui.Form
-import logre.app.ui.FormProblem
+import logre.app.ui.SectionHeading
 import logre.app.ui.TargetQuestion
 import logre.app.ui.day
 import logre.app.ui.decimalSeparator
@@ -75,10 +74,24 @@ fun DogFormScreen(
         text: Int,
     ) = if (isChecked && field in problems) stringResource(text) else null
 
-    val title = shown?.let { stringResource(R.string.edit_dog, it.dog.name) } ?: stringResource(R.string.add_dog)
+    val title = shown?.let { stringResource(R.string.change_dog, it.dog.name) } ?: stringResource(R.string.add_dog)
+    val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
+    val obstacle: @Composable ColumnScope.() -> Unit = {
+        CannotSaveYet(onTryAgain, if (shown == null) R.string.cannot_add_yet else R.string.cannot_save_yet)
+    }
     Form(
         title,
         onClose,
+        save = stringResource(if (form.isWarned) R.string.save_anyway else R.string.save),
+        onSave = {
+            isChecked = true
+            if (problems.isEmpty() && weightProblems.isEmpty()) {
+                onSave(draft, weight.takeIf { before == null })
+            }
+        },
+        canSave = canSave,
+        problem = if (hasProblems) stringResource(R.string.form_has_problems) else null,
+        obstacle = if (canSave) null else obstacle,
         isChanged = { typed.isChangedAs { it.asShown(today, before) } || typedWeight.isChanged },
         meanwhile = {
             news.birthDate?.let { Told(it, R.string.birth_date) }
@@ -117,7 +130,7 @@ fun DogFormScreen(
             onChange = { draft = draft.copy(breed = it) },
             problem = problem(DogField.BREED, R.string.breed_problem),
         )
-        Text(stringResource(R.string.adult_weight), style = MaterialTheme.typography.titleMedium)
+        SectionHeading(stringResource(R.string.adult_weight))
         Text(stringResource(R.string.adult_weight_hint))
         news.adultWeight?.let { Changed(it, isReplaced = before != null && draft.changesAdultWeight(before)) }
         Field(
@@ -153,23 +166,9 @@ fun DogFormScreen(
             )
         }
         if (before == null) {
-            Text(stringResource(R.string.first_weight), style = MaterialTheme.typography.titleMedium)
+            SectionHeading(stringResource(R.string.first_weight))
             WeightFields(weight, today, if (isChecked) weightProblems else emptySet()) { weight = it }
         }
-        val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
-        if (hasProblems) FormProblem(stringResource(R.string.form_has_problems))
-        if (!canSave) {
-            CannotSaveYet(onTryAgain, if (shown == null) R.string.cannot_add_yet else R.string.cannot_save_yet)
-        }
-        Button(
-            enabled = canSave,
-            onClick = {
-                isChecked = true
-                if (problems.isEmpty() && weightProblems.isEmpty()) {
-                    onSave(draft, weight.takeIf { before == null })
-                }
-            },
-        ) { Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save)) }
     }
 }
 
@@ -216,6 +215,6 @@ private fun Told(
     new: New,
     @StringRes about: Int? = null,
 ) {
-    if (about != null) Text(stringResource(about), style = MaterialTheme.typography.titleSmall)
+    if (about != null) SectionHeading(stringResource(about))
     ChangedMeanwhile(new.value, new.by)
 }

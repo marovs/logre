@@ -117,10 +117,10 @@ class DogFormTest {
         assertShown(R.string.target_is_meant, 0)
         val target = hasSetTextAction() and hasText(text(R.string.target_weight))
         compose.onNode(target).performScrollTo().performTextReplacement("80")
-        compose.onNodeWithText(text(R.string.save)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.save)).performClick()
         assertEquals(0, saves)
         compose.onNodeWithText(text(R.string.target_is_meant)).performScrollTo().performClick()
-        compose.onNodeWithText(text(R.string.save)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.save)).performClick()
         assertEquals(1, saves)
         compose.onNode(target).performScrollTo().performTextReplacement("8.5")
         assertShown(R.string.target_is_meant, 0)
@@ -153,12 +153,12 @@ class DogFormTest {
     @Test
     fun theFormSaysWhyNothingCanBeSavedYet() {
         assertShown(R.string.cannot_save_yet, 0)
-        compose.onNodeWithText(text(R.string.save)).performScrollTo().assertIsEnabled()
+        compose.onNodeWithText(text(R.string.save)).assertIsEnabled()
         now = null
         canSave = false
         assertShown(R.string.cannot_save_yet, 1)
-        compose.onNodeWithText(text(R.string.save)).performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText(text(R.string.try_again)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.save)).assertIsNotEnabled()
+        compose.onNodeWithText(text(R.string.try_again)).performClick()
         assertEquals(1, tries)
         form = form.copy(before = null)
         assertShown(R.string.cannot_save_yet, 0)
