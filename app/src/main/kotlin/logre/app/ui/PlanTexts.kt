@@ -107,7 +107,7 @@ internal fun WhyThisMuch(
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val title = stringResource(R.string.why_this_much)
     val close = { isOpen = false }
-    LogreButton(title, { isOpen = true }, kind = ButtonKind.TEXT)
+    CardTextButton(title, { isOpen = true })
     if (isOpen) {
         LogreDialog(title, close, confirm = { DialogButton(stringResource(R.string.close), close) }) {
             for (line in reasons(record, plan)) Text(line)

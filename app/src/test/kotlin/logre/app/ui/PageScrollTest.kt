@@ -41,18 +41,14 @@ class PageScrollTest {
         }
     }
 
-    private fun show(hasTitle: Boolean) =
+    private fun show() =
         compose.setContent {
             LogreTheme {
                 val pages = rememberSaveableStateHolder()
                 if (isOpen) {
                     pages.SaveableStateProvider("page") {
                         val scroll = rememberPageScroll(warns)
-                        if (hasTitle) {
-                            Page("Title", scroll = scroll) { Buttons() }
-                        } else {
-                            PageWithContact(Modifier, scroll, line = {}) { Buttons() }
-                        }
+                        Page("Title", scroll = scroll) { Buttons() }
                     }
                 }
             }
@@ -79,8 +75,8 @@ class PageScrollTest {
         compose.waitForIdle()
     }
 
-    private fun leaveScrolledDownAndComeBack(hasTitle: Boolean) {
-        show(hasTitle)
+    private fun leaveScrolledDownAndComeBack() {
+        show()
         compose.onNodeWithText("$BUTTONS").performScrollTo()
         isOpen = false
         compose.waitForIdle()
@@ -90,13 +86,8 @@ class PageScrollTest {
     }
 
     @Test
-    fun aTapJustAfterThePageHasGoneToTheTopHitsNothing() = assertTheJumpIsGuarded(hasTitle = true)
-
-    @Test
-    fun soDoesATapOnAPageWithItsOwnTitle() = assertTheJumpIsGuarded(hasTitle = false)
-
-    private fun assertTheJumpIsGuarded(hasTitle: Boolean) {
-        leaveScrolledDownAndComeBack(hasTitle)
+    fun aTapJustAfterThePageHasGoneToTheTopHitsNothing() {
+        leaveScrolledDownAndComeBack()
         pass(REACTED)
         warns = true
         compose.waitForIdle()
@@ -110,7 +101,7 @@ class PageScrollTest {
 
     @Test
     fun aWarningThatMovesNothingStopsNoTap() {
-        show(hasTitle = true)
+        show()
         pass(REACTED)
         warns = true
         compose.waitForIdle()

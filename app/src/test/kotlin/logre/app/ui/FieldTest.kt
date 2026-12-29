@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +31,7 @@ class FieldTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private var typed = ""
+    private var fill: (String) -> Unit = {}
 
     private fun show(first: String) =
         compose.runOnUiThread {
@@ -37,6 +39,7 @@ class FieldTest {
                 LogreTheme {
                     var typed by rememberSaveable { mutableStateOf(first) }
                     this@FieldTest.typed = typed
+                    fill = { typed = it }
                     Field("Weight", typed, { typed = it }, Modifier.isReadyForTyping())
                 }
             }
@@ -61,6 +64,16 @@ class FieldTest {
         }
         compose.waitForIdle()
         assertEquals("4", typed)
+    }
+
+    /** Such as *Share equally*, which fills in the shares. */
+    @Test
+    fun typingGoesOnAfterWhatTheFormFilledIn() {
+        show("40")
+        field().performTextReplacement("5")
+        compose.runOnUiThread { fill("34") }
+        field().performTextInput("0")
+        field().assertTextContains("340")
     }
 
     @Test

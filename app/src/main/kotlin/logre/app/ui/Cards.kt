@@ -105,7 +105,7 @@ internal fun ListRow(
     title,
     listOfNotNull(text, value.takeIf { isTextLarge() }),
     when {
-        onClick == null -> modifier
+        onClick == null -> modifier.semantics(mergeDescendants = true) {}
         isEnabled -> modifier.ignoresTapsWhenKeyboardMoves().clickable(role = Role.Button, onClick = onClick)
         else -> modifier.clickable(enabled = false, role = Role.Button, onClick = onClick).alpha(OFF)
     },

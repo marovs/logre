@@ -8,7 +8,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
@@ -16,24 +15,30 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.R
 import logre.app.data.AccessLostException
+import logre.app.data.Contacts
 import logre.app.data.Member
 import logre.app.data.MemberRepository
 import logre.app.data.NewInvite
 import logre.app.data.NoConnectionException
 import logre.app.data.Observed
+import logre.app.data.PageRead
 import logre.app.data.RefusedException
-import logre.app.data.STOP_AFTER_MILLIS
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.StorageException
+import logre.app.data.contact
 import logre.app.ui.savedValue
+import logre.domain.contact.Contact
+import logre.domain.contact.LastContact
 import java.io.Serializable
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.seconds
 
@@ -58,10 +63,12 @@ sealed interface HouseholdState {
         /** Who used the invite. */
         val joined: Member?,
         val sent: Boolean,
-        val current: Boolean,
+        val contact: Contact,
+        val today: LocalDate,
         /** Somebody may be missing, because this version of the app can't read them. */
         val incomplete: Boolean,
     ) : HouseholdState {
+        val current: Boolean get() = contact == Contact.UpToDate
         val zone: ZoneId get() = session.timeZone
     }
 }
@@ -96,6 +103,7 @@ interface HouseholdActions {
 class HouseholdViewModel(
     private val sessions: Sessions,
     private val members: MemberRepository,
+    private val contacts: Contacts,
     private val clock: Clock,
     saved: SavedStateHandle,
 ) : ViewModel(),
@@ -115,18 +123,17 @@ class HouseholdViewModel(
     val state: StateFlow<HouseholdState> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), HouseholdState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), HouseholdState.Loading)
 
     private fun observe(): Flow<HouseholdState> =
         flow {
-            if (state.value !is HouseholdState.Ready) emit(HouseholdState.Loading)
-            val session = sessions.open()
+            val before = state.value as? HouseholdState.Ready
+            if (before == null) emit(HouseholdState.Loading)
+            val read = { page: HouseholdState.Ready -> PageRead(dogId = null, page.current) }
             emitAll(
-                combine(
-                    members.observe(session),
-                    newInvite,
-                    times(),
-                ) { read, made, now -> ready(session, read, made, now) },
+                contacts
+                    .open(sessions, before, HouseholdState.Ready::session, read, keeps = false, ::observe)
+                    .map { (page, contact) -> page.copy(contact = contact.known()) },
             )
         }.catch {
             when (it) {
@@ -135,6 +142,17 @@ class HouseholdViewModel(
                 is StorageException -> emit(HouseholdState.NoStorage)
                 else -> throw it
             }
+        }
+
+    private fun observe(session: Session): Flow<HouseholdState.Ready> =
+        combine(members.observe(session), newInvite, times()) { read, made, now -> ready(session, read, made, now) }
+
+    /** The time is only stored for each dog. So this page never knows that there hasn't been any contact. */
+    private fun Contact.known(): Contact =
+        when (this) {
+            Contact.UpToDate -> this
+            is Contact.Checking -> if (last == LastContact.Never) copy(last = LastContact.Unknown) else this
+            is Contact.NotUpToDate -> if (last == LastContact.Never) copy(last = LastContact.Unknown) else this
         }
 
     private fun times(): Flow<Instant> =
@@ -162,7 +180,8 @@ class HouseholdViewModel(
             invite = made.takeIf { joined == null && made != null && made.expiresAt > now },
             joined = joined,
             sent = read.sent,
-            current = read.current,
+            contact = contact(read.current),
+            today = now.atZone(session.timeZone).toLocalDate(),
             incomplete = read.incomplete,
         )
     }

@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.data.Member
 import logre.app.ui.ButtonKind
+import logre.app.ui.ContactLine
 import logre.app.ui.DialogButton
 import logre.app.ui.Failed
 import logre.app.ui.Field
@@ -33,6 +34,7 @@ import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.day
 import logre.app.ui.rememberPageScroll
+import logre.domain.contact.Contact
 import logre.domain.household.personName
 import java.time.ZoneId
 
@@ -58,11 +60,10 @@ fun HouseholdContent(
     onJoin: () -> Unit,
 ) = Page(
     stringResource(R.string.household),
-    scroll =
-        rememberPageScroll(
-            warns = problem != null || (state as? HouseholdState.Ready)?.incomplete == true,
-            warnsAtOnce = (state as? HouseholdState.Ready)?.current == false,
-        ),
+    scroll = rememberPageScroll(warns = problem != null || (state as? HouseholdState.Ready).isUnsure()),
+    line = {
+        if (state is HouseholdState.Ready) ContactLine(state.contact, state.sent, state.today, state.zone)
+    },
 ) {
     when (state) {
         HouseholdState.Loading -> LoadingPage()
@@ -81,8 +82,6 @@ fun HouseholdContent(
             )
         is HouseholdState.Ready -> {
             if (removal != null) RemovalDialog(removal, state, actions::answer)
-            if (!state.sent) Small(stringResource(R.string.not_synced))
-            if (!state.current) Small(stringResource(R.string.dog_not_current))
             if (state.incomplete) {
                 Message(MessageKind.RED, stringResource(R.string.household_incomplete)) {
                     Text(stringResource(R.string.household_incomplete_help))
@@ -98,6 +97,8 @@ fun HouseholdContent(
         }
     }
 }
+
+private fun HouseholdState.Ready?.isUnsure() = this != null && (incomplete || contact is Contact.NotUpToDate)
 
 @Composable
 private fun Members(

@@ -123,7 +123,7 @@ private fun Change(
             is PlanChange.FoodCorrected -> {
                 isUndone = false
                 canUndo = false
-                Text(stringResource(R.string.food_corrected, change.food.name))
+                Text(stringResource(R.string.one_food_changed, change.food.name))
             }
         }
         change.by?.let { Small(stringResource(R.string.changed_by, person(state, it))) }
