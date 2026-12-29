@@ -26,6 +26,7 @@ internal object ViewModels {
                     app.meals,
                     app.members,
                     app.closedNotices,
+                    app.contacts,
                     app.clock,
                     createSavedStateHandle(),
                 )

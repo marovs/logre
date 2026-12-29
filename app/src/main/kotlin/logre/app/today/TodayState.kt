@@ -1,6 +1,8 @@
 package logre.app.today
 
 import logre.app.data.Session
+import logre.domain.contact.Contact
+import logre.domain.contact.LastContact
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
@@ -132,6 +134,8 @@ sealed interface TodayState {
         /** Everything was read from the server. Otherwise something may be missing or out of date. */
         val current: Boolean,
         val incomplete: Boolean,
+        /** The same as [current], and since when not. */
+        val contact: Contact = if (current) Contact.UpToDate else Contact.NotUpToDate(LastContact.Unknown),
     ) : TodayState
 }
 

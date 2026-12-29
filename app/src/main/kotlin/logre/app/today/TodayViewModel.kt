@@ -6,27 +6,29 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.data.AccessLostException
 import logre.app.data.ClosedNotices
+import logre.app.data.Contacts
 import logre.app.data.DogRepository
 import logre.app.data.MealRepository
 import logre.app.data.MemberRepository
 import logre.app.data.NoConnectionException
 import logre.app.data.NotNotedException
 import logre.app.data.Observed
+import logre.app.data.PageRead
 import logre.app.data.RefusedException
-import logre.app.data.STOP_AFTER_MILLIS
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.StorageException
@@ -36,6 +38,7 @@ import logre.app.data.shown
 import logre.app.data.ticks
 import logre.app.data.today
 import logre.app.ui.savedValue
+import logre.domain.contact.Contact
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
@@ -75,6 +78,7 @@ class TodayViewModel(
     private val meals: MealRepository,
     private val members: MemberRepository,
     private val closedNotices: ClosedNotices,
+    private val contacts: Contacts,
     private val clock: Clock,
     saved: SavedStateHandle,
 ) : ViewModel(),
@@ -95,7 +99,7 @@ class TodayViewModel(
     val state: StateFlow<TodayState> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MILLIS), TodayState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), TodayState.Loading)
 
     override fun tryAgain() {
         attempts.value++
@@ -342,28 +346,19 @@ class TodayViewModel(
             }
         }
 
+    /** What was shown before comes first, and is no longer up to date. Opening may have to wait for the server. */
     private fun observe(): Flow<TodayState> =
         flow {
-            if (state.value !is TodayState.Ready) emit(TodayState.Loading)
-            val session = sessions.open()
-            val list = dogs.observeDogs(session)
-            val day =
-                combine(list.shown(selected), clock.days(session), ::Pair).flatMapLatest { (dog, date) ->
-                    if (dog == null) flowOf(null) else observeDay(session, dog, date)
-                }
+            val before = state.value as? TodayState.Ready
+            if (before == null) emit(TodayState.Loading)
+            val session = before?.session ?: sessions.open()
+            val pages = if (before == null) observe(session) else flow { emitAll(observe(sessions.open())) }
             emitAll(
-                combine(list, day, members.observe(session)) { read, shown, everyone ->
-                    TodayState.Ready(
-                        session = session,
-                        dogs = read.value,
-                        shown = shown?.value,
-                        names = everyone.value.associate { it.uid to it.name },
-                        active = everyone.value.filter { it.isActive }.map { it.uid },
-                        sent = read.sent && shown?.sent != false,
-                        current = read.current && shown?.current != false,
-                        incomplete = read.incomplete || shown?.incomplete == true,
-                    )
-                },
+                contacts
+                    .follow(session, before, pages) { PageRead(it.shown?.run { record.dog.id }, it.current) }
+                    .map { (page, contact) ->
+                        page.copy(current = contact == Contact.UpToDate, contact = contact)
+                    },
             )
         }.catch {
             when (it) {
@@ -373,6 +368,26 @@ class TodayViewModel(
                 else -> throw it
             }
         }
+
+    private fun observe(session: Session): Flow<TodayState.Ready> {
+        val list = dogs.observeDogs(session)
+        val day =
+            combine(list.shown(selected), clock.days(session), ::Pair).flatMapLatest { (dog, date) ->
+                if (dog == null) flowOf(null) else observeDay(session, dog, date)
+            }
+        return combine(list, day, members.observe(session)) { read, shown, everyone ->
+            TodayState.Ready(
+                session = session,
+                dogs = read.value,
+                shown = shown?.value,
+                names = everyone.value.associate { it.uid to it.name },
+                active = everyone.value.filter { it.isActive }.map { it.uid },
+                sent = read.sent && shown?.sent != false,
+                current = read.current && everyone.current && (shown?.current ?: read.value.isEmpty()),
+                incomplete = read.incomplete || shown?.incomplete == true,
+            )
+        }
+    }
 
     private fun observeDay(
         session: Session,
@@ -398,7 +413,9 @@ class TodayViewModel(
                 current = record.current && logged.current,
                 incomplete = record.incomplete || logged.incomplete,
             )
-        }.combine(clock.ticks()) { day, now -> day.copy(value = day.value.at(now)) }
+        }.flatMapLatest { day ->
+            clock.ticks().map { now -> day.copy(value = day.value.at(now)) }.distinctUntilChanged()
+        }
 
     private fun shownDay(
         record: DogRecord,

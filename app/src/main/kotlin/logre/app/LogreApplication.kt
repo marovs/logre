@@ -11,6 +11,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.data.AppClock
 import logre.app.data.CheckedSessions
 import logre.app.data.ClosedNotices
+import logre.app.data.Contacts
 import logre.app.data.DogRepository
 import logre.app.data.FirestoreDogRepository
 import logre.app.data.FirestoreMealRepository
@@ -21,9 +22,11 @@ import logre.app.data.LocalCopy
 import logre.app.data.MealRepository
 import logre.app.data.MemberRepository
 import logre.app.data.NotedWrites
+import logre.app.data.PhoneTime
 import logre.app.data.SavedClosedNotices
 import logre.app.data.SavedLogs
 import logre.app.data.Sessions
+import logre.app.data.StoredContacts
 import logre.app.ui.installedAt
 import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -32,6 +35,10 @@ private val Application.settings by preferencesDataStore("settings")
 private val Application.unsaved by preferencesDataStore(
     name = "unsaved",
     corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
+private val Application.lastContact by preferencesDataStore(
+    name = "contact",
+    corruptionHandler = ReplaceFileCorruptionHandler { StoredContacts.lost() },
 )
 
 class LogreApplication : Application() {
@@ -49,6 +56,8 @@ class LogreApplication : Application() {
         private set
     lateinit var closedNotices: ClosedNotices
         private set
+    lateinit var contacts: Contacts
+        private set
 
     val clock: Clock = AppClock()
 
@@ -59,7 +68,8 @@ class LogreApplication : Application() {
         val firestore = FirebaseFirestore.getInstance(firebase)
         val auth = FirebaseAuth.getInstance(firebase)
         val logs = SavedLogs(unsaved)
-        val localCopy = LocalCopy(noBackupFilesDir.resolve("clear-local-copy"))
+        val savedContacts = StoredContacts(lastContact)
+        val localCopy = LocalCopy(noBackupFilesDir.resolve("clear-local-copy"), savedContacts)
         if (localCopy.isToBeCleared) {
             runBlocking { withTimeoutOrNull(5.seconds) { localCopy.clearIfAsked(firestore, logs) } }
         }
@@ -71,5 +81,6 @@ class LogreApplication : Application() {
         members = FirestoreMemberRepository(firestore, clock)
         dogs = FirestoreDogRepository(firestore, clock, writes)
         closedNotices = SavedClosedNotices(settings)
+        contacts = Contacts(savedContacts, PhoneTime(clock, contentResolver)::now)
     }
 }
