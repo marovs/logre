@@ -287,10 +287,14 @@
     <string name="log_anyway">Log anyway</string>
     <string name="undo_log">Undo this log</string>
     <string name="food_changed">The amount of food has changed</string>
+    <string name="a_weight_changed">A weight was changed</string>
     <string name="meals_changed">Other meals from tomorrow</string>
     <string name="changed_by">Changed by %1$s</string>
     <string name="per_day_without_change">Per day without this change: %1$s</string>
-    <string name="per_day_without_weight">Per day without this weight: %1$s</string>
+    <string name="per_day_with_weight_before">Per day with %1$s, the weight used before: %2$s</string>
+    <string name="no_weight_used_before">No weight was used before this.</string>
+    <string name="no_amounts_with_weight_before">No amounts can be calculated with %1$s, the weight used before.</string>
+    <string name="used_before_unknown">It isn\'t known which weight was used before. Check that the amounts look right.</string>
     <string name="undone_change">Undone: %1$s</string>
     <string name="change_shares_of">Shares of the foods</string>
     <string name="change_puppy">Fed as a puppy</string>
@@ -300,6 +304,8 @@
     <string name="weight_new">New weight: %1$s</string>
     <string name="weight_changed">Changed weight: %1$s</string>
     <string name="weight_removed">Deleted weight: %1$s</string>
+    <string name="weight_marked_wrong">Marked as wrong: %1$s</string>
+    <string name="weight_approved">Approved weight: %1$s</string>
     <string name="food_corrected">%1$s has been corrected. Check that the amounts look right.</string>
     <string name="food_before_all">Per day before all these changes: %1$s. Now: %2$s.</string>
     <string name="eats_less_target">The target weight is %1$s.</string>

@@ -458,6 +458,61 @@ class UnsavedLogTest {
         assertTrue(logs.removed(from, emptySet()).hasWaiting)
     }
 
+    private val refusal =
+        NotedWrite(
+            "$DOG/weights/w",
+            NotedWrite.Kind.CHANGE,
+            mapOf(
+                listOf("decision") to mapOf("use" to false, "grams" to 3_900L, "by" to "ann", "at" to at(1)),
+                listOf("usedBefore") to listOf(mapOf("grams" to 3_900L, "by" to "ann", "at" to at(1))),
+            ) + stamps("ann", at(1)),
+            document("ann", at(0), "grams" to 3_900L, "usedBefore" to emptyList<Any>()),
+        )
+
+    @Test
+    fun `what was in use before says nothing about whether a change of a weight arrived`() {
+        val newer = document("bo", at(2), "grams" to 3_900L, "decision" to refusal.after["decision"])
+        assertTrue(refusal.isIn(newer + ("usedBefore" to emptyList<Any>())))
+        assertTrue(refusal.isIn(newer))
+        val refused = document("bo", at(2), "grams" to 4_000L, "usedBefore" to refusal.after["usedBefore"])
+        assertFalse(refusal.isIn(refused))
+    }
+
+    @Test
+    fun `trying again gives what was in use before the new time, also in the change that followed`() {
+        val lost = UnsavedLog.State.LOST
+        val earlier = mapOf("grams" to 3_700L, "by" to "bo", "at" to at(-60))
+        val first = refusal.copy(fields = refusal.fields + (listOf("usedBefore") to listOf(earlier, noteAt(at(1)))))
+        val second =
+            NotedWrite(
+                refusal.path,
+                NotedWrite.Kind.CHANGE,
+                mapOf(
+                    listOf("grams") to 3_600L,
+                    listOf("usedBefore") to listOf(earlier, noteAt(at(1)), noteAt(at(2))),
+                ) + stamps("ann", at(2)),
+                first.after,
+            )
+        val later = at(600)
+        val sent = UnsavedLogs(listOf(log("first", first, state = lost), log("second", second, state = lost)))
+        val logs = sent.again("second", later).logs
+        val times =
+            logs
+                .last()
+                .writes
+                .single()
+                .fields
+                .getValue(listOf("usedBefore")) as List<*>
+        assertEquals(listOf(at(-60), later, later.plusNanos(1_000)), times.map { (it as Map<*, *>)["at"] })
+        val only = UnsavedLogs(listOf(log("first", first, state = lost))).again("first", later).logs.single()
+        assertEquals(
+            listOf(earlier, noteAt(later)),
+            only.writes.single().fields[listOf("usedBefore")],
+        )
+    }
+
+    private fun noteAt(at: Instant) = mapOf("grams" to 3_900L, "by" to "ann", "at" to at)
+
     private companion object {
         const val DOG = "households/home/dogs/dog"
         const val MEAL = "$DOG/meals/2026-12-28_c"

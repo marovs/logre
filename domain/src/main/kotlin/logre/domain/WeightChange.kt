@@ -20,6 +20,40 @@ data class WeightChange(
     val changesNothing: Boolean get() = before == after
 }
 
+private const val MOST_NOTED = 5
+
+/**
+ * The change as it is stored. A change that leaves the weight in use as it was keeps what is noted already, so that the
+ * household is still told about the one that didn't.
+ */
+fun WeightChange.stored(
+    by: String,
+    at: Instant,
+): WeightChange {
+    val isMoved = usedBefore?.grams != usedAfter?.grams
+    val move = UsedBefore(usedBefore?.grams, by, at)
+
+    fun Weight.stamped(old: Weight?): Weight {
+        val noted = old?.usedBefore.orEmpty()
+        return copy(
+            createdAt = old?.createdAt ?: at,
+            changedAt = at,
+            changedBy = by,
+            decidedAt = if (decision == old?.decision) decidedAt else at.takeIf { decision != null },
+            usedBefore =
+                if (isMoved) (noted.filter { it.at > at - TOLD_FOR } + move).takeLast(MOST_NOTED) else noted,
+        )
+    }
+    return copy(after = after.stamped(before), confirm = confirm?.decided(true)?.stamped(confirm))
+}
+
+/** The record once the [change] has been stored. */
+fun DogRecord.with(change: WeightChange): DogRecord {
+    val changed = listOfNotNull(change.confirm?.decided(true), change.after).associateBy { it.id }
+    val new = listOf(change.after).filter { change.before == null }
+    return copy(weights = weights.map { changed[it.id] ?: it } + new)
+}
+
 /** Null when the weights can't be judged, because then nothing would protect the weight in use. */
 fun DogRecord.changeWeight(changed: Weight): WeightChange? {
     val before = weights.find { it.id == changed.id }

@@ -5,7 +5,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
-private val TOLD_FOR = Duration.ofHours(48)
+internal val TOLD_FOR = Duration.ofHours(48)
 
 /** A recent change that gave the dog other amounts, with what it takes to undo it. */
 sealed interface PlanChange : Serializable {
@@ -26,17 +26,27 @@ sealed interface PlanChange : Serializable {
         override val by get() = setting.updatedBy
     }
 
+    /** Another weight came into use. The food is what today's settings give with each of the two. */
     data class ByWeight(
         val weight: Weight,
-        val before: List<ServedFood>,
+        val usedBefore: UsedBefore,
+        /** Null when nothing can be calculated with what was used before. */
+        val before: List<ServedFood>?,
         val after: List<ServedFood>?,
+    ) : PlanChange {
+        override val id get() = "${weight.id}@${at.toEpochMilli()}"
+        override val at get() = usedBefore.at
+        override val by get() = usedBefore.by
+        val event: WeightEvent = weight.eventAt(at)
+    }
+
+    /** Nobody noted what was in use before, so nobody knows whether the food changed. */
+    data class WeightChanged(
+        val weight: Weight,
     ) : PlanChange {
         override val id get() = "${weight.id}@${weight.changedAt.toEpochMilli()}"
         override val at get() = weight.changedAt
         override val by get() = weight.changedBy
-
-        /** Otherwise it may have been in use before too, and only the difference it makes is known. */
-        val isNew get() = weight.changedAt == weight.createdAt
     }
 
     /** Other meals from tomorrow. The day's food is the same. */
@@ -59,6 +69,16 @@ sealed interface PlanChange : Serializable {
     }
 }
 
+enum class WeightEvent { NEW, DELETED, APPROVED, REFUSED, CORRECTED_OR_RESTORED }
+
+private fun Weight.eventAt(at: Instant): WeightEvent =
+    when {
+        at == createdAt -> WeightEvent.NEW
+        at == decidedAt && use != null -> if (use == true) WeightEvent.APPROVED else WeightEvent.REFUSED
+        at == changedAt && deleted -> WeightEvent.DELETED
+        else -> WeightEvent.CORRECTED_OR_RESTORED
+    }
+
 /** Newest first. Worked out from the data, so that every phone tells its person, whoever made the change. */
 fun DogRecord.recentChanges(
     today: LocalDate,
@@ -73,21 +93,30 @@ fun DogRecord.recentChanges(
             before?.takeIf { it != after }?.let { PlanChange.BySetting(setting, it, after) }
         }
     val byWeight =
-        weights.filter { it.changedAt.isRecent() && !onlyKeepsTheFood(it) }.mapNotNull { weight ->
-            val before = without(weight).dayFoods(today)
-            before?.takeIf { it != after }?.let { PlanChange.ByWeight(weight, it, after) }
-        }
+        weights
+            .flatMap { weight -> weight.usedBefore.orEmpty().map { it to weight } }
+            .filter { (used, _) -> used.at.isRecent() }
+            .groupBy({ it.first }, { it.second })
+            .mapNotNull { (used, together) ->
+                val weight = together.minWith(compareBy({ it.eventAt(used.at) == WeightEvent.APPROVED }, { it.id }))
+                val before = using(used.grams).dayFoods(today)
+                if (before == after) null else PlanChange.ByWeight(weight, used, before, after)
+            }
+    val unknown =
+        weights
+            .filter { it.usedBefore == null && it.changedAt.isRecent() && !onlyKeepsTheFood(it) }
+            .map { PlanChange.WeightChanged(it) }
     val foods =
         foods.filter { it.updatedAt.isRecent() && it.updatedAt != it.createdAt && uses(it.id) }.map {
             PlanChange.FoodCorrected(it)
         }
-    return (bySetting + byWeight + foods + listOfNotNull(mealsTomorrow(today, now)))
+    return (bySetting + byWeight + unknown + foods + listOfNotNull(mealsTomorrow(today, now)))
         .sortedWith(compareByDescending<PlanChange> { it.at }.thenBy { it.id })
 }
 
 /**
- * The day's food before the first of several [changes]. Null when there is only one, or when something has been
- * corrected since then, because what it was isn't stored.
+ * The day's food before the first of several [changes]. Null when there is only one, or when it isn't stored what
+ * something was then.
  */
 fun DogRecord.foodsBefore(
     changes: List<PlanChange>,
@@ -99,16 +128,13 @@ fun DogRecord.foodsBefore(
     if (foods.any { it.updatedAt >= first && it.updatedAt != it.createdAt }) return null
     val settingsThen =
         settings.filter { it.createdAt < first }.map { if (it.updatedAt < first) it else it.undone(first) }
-    val weightsThen =
-        weights.filter { it.createdAt < first }.map { weight ->
-            when {
-                weight.changedAt < first -> weight
-                weight.deleted -> weight.copy(deleted = false)
-                onlyKeepsTheFood(weight) -> weight.copy(decision = null)
-                else -> return null
-            }
-        }
-    return copy(settings = settingsThen, weights = weightsThen).dayFoods(today)
+    val then = copy(settings = settingsThen)
+    val changed = weights.filter { it.changedAt >= first }
+    if (changed.isEmpty()) return then.dayFoods(today)
+    val isJudgedAlike = then.adultWeight == adultWeight && then.lifeStage == lifeStage
+    if (!isJudgedAlike || changed.any { it.usedBefore == null }) return null
+    val move = changed.flatMap { it.usedBefore.orEmpty() }.filter { it.at >= first }.minByOrNull { it.at }
+    return (if (move == null) then else then.using(move.grams)).dayFoods(today)
 }
 
 /** The weight in use gets a yes together with a change of another weight, so that the food stays as it is. */
@@ -128,24 +154,28 @@ private fun DogRecord.without(
     now: Instant,
 ) = copy(settings = settings.map { if (it.id == setting.id) it.undone(now) else it })
 
-/** Takes the change of a weight back. Null when somebody then has to be asked about another weight. */
+/**
+ * Takes the change of a weight back. Null when that doesn't put back the weight that was in use, as the record is now,
+ * or when somebody has changed the weight since or would have to be asked about another one.
+ */
 fun DogRecord.undo(change: PlanChange.ByWeight): WeightChange? {
-    val weight = weights.find { it.id == change.weight.id } ?: return null
-    return changeWeight(weight.copy(deleted = !change.weight.deleted))?.takeIf { it.ask == null }
+    val weight = weights.find { it.id == change.weight.id && it.changedAt == change.at } ?: return null
+    val ways =
+        when (change.event) {
+            WeightEvent.NEW -> listOf(weight.copy(deleted = true))
+            WeightEvent.DELETED -> listOf(weight.copy(deleted = false))
+            WeightEvent.REFUSED -> listOf(weight.copy(decision = null), weight.decided(true))
+            WeightEvent.APPROVED, WeightEvent.CORRECTED_OR_RESTORED -> emptyList()
+        }
+    return ways.firstNotNullOfOrNull { way ->
+        changeWeight(way)?.takeIf { it.ask == null && it.usedAfter?.grams == change.usedBefore.grams }
+    }
 }
 
-private fun DogRecord.without(weight: Weight): DogRecord {
-    val change = changeWeight(weight.copy(deleted = !weight.deleted)) ?: return this
-    return copy(
-        weights =
-            weights.map {
-                when (it.id) {
-                    change.after.id -> change.after
-                    change.confirm?.id -> it.decided(true)
-                    else -> it
-                }
-            },
-    )
+/** With a weight of this many [grams] in use, or none, whatever the others are. */
+private fun DogRecord.using(grams: Int?): DogRecord {
+    val only = grams?.let { Weight("", it, dog.createdAt, dog.createdAt, WeightDecision(use = true, grams = it)) }
+    return copy(weights = listOfNotNull(only))
 }
 
 private fun DogRecord.mealsTomorrow(

@@ -14,7 +14,7 @@ import logre.domain.Setting
 import logre.domain.SettingValue
 import logre.domain.Weight
 import logre.domain.WeightChange
-import logre.domain.decided
+import logre.domain.stored
 import java.time.Clock
 
 class FirestoreDogRepository(
@@ -86,7 +86,7 @@ class FirestoreDogRepository(
         settings.forEach { addSetting(session, dog.id, it, now) }
         create(
             weights(session, dog.id).document(weight.id),
-            weight.fields(session.uid, now) + stamps,
+            weight.copy(usedBefore = emptyList()).fields(session.uid, now) + stamps,
         )
     }
 
@@ -119,7 +119,8 @@ class FirestoreDogRepository(
         now: Timestamp,
     ) {
         val weights = weights(session, dogId)
-        val after = change.after.fields(session.uid, now)
+        val stored = change.stored(session.uid, now.toInstant())
+        val after = stored.after.fields(session.uid, now)
         val before = change.before
         if (before == null) {
             create(weights.document(change.after.id), after + stamps(session, now))
@@ -130,8 +131,11 @@ class FirestoreDogRepository(
             )
         }
         change.confirm?.let { kept ->
-            val yes = checkNotNull(kept.decided(true).decision).fields(session.uid, now)
-            change(weights.document(kept.id), mapOf("decision" to yes) + restamps(session, now))
+            val yes = checkNotNull(stored.confirm).fields(session.uid, now)
+            change(
+                weights.document(kept.id),
+                changedFields(kept.fields(session.uid, now), yes) + restamps(session, now),
+            )
         }
     }
 

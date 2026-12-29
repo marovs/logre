@@ -84,7 +84,8 @@ data class NotedWrite(
     private fun hasRoomIn(stored: Map<String, Any?>): Boolean =
         leaves.keys.all { it.size == 1 || stored.at(it.dropLast(1)) != null }
 
-    private fun isTelling(path: FieldPath) = path.singleOrNull() !in STAMP && path !in replaced
+    /** What was in use before is only for the notice, and phones that differ may put back an older list of it. */
+    private fun isTelling(path: FieldPath) = path.singleOrNull() !in STAMP && path != USED_BEFORE && path !in replaced
 
     private fun Map<String, Any?>.isOlderThanThis(): Boolean {
         val theirs = this[UPDATED_AT] as? Instant ?: return true
@@ -145,6 +146,7 @@ data class NotedWrite(
                     when {
                         path.first() in STAMPED && value == old -> now
                         path == DECISION && value is Map<*, *> && value["at"] == old -> value + ("at" to now)
+                        path == USED_BEFORE -> value.movedTo(old, now)
                         else -> value
                     }
                 },
@@ -165,7 +167,14 @@ data class NotedWrite(
             } else {
                 this
             }
+        val oldAt = old.fields[listOf(UPDATED_AT)]
         return copy(
+            fields =
+                if (path != old.path || USED_BEFORE !in fields) {
+                    fields
+                } else {
+                    fields + (USED_BEFORE to fields[USED_BEFORE].movedTo(oldAt, at))
+                },
             before = before.moved(),
             earlier = earlier.map { it.moved() },
             beside = if (wasBeside) beside.orEmpty() + (old.path to at) else beside,
@@ -177,9 +186,16 @@ data class NotedWrite(
         val STAMP = listOf("updatedBy", UPDATED_AT)
         val STAMPED = setOf(UPDATED_AT, "createdAt", "effectiveFrom", "deletedAt")
         val DECISION = listOf("decision")
+        val USED_BEFORE = listOf("usedBefore")
         val FOLLOW_THE_WEIGHT = setOf("amount", "lifeStage", "adultWeight")
     }
 }
+
+/** The list of what was in use before, with what was noted at [old] noted [now] instead. */
+private fun Any?.movedTo(
+    old: Any?,
+    now: Instant,
+): Any? = (this as? List<*>)?.map { if (it is Map<*, *> && it["at"] == old) it + ("at" to now) else it } ?: this
 
 private fun FieldPath.isWithin(outer: FieldPath) = take(outer.size) == outer
 

@@ -29,7 +29,8 @@ import logre.domain.Sex
 import logre.domain.UsualMeal
 import logre.domain.Weight
 import logre.domain.WeightChange
-import logre.domain.decided
+import logre.domain.stored
+import logre.domain.with
 import logre.domain.withChanges
 import java.time.Clock
 import java.time.Instant
@@ -109,10 +110,7 @@ class FakeDogs(
         change: WeightChange,
     ) {
         changes += change
-        edit(dogId) { record ->
-            val weights = record.weights.filter { it.id != change.after.id } + change.after
-            record.copy(weights = weights.map { if (it.id == change.confirm?.id) it.decided(true) else it })
-        }
+        edit(dogId) { it.with(change.stored(session.uid, clock.now)) }
         server.await()
     }
 

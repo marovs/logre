@@ -286,10 +286,14 @@
     <string name="log_anyway">Logg likevel</string>
     <string name="undo_log">Angre denne loggen</string>
     <string name="food_changed">Mengden fôr er endret</string>
+    <string name="a_weight_changed">En vekt er endret</string>
     <string name="meals_changed">Andre måltider fra i morgen</string>
     <string name="changed_by">Endret av %1$s</string>
     <string name="per_day_without_change">Per dag uten denne endringen: %1$s</string>
-    <string name="per_day_without_weight">Per dag uten denne vekten: %1$s</string>
+    <string name="per_day_with_weight_before">Per dag med %1$s, som ble brukt før: %2$s</string>
+    <string name="no_weight_used_before">Ingen vekt ble brukt før dette.</string>
+    <string name="no_amounts_with_weight_before">Med %1$s, som ble brukt før, kan ingen mengder regnes ut.</string>
+    <string name="used_before_unknown">Det er ikke kjent hvilken vekt som ble brukt før. Sjekk at mengdene ser riktige ut.</string>
     <string name="undone_change">Angret: %1$s</string>
     <string name="change_shares_of">Fordelingen mellom fôrene</string>
     <string name="change_puppy">Får mat som valp</string>
@@ -299,6 +303,8 @@
     <string name="weight_new">Ny vekt: %1$s</string>
     <string name="weight_changed">Endret vekt: %1$s</string>
     <string name="weight_removed">Slettet vekt: %1$s</string>
+    <string name="weight_marked_wrong">Markert som feil: %1$s</string>
+    <string name="weight_approved">Godkjent vekt: %1$s</string>
     <string name="food_corrected">%1$s er rettet. Sjekk at mengdene ser riktige ut.</string>
     <string name="food_before_all">Per dag før alle disse endringene: %1$s. Nå: %2$s.</string>
     <string name="eats_less_target">Målvekten er %1$s.</string>
