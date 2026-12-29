@@ -22,24 +22,25 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import logre.app.R
-import logre.app.food.CannotSaveYet
-import logre.app.food.ChangedMeanwhile
+import logre.app.ui.CannotSaveYet
+import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.DateField
 import logre.app.ui.Field
 import logre.app.ui.Problem
 import logre.app.ui.TargetQuestion
+import logre.app.ui.TitleBar
 import logre.app.ui.WeightFields
 import logre.app.ui.day
 import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
 import logre.app.ui.label
 import logre.app.ui.rememberSaved
+import logre.app.ui.stage
 import logre.domain.dog.Activity
 import logre.domain.dog.DogDraft
 import logre.domain.dog.DogField
 import logre.domain.dog.DogRecord
-import logre.domain.dog.LifeStage
 import logre.domain.dog.Sex
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.changesAdultWeight
@@ -188,12 +189,3 @@ private fun Changed(
     ChangedMeanwhile(value)
     Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
 }
-
-@Composable
-internal fun stage(stage: LifeStage?): String =
-    when (stage) {
-        null -> stringResource(R.string.not_set)
-        LifeStage.Puppy -> stringResource(R.string.fed_as_puppy)
-        is LifeStage.Adult ->
-            stringResource(R.string.fed_as_adult, kilos(stage.targetGrams), stringResource(stage.activity.label()))
-    }

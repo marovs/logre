@@ -1,6 +1,5 @@
 package logre.app.today
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +31,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.app.ui.PartEaten
+import logre.app.ui.Small
+import logre.app.ui.eaten
 import logre.app.ui.grams
 import logre.app.ui.mealName
 import logre.app.ui.time
@@ -270,26 +272,6 @@ private fun Undone(
 ) {
     Small(stringResource(R.string.undone_log, whatHappened(card.state, entry)))
     TextButton(onClick = { card.restore(entry) }) { Text(stringResource(R.string.restore)) }
-}
-
-private enum class PartEaten(
-    val percent: Int?,
-    @param:StringRes val text: Int,
-) {
-    ALL(null, R.string.ate_all),
-    MOST(90, R.string.ate_most),
-    THREE_QUARTERS(75, R.string.ate_three_quarters),
-    HALF(50, R.string.ate_half),
-    QUARTER(25, R.string.ate_quarter),
-    NOTHING(0, R.string.ate_nothing),
-}
-
-/** Null means all of it. */
-@Composable
-internal fun eaten(percent: Int?): String {
-    val part = PartEaten.entries.find { it.percent == percent }
-    val howMuch = if (part == null) stringResource(R.string.ate_percent, percent ?: 0) else stringResource(part.text)
-    return stringResource(R.string.eaten, howMuch)
 }
 
 @Composable

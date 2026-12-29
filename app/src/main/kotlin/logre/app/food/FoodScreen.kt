@@ -4,14 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,12 +29,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
-import logre.app.dog.TitleBar
-import logre.app.start.LostAccess
-import logre.app.today.Problem
-import logre.app.today.Small
+import logre.app.ui.LostAccess
 import logre.app.ui.NotCalculated
+import logre.app.ui.Problem
+import logre.app.ui.Section
+import logre.app.ui.Small
 import logre.app.ui.SyncLines
+import logre.app.ui.TitleBar
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.amount
 import logre.app.ui.day
@@ -160,17 +159,6 @@ private fun Feeding(
                 Bag(check) { actions.confirmBag(dogId, check.food) }
             }
         }
-    }
-}
-
-@Composable
-internal fun Section(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) = Card(Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        content()
     }
 }
 

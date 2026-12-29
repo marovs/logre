@@ -19,22 +19,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
-import logre.app.food.Now
-import logre.app.food.Preview
+import logre.app.ui.Now
+import logre.app.ui.Preview
+import logre.app.ui.Small
 import logre.app.ui.amount
 import logre.app.ui.day
+import logre.app.ui.described
 import logre.app.ui.grams
 import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.time
-import logre.domain.dog.AdultWeight
-import logre.domain.dog.Amount
 import logre.domain.dog.Dog
-import logre.domain.dog.FoodMix
 import logre.domain.dog.LifeStage
-import logre.domain.dog.MealSlots
-import logre.domain.dog.Setting
-import logre.domain.dog.TreatShare
 import logre.domain.dog.expectedOn
 import logre.domain.dog.newestWeight
 import logre.domain.dog.question
@@ -199,21 +195,6 @@ private fun BeforeAndAfter(
 
 @Composable
 private fun foods(foods: List<ServedFood>): String = foods.map { grams(it) }.joinToString()
-
-@Composable
-internal fun described(setting: Setting): String {
-    val text =
-        when (val value = setting.value) {
-            is Amount -> amount(value)
-            is FoodMix -> stringResource(R.string.change_shares_of)
-            LifeStage.Puppy -> stringResource(R.string.change_puppy)
-            is LifeStage.Adult -> stringResource(R.string.change_adult, kilos(value.targetGrams))
-            is AdultWeight -> stringResource(R.string.change_adult_weight, kilos(value))
-            is TreatShare -> stringResource(R.string.change_treats, value.percent)
-            is MealSlots -> stringResource(R.string.meals)
-        }
-    return if (setting.deletedAt == null) text else stringResource(R.string.undone_change, text)
-}
 
 @Composable
 internal fun TurnedOne(

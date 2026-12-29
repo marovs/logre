@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.data.SavedHousehold
-import logre.app.food.Form
-import logre.app.household.HiddenAmongRecentApps
-import logre.app.today.Problem
 import logre.app.ui.Field
+import logre.app.ui.Form
+import logre.app.ui.HiddenAmongRecentApps
+import logre.app.ui.Problem
 import logre.domain.household.InviteCode
 import logre.domain.household.personName
 
@@ -171,17 +171,4 @@ private fun Attempt(
     if (problem != null) Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
     Button(enabled = !isWorking, onClick = onStart) { Text(label) }
     if (isWorking) CircularProgressIndicator()
-}
-
-/** The only thing a phone shows when it has been removed, or has lost who it is. */
-@Composable
-internal fun LostAccess(
-    onTryAgain: () -> Unit,
-    onJoin: () -> Unit,
-) {
-    Text(stringResource(R.string.access_lost))
-    Text(stringResource(R.string.access_lost_help))
-    Text(stringResource(R.string.access_lost_alone))
-    Button(onClick = onJoin) { Text(stringResource(R.string.have_invite)) }
-    OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
 }

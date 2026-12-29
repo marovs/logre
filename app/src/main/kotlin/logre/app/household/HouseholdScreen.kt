@@ -30,12 +30,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.data.Member
-import logre.app.dog.TitleBar
-import logre.app.food.Section
-import logre.app.start.LostAccess
-import logre.app.today.Problem
-import logre.app.today.Small
 import logre.app.ui.Field
+import logre.app.ui.LostAccess
+import logre.app.ui.Problem
+import logre.app.ui.Section
+import logre.app.ui.Small
+import logre.app.ui.TitleBar
 import logre.app.ui.day
 import logre.domain.household.personName
 import java.time.ZoneId

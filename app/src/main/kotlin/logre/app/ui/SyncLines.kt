@@ -8,7 +8,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import logre.app.R
-import logre.app.today.Small
 
 /** Takes the same space whether or not there is something to say, so that no button moves away under a finger. */
 @Composable

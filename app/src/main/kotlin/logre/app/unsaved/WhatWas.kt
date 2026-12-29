@@ -9,9 +9,9 @@ import logre.app.data.foodFrom
 import logre.app.data.mealFrom
 import logre.app.data.settingFrom
 import logre.app.data.weightFrom
-import logre.app.today.described
-import logre.app.today.eaten
 import logre.app.ui.day
+import logre.app.ui.described
+import logre.app.ui.eaten
 import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.time

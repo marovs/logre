@@ -1,23 +1,13 @@
 package logre.app.food
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,18 +16,21 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import logre.app.R
-import logre.app.dog.TitleBar
-import logre.app.today.Small
+import logre.app.ui.CannotSaveYet
+import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
+import logre.app.ui.Confirmation
 import logre.app.ui.Field
+import logre.app.ui.Form
+import logre.app.ui.Now
+import logre.app.ui.Preview
 import logre.app.ui.Problem
+import logre.app.ui.Small
 import logre.app.ui.TimeField
 import logre.app.ui.amount
 import logre.app.ui.decimalSeparator
@@ -45,7 +38,6 @@ import logre.app.ui.kcal
 import logre.app.ui.kilos
 import logre.app.ui.label
 import logre.app.ui.mealName
-import logre.app.ui.perDay
 import logre.app.ui.rememberSaved
 import logre.app.ui.time
 import logre.domain.dog.DogRecord
@@ -79,7 +71,6 @@ import logre.domain.food.toFoodMixDraft
 import logre.domain.food.uses
 import logre.domain.food.with
 import logre.domain.food.withChanges
-import java.time.LocalDate
 
 @Composable
 fun FoodFormScreen(
@@ -104,12 +95,6 @@ fun FoodFormScreen(
     }
 }
 
-/** What a form shows as "now" comes from here, never from when the form was opened. */
-internal class Now(
-    val record: DogRecord,
-    val today: LocalDate,
-)
-
 @Composable
 private fun SaveButton(
     form: FoodForm,
@@ -123,13 +108,6 @@ private fun SaveButton(
     }
 }
 
-/** Shown while the dog is being read, and when that fails. */
-@Composable
-internal fun CannotSaveYet(onTryAgain: () -> Unit) {
-    Text(stringResource(R.string.cannot_save_yet))
-    OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
-}
-
 /** Tells what somebody else has made of the thing this form changes. */
 @Composable
 private fun ChangedMeanwhile(
@@ -141,45 +119,6 @@ private fun ChangedMeanwhile(
     ChangedMeanwhile(value(now.record))
     val help = if (form.kind == FoodForm.Kind.FOOD) R.string.only_yours_saved else R.string.save_again
     Text(stringResource(help))
-}
-
-@Composable
-internal fun ChangedMeanwhile(value: String) =
-    Text(stringResource(R.string.changed_meanwhile, value), color = MaterialTheme.colorScheme.error)
-
-@Composable
-internal fun Form(
-    title: String,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    BackHandler(onBack = onClose)
-    Scaffold(modifier, topBar = { TitleBar(title, onClose) }) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
-    }
-}
-
-/** What the day's food is now, and what it becomes. Nothing is said about what can't be calculated. */
-@Composable
-internal fun Preview(
-    now: Now?,
-    changed: (DogRecord) -> DogRecord?,
-) {
-    if (now == null) return
-    val new = changed(now.record)?.let { perDay(it, now.today) } ?: return
-    val old = perDay(now.record, now.today)
-    if (old != null) Text(stringResource(R.string.per_day_before, old))
-    Text(stringResource(R.string.per_day_after, new), style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
@@ -516,23 +455,6 @@ private fun AmountFields(
             if (problem == null) onSave(draft)
         }
     }
-}
-
-@Composable
-internal fun Confirmation(
-    text: String,
-    isConfirmed: Boolean,
-    onChange: (Boolean) -> Unit,
-) = Row(
-    Modifier
-        .fillMaxWidth()
-        .toggleable(isConfirmed, role = Role.Checkbox, onValueChange = onChange)
-        .padding(vertical = 12.dp),
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Checkbox(isConfirmed, onCheckedChange = null)
-    Text(text)
 }
 
 @Composable

@@ -2,6 +2,8 @@ package logre.app.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import logre.app.R
@@ -88,4 +90,24 @@ internal fun age(
     if (years > 0) return pluralStringResource(R.plurals.years, years, years)
     val weeks = ageInWeeks(birthDate, date).toInt()
     return pluralStringResource(R.plurals.weeks, weeks, weeks)
+}
+
+internal enum class PartEaten(
+    val percent: Int?,
+    @param:StringRes val text: Int,
+) {
+    ALL(null, R.string.ate_all),
+    MOST(90, R.string.ate_most),
+    THREE_QUARTERS(75, R.string.ate_three_quarters),
+    HALF(50, R.string.ate_half),
+    QUARTER(25, R.string.ate_quarter),
+    NOTHING(0, R.string.ate_nothing),
+}
+
+/** Null means all of it. */
+@Composable
+internal fun eaten(percent: Int?): String {
+    val part = PartEaten.entries.find { it.percent == percent }
+    val howMuch = if (part == null) stringResource(R.string.ate_percent, percent ?: 0) else stringResource(part.text)
+    return stringResource(R.string.eaten, howMuch)
 }

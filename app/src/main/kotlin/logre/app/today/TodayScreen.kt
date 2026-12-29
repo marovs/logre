@@ -35,8 +35,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import logre.app.R
-import logre.app.dog.DogChips
-import logre.app.start.LostAccess
+import logre.app.ui.DogChips
+import logre.app.ui.LostAccess
+import logre.app.ui.Problem
 import logre.app.ui.SyncLines
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.day
@@ -155,21 +156,6 @@ fun TodayContent(
         }
     }
 }
-
-@Composable
-internal fun Problem(
-    text: String,
-    onTryAgain: () -> Unit,
-) {
-    Text(text)
-    Button(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
-}
-
-@Composable
-internal fun Small(
-    text: String,
-    modifier: Modifier = Modifier,
-) = Text(text, modifier, style = MaterialTheme.typography.bodySmall)
 
 @Composable
 private fun Day(

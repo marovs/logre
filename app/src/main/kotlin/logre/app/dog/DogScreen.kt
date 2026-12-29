@@ -18,17 +18,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -37,14 +32,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
-import logre.app.start.LostAccess
-import logre.app.today.Problem
+import logre.app.ui.DogChips
+import logre.app.ui.LostAccess
+import logre.app.ui.Problem
 import logre.app.ui.SyncLines
+import logre.app.ui.TitleBar
 import logre.app.ui.WeightDialog
 import logre.app.ui.age
 import logre.app.ui.day
@@ -53,7 +49,6 @@ import logre.app.ui.kilos
 import logre.app.ui.rememberSaved
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
-import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Growth
 import logre.domain.dog.LifeStage
@@ -95,18 +90,6 @@ fun DogScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun TitleBar(
-    title: String,
-    onBack: () -> Unit,
-) = TopAppBar(
-    title = { Text(title) },
-    navigationIcon = {
-        IconButton(onClick = onBack) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-    },
-)
-
 @Composable
 fun DogContent(
     state: DogState,
@@ -146,20 +129,6 @@ fun DogContent(
                     }
                 }
             }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun DogChips(
-    dogs: List<Dog>,
-    shownId: String,
-    onSelect: (String) -> Unit,
-) {
-    if (dogs.size > 1) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (dog in dogs) FilterChip(dog.id == shownId, { onSelect(dog.id) }, { Text(dog.name) })
         }
     }
 }

@@ -30,7 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.app.data.Unsaved
-import logre.app.today.Small
+import logre.app.ui.Small
 import logre.app.ui.day
 import logre.app.ui.time
 import logre.domain.unsaved.ToldLog

@@ -1,0 +1,76 @@
+package logre.app.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import logre.app.R
+import logre.domain.dog.DogRecord
+import java.time.LocalDate
+
+@Composable
+internal fun Form(
+    title: String,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    Scaffold(modifier, topBar = { TitleBar(title, onClose) }) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+/** Shown while the dog is being read, and when that fails. */
+@Composable
+internal fun CannotSaveYet(onTryAgain: () -> Unit) {
+    Text(stringResource(R.string.cannot_save_yet))
+    OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
+}
+
+@Composable
+internal fun ChangedMeanwhile(value: String) =
+    Text(stringResource(R.string.changed_meanwhile, value), color = MaterialTheme.colorScheme.error)
+
+/** What a form shows as "now" comes from here, never from when the form was opened. */
+internal class Now(
+    val record: DogRecord,
+    val today: LocalDate,
+)
+
+/** What the day's food is now, and what it becomes. Nothing is said about what can't be calculated. */
+@Composable
+internal fun Preview(
+    now: Now?,
+    changed: (DogRecord) -> DogRecord?,
+) {
+    if (now == null) return
+    val new = changed(now.record)?.let { perDay(it, now.today) } ?: return
+    val old = perDay(now.record, now.today)
+    if (old != null) Text(stringResource(R.string.per_day_before, old))
+    Text(stringResource(R.string.per_day_after, new), style = MaterialTheme.typography.titleMedium)
+}

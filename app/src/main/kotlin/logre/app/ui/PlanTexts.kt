@@ -18,9 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodMix
 import logre.domain.dog.LifeStage
+import logre.domain.dog.MealSlots
+import logre.domain.dog.Setting
+import logre.domain.dog.TreatShare
 import logre.domain.food.DayPlan
 import logre.domain.food.Estimate
 import logre.domain.food.NotCalculatedReason
@@ -154,3 +159,27 @@ private fun reasons(
         }
         add(stringResource(R.string.why_source))
     }
+
+@Composable
+internal fun stage(stage: LifeStage?): String =
+    when (stage) {
+        null -> stringResource(R.string.not_set)
+        LifeStage.Puppy -> stringResource(R.string.fed_as_puppy)
+        is LifeStage.Adult ->
+            stringResource(R.string.fed_as_adult, kilos(stage.targetGrams), stringResource(stage.activity.label()))
+    }
+
+@Composable
+internal fun described(setting: Setting): String {
+    val text =
+        when (val value = setting.value) {
+            is Amount -> amount(value)
+            is FoodMix -> stringResource(R.string.change_shares_of)
+            LifeStage.Puppy -> stringResource(R.string.change_puppy)
+            is LifeStage.Adult -> stringResource(R.string.change_adult, kilos(value.targetGrams))
+            is AdultWeight -> stringResource(R.string.change_adult_weight, kilos(value))
+            is TreatShare -> stringResource(R.string.change_treats, value.percent)
+            is MealSlots -> stringResource(R.string.meals)
+        }
+    return if (setting.deletedAt == null) text else stringResource(R.string.undone_change, text)
+}
