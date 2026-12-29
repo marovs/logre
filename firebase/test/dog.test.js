@@ -140,6 +140,44 @@ test("decisions with invalid fields are refused", async () => {
   await assertFails(updateDoc(doc(as("ann"), WEIGHT), { decision: "yes", ...updated("ann") }));
 });
 
+const used = (by, extra = {}) => ({ grams: 3900, by, at: now(), ...extra });
+
+test("what was used before is noted in your own name and survives other people's changes", async () => {
+  const anns = doc(as("ann"), WEIGHT);
+  const bos = doc(as("bo"), WEIGHT);
+  await assertFails(setDoc(anns, weight("ann", { usedBefore: [used("bo")] })));
+  await assertSucceeds(setDoc(anns, weight("ann", { usedBefore: [used("ann")] })));
+  await assertSucceeds(updateDoc(bos, { grams: 4300, ...updated("bo") }));
+  const before = (await getDoc(bos)).data().usedBefore;
+  assert.equal(before[0].by, "ann");
+  await assertFails(updateDoc(bos, { usedBefore: [used("bo"), used("ann")], ...updated("bo") }));
+  await assertSucceeds(updateDoc(bos, { usedBefore: [...before, used("bo")], ...updated("bo") }));
+  await assertSucceeds(updateDoc(bos, { usedBefore: [], ...updated("bo") }));
+});
+
+test("a weight is accepted without a note, with an empty one, and when no weight was used before", async () => {
+  const none = { by: "ann", at: now() };
+  const notes = [{}, { usedBefore: [] }, { usedBefore: [none] }, { usedBefore: Array(5).fill(used("ann")) }];
+  for (const [i, note] of notes.entries()) {
+    await assertSucceeds(setDoc(doc(as("ann"), `${WEIGHT}${i}`), weight("ann", note)));
+  }
+});
+
+test("invalid notes of what was used before are refused", async () => {
+  const ann = doc(as("ann"), WEIGHT);
+  await setDoc(ann, weight("ann"));
+  const refused = (usedBefore) => assertFails(updateDoc(ann, { usedBefore, ...updated("ann") }));
+  for (const bad of each({ grams: [49, 120001, 3900.5, "3900"], by: 1, at: "now", extra: 1 })) {
+    for (let i = 0; i < 5; i++) {
+      await refused([...Array(i).fill(used("ann")), used("bo", bad), used("ann")].slice(0, 5));
+    }
+    await refused([...Array(4).fill(used("ann")), used("ann", bad)]);
+  }
+  await refused(Array(6).fill(used("ann")));
+  await refused("3900");
+  await refused({ grams: 3900 });
+});
+
 test("a setting can be deleted and restored, but not edited or removed", async () => {
   await setDoc(doc(as("ann"), SETTING), rangeBy("ann"));
   const bos = doc(as("bo"), SETTING);

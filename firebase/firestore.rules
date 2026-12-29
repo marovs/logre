@@ -119,15 +119,30 @@ service cloud.firestore {
               || (d.keys().hasOnly(['use', 'grams', 'by', 'at'])
                 && d.use is bool && d.grams is int && d.by == uid() && d.at is timestamp);
           }
-          function weightOk(decision) {
-            return new().keys().hasOnly(['grams', 'measuredAt', 'decision'].concat(meta())) && deletedOk()
+          function usedOk(list, i) {
+            return list.size() <= i
+              || (list[i].keys().hasOnly(['grams', 'by', 'at'])
+                && (!('grams' in list[i]) || whole(list[i].grams, 50, 120000))
+                && list[i].by is string && list[i].at is timestamp);
+          }
+          // Whoever adds to the list is the last one in it.
+          function usedBeforeOk(before) {
+            let list = new().usedBefore;
+            return list == before
+              || (list is list && list.size() <= 5
+                && usedOk(list, 0) && usedOk(list, 1) && usedOk(list, 2) && usedOk(list, 3) && usedOk(list, 4)
+                && (list.size() == 0 || list[list.size() - 1].by == uid()));
+          }
+          function weightOk(decision, usedBefore) {
+            return new().keys().hasOnly(['grams', 'measuredAt', 'decision', 'usedBefore'].concat(meta())) && deletedOk()
               && whole(new().grams, 50, 120000)
               && notFuture(new().measuredAt)
-              && optional('decision', decisionOk(decision));
+              && optional('decision', decisionOk(decision))
+              && optional('usedBefore', usedBeforeOk(usedBefore));
           }
           allow read: if active(h);
-          allow create: if active(h) && stamped() && weightOk(null);
-          allow update: if active(h) && restamped() && weightOk(old().get('decision', null));
+          allow create: if active(h) && stamped() && weightOk(null, null);
+          allow update: if active(h) && restamped() && weightOk(old().get('decision', null), old().get('usedBefore', null));
         }
 
         match /foods/{id} {
