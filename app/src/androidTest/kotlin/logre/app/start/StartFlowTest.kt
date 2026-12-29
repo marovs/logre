@@ -26,6 +26,7 @@ import kotlinx.coroutines.withTimeout
 import logre.app.Phone
 import logre.app.Phones
 import logre.app.R
+import logre.app.clickWhenStill
 import logre.app.data.AppClock
 import logre.app.data.FirestoreMemberRepository
 import logre.app.data.FirestoreSessions
@@ -88,7 +89,7 @@ class StartFlowTest {
     /** At the bottom of the form, outside what scrolls. */
     private fun save(
         @StringRes id: Int,
-    ) = compose.onNodeWithText(text(id)).performClick()
+    ) = compose.clickWhenStill(hasText(text(id)))
 
     private fun type(
         @StringRes label: Int,
