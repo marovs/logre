@@ -54,7 +54,7 @@ JDK 25 and Node 22 or newer. `README.md` covers setup and running the app.
 ./gradlew ktlintCheck :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug   # what CI's build job runs
 ./gradlew ktlintFormat
 ./gradlew :domain:test --tests 'logre.domain.meal.MealKeyTest'
-./gradlew :app:recordRoborazziDebug --tests 'logre.app.ui.PartPicturesTest'   # stores a new look. Look at the pictures before you commit them
+./gradlew :app:recordRoborazziDebug --tests 'logre.app*PicturesTest'   # stores a new look. Look at the pictures before you commit them
 
 cd firebase
 npm test                    # security rules
@@ -96,7 +96,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `docs/design.md`, *How it should look*, has every value and part. `HouseholdScreen` shows how a screen uses them. The other screens move in #59 (every screen).
 - A screen is put together from the parts in `logre.app.ui`. It never sets a colour, text size, corner or spacing that isn't in `LogreTheme`, and never uses Material's own buttons, cards, dialogs or fields.
 - Use `KeepsHeight` for a line that changes above the meals, or above anything else that must not move.
-- A new part, or a new state of one, gets a sample in `PartSheets.kt`. The picture tests and the gallery draw from there.
+- A new part, or a new state of one, gets a sample in `PartSheets.kt`. The picture tests and the gallery draw from there. `ScreenPicturesTest` draws whole screens.
 
 ## How it fits together
 
@@ -104,6 +104,8 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `LogreApplication` wires everything by hand, and `ViewModels` builds the view models from it. There is no DI framework.
 - `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
 - `StartScreen` shows the rest of the app once the phone has a household. `Sessions.open()` only reads what is saved, and works offline.
+- `Logre` shows the parts in the bar and the pages inside them, and is the only place that moves between them. `Place` decides where a tap or *Back* leads. A form belongs to its view model and lies on top of its page, so `hasBar` must know of every new one. There is no navigation library: a preview while swiping back would show Today before the swipe ends, and the tap guard would then count from too early.
+- `Frame` puts the bar for what wasn't saved above the bar at the bottom, around every screen.
 - `FirestoreSessions` signs in anonymously and founds or joins a household. Both go through one `SharedRun`: a screen that goes away stops waiting, but the run goes on, the same request joins it, and another request waits for its turn. Anything that changes the saved IDs must go through it. Founding saves the IDs first, so a retry finishes the same household.
 - `LostAccess` in `ui/Pages.kt` is the only screen for lost access. `FirestoreSessions.joinHousehold` is the only place where one household replaces another on the phone, and tells `HouseholdAccess` so.
 - Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException`, `StorageException`, `JoinException`, `RefusedException` and `NotNotedException`.

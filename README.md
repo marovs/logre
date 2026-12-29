@@ -48,12 +48,12 @@ The emulators forget everything when they stop, but the app remembers its househ
 
 ### Pictures of the parts
 
-The unit tests draw every part in `app/src/main/kotlin/logre/app/ui` and compare it with the pictures in `app/src/test/pictures`. When a part looks different, the test fails, and `app/build/reports/pictures` shows the old, the new and the difference side by side. In CI, download `build-reports` from the run.
+The unit tests draw every part in `app/src/main/kotlin/logre/app/ui`, and the screens in their main states, and compare them with the pictures in `app/src/test/pictures`. When something looks different, the test fails, and `app/build/reports/pictures` shows the old, the new and the difference side by side. In CI, download `build-reports` from the run.
 
 If the new look is right, store it and commit the pictures with the change:
 
 ```sh
-./gradlew :app:recordRoborazziDebug --tests 'logre.app.ui.PartPicturesTest'
+./gradlew :app:recordRoborazziDebug --tests 'logre.app*PicturesTest'
 ```
 
 A new part, or a new state of one, goes in `PartSheets.kt` under `app/src/debug`. The pictures, the previews in Android Studio and this gallery all draw from there:

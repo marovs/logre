@@ -20,6 +20,8 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 
 - The bar is hidden while a form is open. The bar for what wasn't saved stands right above it.
 - A tap in the bar only changes the page. It never logs anything.
+- Each part stays as it was left. *Back* from the dog and Household goes to Today. Food and meals is part of the dog, and *Back* from it goes to where it was opened.
+- There is no preview of Today while swiping back. It would be drawn before the finger lets go, and a quick tap on *Given* right after could log a meal.
 - The words in it grow to 1.3 times at most. At 2.0, *Husstand* is cut off.
 
 **Why:** it is always in the same place, and shows what the app has. Google advises a bar for [three to five parts of equal importance](https://developer.android.com/develop/ui/compose/components/navigation-bar).
@@ -361,7 +363,7 @@ Not among the shared parts: the meal card (belongs to Today, and is built from t
 | Status line | 112 | 265 to 352 |
 | Message line | 49 on a phone 411 dp wide, 57 on 360 | 93 to 135 |
 
-Three meals then fit on 411 × 914 dp with 15 dp to spare, and on 360 × 914 dp with 7. At 2.0 the two lines can take half the screen, so keep their texts short in #62 (next meal and last fed) and #63 (not up to date).
+Three meals then fit on a phone of 411 × 914 dp. On 360 × 914 dp the last *Given* fits with 5 dp to spare, because the top of Today is 56 dp and not 64. It doesn't fit there when somebody in the household has a very long name, because then every card is higher. At 2.0 the two lines can take half the screen, so keep their texts short in #62 (next meal and last fed) and #63 (not up to date).
 
 ### The dog that wags its tail
 
