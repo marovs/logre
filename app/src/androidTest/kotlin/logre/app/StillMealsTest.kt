@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.FontScale
@@ -25,7 +26,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -45,6 +48,8 @@ import logre.domain.Weight
 import logre.domain.mealsOn
 import logre.domain.served
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -229,6 +234,18 @@ class StillMealsTest {
         signSaying(R.string.asks_fed_twice).assertIsDisplayed().performClick()
         compose.onNode(hasText(text(R.string.messages))).assertIsDisplayed()
         compose.onNode(hasText(text(R.string.logged_by_several))).assertIsDisplayed()
+    }
+
+    @Test
+    fun theQuestionAboutFeedingIsNotCutOffWithLargeText() {
+        showOnASmallPhone(fontScale = 2f)
+        state = messages.getValue("everything")
+        val question = hasText(text(R.string.asks_fed_twice), substring = true) and hasAnyAncestor(sign)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose
+            .onNode(question and hasClickAction().not(), useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        assertFalse(layouts.single().hasVisualOverflow)
     }
 
     @Test
