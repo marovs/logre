@@ -45,6 +45,14 @@ internal object ViewModels {
 
     val household =
         viewModelFactory {
-            initializer { HouseholdViewModel(app.sessions, app.members, app.clock, createSavedStateHandle()) }
+            initializer {
+                HouseholdViewModel(
+                    app.sessions,
+                    app.members,
+                    app.contacts,
+                    app.clock,
+                    createSavedStateHandle(),
+                )
+            }
         }
 }

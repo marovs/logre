@@ -332,15 +332,6 @@ internal fun NoDogYet(
 }
 
 @Composable
-internal fun Section(
-    title: String,
-    content: @Composable ColumnScope.() -> Unit,
-) = LogreCard {
-    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-    content()
-}
-
-@Composable
 internal fun Small(
     text: String,
     modifier: Modifier = Modifier,

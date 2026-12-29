@@ -1,7 +1,6 @@
 package logre.app.today
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +16,7 @@ import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Field
 import logre.app.ui.Form
+import logre.app.ui.MayStopSaving
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.Small
@@ -60,16 +60,27 @@ internal fun AdultFormScreen(
             )
         }
     }
+    val obstacle: @Composable ColumnScope.() -> Unit = { CannotSaveYet(onTryAgain) }
     Form(
         stringResource(R.string.feed_as_adult),
         onClose,
-        Modifier.ignoresTapsForOthers(form to now?.record),
+        save = stringResource(if (form.isWarned) R.string.save_anyway else R.string.save),
+        onSave = {
+            isChecked = true
+            if (problems.isEmpty()) onSave(draft)
+        },
         isChanged = typed::isChanged,
+        modifier = Modifier.ignoresTapsForOthers(form to now?.record),
+        obstacle = obstacle.takeIf { now == null },
         question = { Modifier.ignoresTapsForOthers(now?.record) },
         meanwhile = meanwhile,
     ) {
-        meanwhile()
-        if (isOther) Text(stringResource(R.string.save_again))
+        if (isOther) {
+            MayStopSaving(form.isWarned && problems.isEmpty()) {
+                meanwhile()
+                Text(stringResource(R.string.save_again))
+            }
+        }
         Text(stringResource(R.string.can_be_adult))
         Field(
             label = stringResource(R.string.target_weight),
@@ -98,13 +109,5 @@ internal fun AdultFormScreen(
                 if (isChecked && DogField.ACTIVITY in problems) stringResource(R.string.activity_problem) else null,
         )
         Preview(now) { record -> draft.check(record.adultWeight)?.let { record.with(it) } }
-        if (now == null) CannotSaveYet(onTryAgain)
-        Button(
-            enabled = now != null,
-            onClick = {
-                isChecked = true
-                if (problems.isEmpty()) onSave(draft)
-            },
-        ) { Text(stringResource(if (form.isWarned) R.string.save_anyway else R.string.save)) }
     }
 }

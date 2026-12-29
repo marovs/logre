@@ -1,10 +1,7 @@
 package logre.app.today
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -16,11 +13,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
 import logre.app.ui.CannotSaveYet
+import logre.app.ui.CardTextButton
 import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Field
 import logre.app.ui.Form
+import logre.app.ui.FormMistake
 import logre.app.ui.FormProblem
+import logre.app.ui.MayStopSaving
+import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.TimeField
 import logre.app.ui.day
@@ -76,22 +77,41 @@ internal fun MealFields(
     val isOther = stored != null && !stored.looksLike(meal.entry)
     val meanwhile: @Composable ColumnScope.() -> Unit = {
         if (state != null && logged.isNotEmpty()) {
-            Text(stringResource(R.string.already_logged), color = MaterialTheme.colorScheme.error)
+            FormProblem(stringResource(R.string.already_logged))
             for (entry in logged) key(entry.key) { Text(whatHappened(state, entry)) }
         }
         if (state != null && stored != null && isOther) ChangedMeanwhile(asLogged(state, stored))
     }
+    val isAlreadyLogged = logged.isNotEmpty() && form.seen.containsAll(logged.map { it.covered })
+    val save =
+        when {
+            isAlreadyLogged -> R.string.log_anyway
+            form.isWarned -> R.string.save_anyway
+            else -> R.string.save
+        }
+    val obstacle: @Composable ColumnScope.() -> Unit = { CannotSaveYet(onTryAgain) }
     Form(
         stringResource(R.string.name_and_time, mealName(meal.shown.name), day(key.date)),
         onClose,
-        Modifier.ignoresTapsForOthers(form to latest),
+        save = stringResource(save),
+        onSave = {
+            isChecked = true
+            onSave(draft)
+        },
         isChanged = typed::isChanged,
+        modifier = Modifier.ignoresTapsForOthers(form to latest),
+        obstacle = obstacle.takeIf { latest == null },
         question = { Modifier.ignoresTapsForOthers(latest) },
         meanwhile = meanwhile,
     ) {
-        meanwhile()
-        if (isOther) {
-            Text(stringResource(if (meal.changesFoods(draft)) R.string.amounts_replaced else R.string.only_yours_saved))
+        if (logged.isNotEmpty() || isOther) {
+            MayStopSaving(problems.isEmpty() && (isAlreadyLogged || form.isWarned)) {
+                meanwhile()
+                if (isOther) {
+                    val isReplaced = meal.changesFoods(draft)
+                    Text(stringResource(if (isReplaced) R.string.amounts_replaced else R.string.only_yours_saved))
+                }
+            }
         }
         Choice(
             label = stringResource(R.string.was_it_given),
@@ -104,11 +124,11 @@ internal fun MealFields(
             onChoose = { draft = draft.copy(state = it) },
         )
         TimeField(stringResource(R.string.time), draft.time) { draft = draft.copy(time = it) }
-        FormProblem(if (MealField.TIME in problems) stringResource(R.string.time_problem) else null)
+        FormMistake(if (MealField.TIME in problems) stringResource(R.string.time_problem) else null)
         if (draft.state == MealEntry.State.GIVEN) {
             WhoFed(state, meal.by, draft.doneBy) { draft = draft.copy(doneBy = it) }
             if (meal.foods.isNotEmpty()) {
-                Text(stringResource(R.string.grams_given), style = MaterialTheme.typography.titleMedium)
+                SectionHeading(stringResource(R.string.grams_given))
                 Small(stringResource(R.string.grams_given_help))
             }
             for (food in meal.foods) {
@@ -121,27 +141,10 @@ internal fun MealFields(
                     )
                 }
             }
-            FormProblem(if (MealField.GRAMS in problems) stringResource(R.string.grams_given_problem) else null)
-        }
-        if (latest == null) CannotSaveYet(onTryAgain)
-        Button(
-            enabled = latest != null,
-            onClick = {
-                isChecked = true
-                onSave(draft)
-            },
-        ) {
-            val isAlreadyLogged = logged.isNotEmpty() && form.seen.containsAll(logged.map { it.covered })
-            val text =
-                when {
-                    isAlreadyLogged -> R.string.log_anyway
-                    form.isWarned -> R.string.save_anyway
-                    else -> R.string.save
-                }
-            Text(stringResource(text))
+            FormMistake(if (MealField.GRAMS in problems) stringResource(R.string.grams_given_problem) else null)
         }
         val entry = meal.entry
-        if (entry != null) TextButton(onClick = { onUndo(entry) }) { Text(stringResource(R.string.undo_log)) }
+        if (entry != null) CardTextButton(stringResource(R.string.undo_log), { onUndo(entry) })
     }
 }
 

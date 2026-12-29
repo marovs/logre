@@ -25,12 +25,15 @@ import logre.app.food.FoodForm
 import logre.app.food.FoodScreen
 import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
+import logre.app.food.MealsForm
 import logre.app.ui.LogreTheme
+import logre.app.ui.Now
 import logre.domain.dog.WeightDraft
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -144,6 +147,53 @@ class UndoTapTest {
         pass()
         touch(place)
         compose.onAllNodes(hasText(text(R.string.change))).assertCountEquals(1)
+    }
+
+    /** The next meal comes where the one that was removed stood. */
+    @Test
+    fun aSecondTapDoesNotRemoveTheNextMealToo() {
+        val form = FoodForm(FoodForm.Kind.MEALS, session, record())
+        show { MealsForm(form, Now(record(), today), {}, {}, {}) }
+        val remove = hasText(text(R.string.remove_meal))
+        val meals = compose.onAllNodes(remove).fetchSemanticsNodes().size
+        val place =
+            compose
+                .onAllNodes(
+                    remove,
+                )[0]
+                .performScrollTo()
+                .also { pass() }
+                .fetchSemanticsNode()
+                .boundsInWindow.center
+        touch(place)
+        touch(place)
+        compose.onAllNodes(remove).assertCountEquals(meals - 1)
+        pass()
+        touch(place)
+        compose.onAllNodes(remove).assertCountEquals(0)
+    }
+
+    /** A food from another phone may push the others down. */
+    @Test
+    fun aTapMeantForOneFoodDoesNotOpenAnother() {
+        show { FoodScreen({}, {}, food) }
+        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodState.Ready)?.record != null }
+        val first = compose.onNodeWithText(record().foods.first().name).performScrollTo().also { pass() }
+        val place = first.fetchSemanticsNode().boundsInWindow.center
+        val other = record().foods.first().copy(id = "other", name = "Other test", createdAt = Instant.EPOCH)
+        dogs.records.value = listOf(record().copy(foods = listOf(other) + record().foods))
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasText("Other test")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        touch(place)
+        assertNull(food.form.value)
+        pass()
+        touch(place)
+        assertEquals(
+            "other",
+            food.form.value
+                ?.food
+                ?.id,
+        )
     }
 
     /** The question comes above *Log weight* and pushes it down, so the finger may be on its way there. */

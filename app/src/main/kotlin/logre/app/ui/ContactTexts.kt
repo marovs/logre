@@ -1,18 +1,10 @@
 package logre.app.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
@@ -125,18 +117,6 @@ internal fun ContactLine(
     allContactTexts(Others.CHANGED).map { (kind, text) -> Status(kind, title = null, text) },
     modifier,
 )
-
-/** A page that scrolls, with the [line] about contact from side to side at the top of it. */
-@Composable
-internal fun PageWithContact(
-    modifier: Modifier,
-    scroll: PageScroll,
-    line: @Composable () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) = Column(modifier.fillMaxSize().verticalScroll(scroll.state)) {
-    line()
-    GuardedColumn(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), scroll, content)
-}
 
 /** The time, with the day when it isn't today. */
 @Composable

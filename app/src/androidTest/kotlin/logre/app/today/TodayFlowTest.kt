@@ -27,6 +27,7 @@ import logre.app.LogreApplication
 import logre.app.MainActivity
 import logre.app.R
 import logre.app.Samples
+import logre.app.clickWhenStill
 import logre.app.data.today
 import logre.app.store
 import logre.app.waitUntilConfirmed
@@ -89,13 +90,13 @@ class TodayFlowTest {
             type(R.string.food_name, "Test food")
             tap(text(R.string.dry_food))
             type(R.string.energy, "380")
-            tap(text(R.string.save))
+            compose.clickWhenStill(hasText(text(R.string.save)))
             waitFor(text(R.string.energy_unit_problem))
             tap(text(R.string.energy_kcal_100, 380, 3_800))
-            tap(text(R.string.save))
+            compose.clickWhenStill(hasText(text(R.string.save)))
             waitFor(text(R.string.food_share, 100))
             tap(text(R.string.choose_meals))
-            tap(text(R.string.save))
+            compose.clickWhenStill(hasText(text(R.string.save)))
             waitFor(text(R.string.change_meals))
             compose.onNodeWithContentDescription(text(R.string.back)).performClick()
             waitFor("Test food")

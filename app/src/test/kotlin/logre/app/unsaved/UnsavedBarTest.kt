@@ -150,7 +150,7 @@ class UnsavedBarTest {
         assertSaid("Undone: $given", log(meal(listOf("entries", "ann", "deletedAt") to now)))
         val undo = meal(listOf("entries", "ann", "deletedAt") to now)
         assertSaid("Undone: $given", noted(log(part), log(undo)))
-        assertSaid("Corrected: $given", log(meal(listOf("entries", "ann", "doneBy") to "bo")))
+        assertSaid("Changed: $given", log(meal(listOf("entries", "ann", "doneBy") to "bo")))
         val same = Resolution(Resolution.Answer.SAME, setOf(entry.covered), "ann", at)
         assertSaid("$dinner: ${text(R.string.same_meal)}", log(meal(listOf("resolution") to same.fields())))
 

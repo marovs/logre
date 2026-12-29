@@ -1,6 +1,5 @@
 package logre.app.food
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,7 +12,9 @@ import logre.app.R
 import logre.app.ui.Choice
 import logre.app.ui.Confirmation
 import logre.app.ui.Field
+import logre.app.ui.FormMistake
 import logre.app.ui.FormProblem
+import logre.app.ui.MayStopSaving
 import logre.app.ui.Now
 import logre.app.ui.Preview
 import logre.app.ui.Small
@@ -44,7 +45,20 @@ internal fun AmountForm(
     val estimate = now?.run { record.plan(today).estimate }
     val confirmation = estimate?.let { confirmation(it) }
     val isConfirmed = confirmation != null && draft.confirmation == confirmation
-    FoodPage(stringResource(R.string.change_amount), form, now, typed, onClose, { amount(it.amount) }) {
+    FoodPage(
+        stringResource(R.string.change_amount),
+        form,
+        now,
+        typed,
+        onSave = {
+            isChecked = true
+            if (problem == null) onSave(draft)
+        },
+        onTryAgain,
+        onClose,
+        value = { amount(it.amount) },
+        isWrong = isChecked && problem != null,
+    ) {
         Text(stringResource(R.string.amount_help))
         if (estimate is Estimate.Calculated) Text(stringResource(R.string.logre_estimate, kcal(estimate.kcal)))
         Choice(
@@ -83,22 +97,16 @@ internal fun AmountForm(
         }
         Preview(now) { draft.preview(it) }
         if (isChecked && problem == AmountProblem.TOO_LITTLE_FOOD) {
-            FormProblem(stringResource(R.string.stopped_too_little))
+            FormMistake(stringResource(R.string.stopped_too_little))
         }
         if (isChecked && (problem == AmountProblem.UNUSUAL || isConfirmed)) {
-            Text(
-                stringResource(
-                    if (estimate is Estimate.Calculated) R.string.amount_unusual else R.string.amount_unchecked,
-                ),
-                color = MaterialTheme.colorScheme.error,
-            )
-            Confirmation(stringResource(R.string.amount_is_meant), isConfirmed) {
-                draft = draft.copy(confirmation = confirmation.takeIf { _ -> it })
+            val isKnown = estimate is Estimate.Calculated
+            MayStopSaving(stopsSaving = problem == AmountProblem.UNUSUAL) {
+                FormProblem(stringResource(if (isKnown) R.string.amount_unusual else R.string.amount_unchecked))
+                Confirmation(stringResource(R.string.amount_is_meant), isConfirmed) {
+                    draft = draft.copy(confirmation = confirmation.takeIf { _ -> it })
+                }
             }
-        }
-        SaveButton(form, now, onTryAgain) {
-            isChecked = true
-            if (problem == null) onSave(draft)
         }
     }
 }
