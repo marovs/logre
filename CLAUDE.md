@@ -8,6 +8,7 @@ Logre is Martin's own private project: an Android app where a household shares a
 
 - `docs/plan.md`: decisions, order of work and why. Don't reopen a decision without new facts.
 - `docs/data-model.md`: every field, write and conflict. It wins where it differs from the plan. Its appendix holds the full approved rules. Move a part into `firebase/firestore.rules` when a feature needs it.
+- `docs/design.md`: how the app should be to use, and what must survive when a screen is rebuilt.
 - `REVIEW.md`: the mistakes that matter most here.
 
 ## Issues
