@@ -58,10 +58,11 @@ private fun meal(
     val happened = if (entry.state == MealEntry.State.GIVEN) R.string.meal_given_at else R.string.meal_skipped_at
     val text = stringResource(happened, title, time(entry.at.atZone(log.householdZone).toLocalTime()))
     return when {
-        write.kind == NotedWrite.Kind.PART -> text
+        write.kind == NotedWrite.Kind.PART && !entry.deleted -> text
         write.changes(
             "deletedAt",
-        ) -> stringResource(if (entry.deleted) R.string.undone_change else R.string.restored, text)
+        ) ||
+            entry.deleted -> stringResource(if (entry.deleted) R.string.undone_change else R.string.restored, text)
         write.changes("eatenPercent") && !write.changes("state") ->
             stringResource(R.string.label_and_value, title, eaten(entry.eatenPercent))
         else -> stringResource(R.string.corrected, text)
@@ -84,8 +85,8 @@ private fun weight(write: NotedWrite): String? {
     val grams = kilos(weight.grams)
     val decision = weight.decision
     return when {
-        write.isNew -> stringResource(R.string.weight_new, grams)
-        write.changes("deletedAt") ->
+        write.isNew && !weight.deleted -> stringResource(R.string.weight_new, grams)
+        write.changes("deletedAt") || weight.deleted ->
             stringResource(if (weight.deleted) R.string.weight_removed else R.string.weight_restored, grams)
         write.changes("decision") && !write.changes("grams") && decision != null ->
             stringResource(
@@ -102,7 +103,7 @@ private fun food(write: NotedWrite): String? {
     val food = foodFrom(write.id, write.after.stored()) ?: return null
     val text =
         when {
-            write.isNew -> R.string.food_new
+            write.isNew && !food.deleted -> R.string.food_new
             !write.changes("deletedAt") -> R.string.food_edited
             food.deleted -> R.string.food_deleted
             else -> R.string.food_restored

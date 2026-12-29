@@ -104,6 +104,12 @@ class UnsavedBarTest {
         compose.onAllNodesWithText(text(R.string.not_saved_one, expected)).assertCountEquals(1)
     }
 
+    /** The first of them, after the second was written. */
+    private fun noted(
+        first: UnsavedLog,
+        second: UnsavedLog,
+    ) = UnsavedLogs(listOf(first)).noted(second.copy(id = "second")).logs.first()
+
     private val dinner = "Dinner ${day(date)}"
     private val given = "$dinner, given ${time(LocalTime.of(17, 2))}"
 
@@ -125,6 +131,8 @@ class UnsavedBarTest {
         assertSaid("Ada: $given", log(part, dogName = "Ada"))
         assertSaid("$dinner: Eaten: about half", log(meal(listOf("entries", "ann", "eatenPercent") to 50)))
         assertSaid("Undone: $given", log(meal(listOf("entries", "ann", "deletedAt") to now)))
+        val undo = meal(listOf("entries", "ann", "deletedAt") to now)
+        assertSaid("Undone: $given", noted(log(part), log(undo)))
         assertSaid("Corrected: $given", log(meal(listOf("entries", "ann", "doneBy") to "bo")))
         val same = Resolution(Resolution.Answer.SAME, setOf(entry.covered), "ann", at)
         assertSaid("$dinner: ${text(R.string.same_meal)}", log(meal(listOf("resolution") to same.fields())))
@@ -137,6 +145,7 @@ class UnsavedBarTest {
         assertSaid("$kilos: ${text(R.string.do_not_use_weight)}", log(refused))
         val deleted = changed("dog/weights/w", known, weight.copy(deleted = true).fields("ann", now))
         assertSaid("Deleted weight: $kilos", log(deleted))
+        assertSaid("Deleted weight: $kilos", noted(log(new("dog/weights/w", known)), log(deleted)))
 
         val dry = Samples.dry.fields(now)
         assertSaid("New food: Dry test", log(new("dog/foods/dry", dry)))
@@ -193,7 +202,7 @@ class UnsavedBarTest {
         unsaved = Unsaved(UnsavedLogs(listOf(lost.copy(state = State.AGAIN))).told("ann"))
         assertShown(R.string.is_sent_again, 1)
         assertShown(R.string.try_again, 0)
-        assertShown(R.string.remove_from_list, 1)
+        assertShown(R.string.remove_from_list, 0)
         unsaved = Unsaved(UnsavedLogs(listOf(lost.copy(state = State.SENT))).told(null))
         assertShown(R.string.not_saved_signed_out, 1)
         assertShown(R.string.try_again, 0)

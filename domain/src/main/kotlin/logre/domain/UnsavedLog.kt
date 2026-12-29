@@ -22,7 +22,7 @@ data class NotedWrite(
     val earlier: List<Map<String, Any?>?> = emptyList(),
     /** When each of the documents that this one was judged together with was last changed, by path. */
     val beside: Map<String, Instant>? = null,
-    /** Written again on this phone since, so they say nothing about whether this write arrived. */
+    /** They have the value that this phone gave them later, so they say nothing about whether this write arrived. */
     val replaced: Set<FieldPath> = emptySet(),
 ) {
     enum class Kind {
@@ -108,10 +108,22 @@ data class NotedWrite(
     /** The documents that must be as they were for this to be written once more. */
     internal val buildsOn: Set<String> get() = beside.orEmpty().keys + path
 
+    /**
+     * Leaves out what [newer] has written again, so that trying again can't bring it back. A new document or part has
+     * to be whole, and takes the newer values instead.
+     */
     internal fun replacedBy(newer: NotedWrite): NotedWrite {
         if (newer.path != path) return this
-        val again = leaves.keys.filter { leaf -> newer.fields.keys.any { leaf.take(it.size) == it } }
-        return copy(replaced = replaced + again)
+        val news = newer.fields.filterKeys { it.singleOrNull() !in STAMP }
+        if (kind == Kind.CHANGE) return copy(fields = fields.filterKeys { own -> news.keys.none { own.isWithin(it) } })
+        val mine = news.filterKeys { new -> kind == Kind.NEW || fields.keys.any { new.isWithin(it) } }
+        val document = mine.entries.fold(copy(before = null).after) { all, (path, value) -> all.with(path, value) }
+        val whole =
+            if (kind == Kind.NEW) document.mapKeys { listOf(it.key) } else fields.mapValues { document.at(it.key) }
+        val new = copy(fields = whole)
+        return new.copy(
+            replaced = replaced + new.leaves.keys.filter { leaf -> mine.keys.any { leaf.isWithin(it) } },
+        )
     }
 
     /** [older] was sent before this, and may still be refused. */
@@ -168,6 +180,8 @@ data class NotedWrite(
         val FOLLOW_THE_WEIGHT = setOf("amount", "lifeStage", "adultWeight")
     }
 }
+
+private fun FieldPath.isWithin(outer: FieldPath) = take(outer.size) == outer
 
 private fun Map<String, Any?>?.at(path: FieldPath): Any? =
     path.fold(this as Any?) { value, key -> (value as? Map<*, *>)?.get(key) }
@@ -274,8 +288,9 @@ data class UnsavedLogs(
         val older =
             logs
                 .map { old ->
-                    old.copy(writes = log.writes.fold(old.writes) { all, new -> all.map { it.replacedBy(new) } })
-                }.filterNot { old -> old.writes.all { it.isReplaced } }
+                    val writes = log.writes.fold(old.writes) { all, new -> all.map { it.replacedBy(new) } }
+                    old.copy(writes = writes.filterNot { it.isReplaced })
+                }.filterNot { it.writes.isEmpty() }
         return copy(logs = older + new)
     }
 

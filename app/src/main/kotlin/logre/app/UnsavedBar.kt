@@ -114,7 +114,9 @@ private fun Unsaved(
             if (told.reason == ToldLog.Reason.LOST) {
                 OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
             }
-            TextButton(onClick = onForget) { Text(stringResource(R.string.remove_from_list)) }
+            if (told.reason != ToldLog.Reason.SENT_AGAIN) {
+                TextButton(onClick = onForget) { Text(stringResource(R.string.remove_from_list)) }
+            }
         }
     }
 }

@@ -271,6 +271,8 @@ Ties go to the newest `createdAt`, then the ID.
 
 The other weights and settings are read just before the transaction, because a transaction can't run a query on a phone. A weight that is stored in that moment isn't seen. That is accepted for v1.
 
+It never sends a value that this phone has changed since. A field that was written again is left out of a change. A new document or a meal entry has to be whole, so it gets the newest values instead. The list describes what would be sent.
+
 Lost logs that it builds on go first, such as the meal behind a note about leftovers. Weights and settings are stamped with the new time, so that Today tells the others about changed food. When the dog was weighed or fed stays as it was.
 
 **When this phone was removed.** Only the server's own record of the member, with the status `removed`, counts as proof. A refusal, a full disk, no connection or a lost sign-in never does. The logs are then marked as lost, and Firestore's copy is cleared the next time the app starts, because Firestore can't clear it while in use. Nothing is cleared while a log is still waiting. If clearing fails, the next start tries again. The list of lost logs stays until the person removes them from it.
