@@ -152,6 +152,7 @@ class NotedWrites(
                 try {
                     saved.change { it.noted(log) }
                 } catch (e: IOException) {
+                    if (log.isAboutMeal) saved.keepUnwritten(log)
                     throw NotNotedException(e)
                 }
                 batch.isNoted = true
