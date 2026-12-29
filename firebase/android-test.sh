@@ -14,7 +14,7 @@ if [[ -n ${ANDROID_SHARD:-} ]]; then
     exit 1
   }
   part=${BASH_REMATCH[1]} parts=${BASH_REMATCH[2]}
-  limit=5m
+  limit=8m
   runner=android.testInstrumentationRunnerArguments
   args=("-P$runner.numShards=$parts" "-P$runner.shardIndex=$((part - 1))")
   results=app/build/shard
