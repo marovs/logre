@@ -57,8 +57,8 @@ class LateChangesTest {
     ) {
         val clock = TestClock(start)
         val dogs = FakeDogs(clock).apply { records.value = listOf(fedPuppy("Ada", today)) }
-        val dog = DogViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
-        val food = FoodViewModel(FakeSessions(session), dogs, clock, SavedStateHandle())
+        val dog = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
+        val food = FoodViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
         val record get() = dogs.records.value.single()
 
         init {

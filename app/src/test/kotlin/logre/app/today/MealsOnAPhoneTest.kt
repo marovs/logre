@@ -38,6 +38,8 @@ import logre.app.Samples
 import logre.app.recordingActions
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
+import logre.domain.contact.Contact
+import logre.domain.contact.LastContact
 import logre.domain.dog.DogRecord
 import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
@@ -334,9 +336,20 @@ class MealsOnAPhoneTest {
     @Test
     fun nothingMovesWhateverTheStatusSays() {
         val empty = day()
+        val lasts = listOf("28T22:48", "27T22:48", "26T22:48", "05T09:05").map { Instant.parse("2026-12-$it:00Z") }
+        val inMay = LastContact.At(Instant.parse("2026-05-28T22:48:00Z"))
+        val contacts =
+            (lasts.map { LastContact.At(it) } + inMay + LastContact.Never + LastContact.Unknown)
+                .flatMap { listOf(Contact.NotUpToDate(it), Contact.Checking(it)) }
         val states =
-            lunches.values.map { day(it) }.flatMap { listOf(it, it.copy(current = false), it.copy(sent = false)) } +
-                empty.copy(sent = false, current = false) +
+            contacts.flatMap { listOf(empty.copy(contact = it), empty.copy(contact = it, sent = false)) } +
+                lunches.values
+                    .map {
+                        day(
+                            it,
+                        )
+                    }.flatMap { listOf(it, it.copy(contact = Samples.outOfDate), it.copy(sent = false)) } +
+                empty.copy(sent = false, contact = Samples.outOfDate) +
                 day(
                     log("a", "07:05", "ann"),
                     log("b", "07:05", "bo").run {
@@ -345,9 +358,9 @@ class MealsOnAPhoneTest {
                                 entries + log("b", "22:48", "kari").entries,
                         )
                     },
-                ).copy(current = false, sent = false)
+                ).copy(contact = Samples.outOfDate, sent = false)
         show()
-        for (toScale in listOf(1f, 2f)) {
+        for (toScale in listOf(1f, 1.3f, 1.5f, 1.8f, 2f)) {
             for (toWidth in listOf(360, 411)) {
                 fontScale = toScale
                 width = toWidth
@@ -401,6 +414,39 @@ class MealsOnAPhoneTest {
         width = 360
         show()
         assertOnScreen(R.string.breakfast)
+    }
+
+    /** Here the clock with twelve hours takes more room. */
+    @Config(qualifiers = "+en")
+    @Test
+    fun theFirstMealCanBeLoggedWithoutScrollingWithTheLargestTextInEnglish() {
+        state = day().run { copy(names = names - "kari") }
+        theFirstMealCanBeLoggedWithoutScrollingWithTheLargestText()
+    }
+
+    /** The month ends in a full stop here, and so does the sentence. */
+    @Test
+    fun theLargestTextStillSaysThatOthersMayHaveFedTheDogAndSinceWhen() {
+        fontScale = 2f
+        width = 360
+        show()
+        val says =
+            mapOf(
+                "28T14:02" to "Andre kan ha gitt mat siden 14:02.",
+                "27T14:02" to "Andre kan ha gitt mat siden i går.",
+                "26T14:02" to "Andre kan ha gitt mat siden 26. des.",
+            )
+        for ((last, expected) in says) {
+            val since = LastContact.At(Instant.parse("2026-12-$last:00Z"))
+            state = day().copy(contact = Contact.NotUpToDate(since))
+            compose.onAllNodesWithText(expected).assertCountEquals(1)
+            state = state.copy(sent = false)
+            compose.onAllNodesWithText("$expected Ikke sendt.").assertCountEquals(1)
+        }
+        for (last in listOf(LastContact.Never, LastContact.Unknown)) {
+            state = day().copy(contact = Contact.NotUpToDate(last))
+            compose.onAllNodesWithText("Andre kan ha gitt mat.").assertCountEquals(1)
+        }
     }
 
     /** TalkBack goes by the index before the place. */

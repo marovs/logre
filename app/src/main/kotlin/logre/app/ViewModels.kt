@@ -35,12 +35,12 @@ internal object ViewModels {
 
     val dogs =
         viewModelFactory {
-            initializer { DogViewModel(app.sessions, app.dogs, app.clock, createSavedStateHandle()) }
+            initializer { DogViewModel(app.sessions, app.dogs, app.contacts, app.clock, createSavedStateHandle()) }
         }
 
     val food =
         viewModelFactory {
-            initializer { FoodViewModel(app.sessions, app.dogs, app.clock, createSavedStateHandle()) }
+            initializer { FoodViewModel(app.sessions, app.dogs, app.contacts, app.clock, createSavedStateHandle()) }
         }
 
     val household =

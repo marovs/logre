@@ -10,6 +10,8 @@ import logre.app.today.ShownDay
 import logre.app.today.TodayActions
 import logre.app.today.TodayState
 import logre.app.today.at
+import logre.domain.contact.Contact
+import logre.domain.contact.LastContact
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
@@ -43,6 +45,8 @@ import java.time.ZoneOffset
 
 /** A made-up puppy of 14 weeks with dry and wet food and three meals. */
 object Samples {
+    val outOfDate = Contact.NotUpToDate(LastContact.Unknown)
+
     val dry = Food("dry", "Dry test", FoodKind.DRY, 3_800)
     val wet = Food("wet", "Wet test", FoodKind.WET, 900)
     val dryAndWet = FoodMix(listOf(FoodPart("dry", 70), FoodPart("wet", 30)))
@@ -92,7 +96,7 @@ object Samples {
             names = mapOf("ann" to "Ann", "bo" to "Bo"),
             active = listOf("ann", "bo"),
             sent = true,
-            current = true,
+            contact = Contact.UpToDate,
             incomplete = false,
         )
     }

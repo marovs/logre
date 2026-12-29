@@ -2,7 +2,6 @@ package logre.app.today
 
 import logre.app.data.Session
 import logre.domain.contact.Contact
-import logre.domain.contact.LastContact
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
@@ -132,12 +131,12 @@ sealed interface TodayState {
         /** By user ID. Those who can feed the dog now. */
         val active: List<String>,
         val sent: Boolean,
-        /** Everything was read from the server. Otherwise something may be missing or out of date. */
-        val current: Boolean,
+        val contact: Contact,
         val incomplete: Boolean,
-        /** The same as [current], and since when not. */
-        val contact: Contact = if (current) Contact.UpToDate else Contact.NotUpToDate(LastContact.Unknown),
-    ) : TodayState
+    ) : TodayState {
+        /** Everything was read from the server. Otherwise something may be missing or out of date. */
+        val current: Boolean get() = contact == Contact.UpToDate
+    }
 }
 
 /** A log names the dog and the meal it was made for, also if the screen has moved on by then. */

@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -24,17 +21,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
+import logre.app.ui.ContactLine
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
-import logre.app.ui.GuardedColumn
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreCard
 import logre.app.ui.LostAccess
 import logre.app.ui.Message
 import logre.app.ui.MessageKind
 import logre.app.ui.NoDogYet
+import logre.app.ui.PageWithContact
 import logre.app.ui.Small
-import logre.app.ui.SyncLines
 import logre.app.ui.TitleBar
 import logre.app.ui.age
 import logre.app.ui.day
@@ -91,13 +88,9 @@ fun DogContent(
 ) {
     val shown = (state as? DogState.Ready)?.shown
     Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack) }) { padding ->
-        GuardedColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        PageWithContact(
+            Modifier.padding(padding),
+            line = { if (state is DogState.Ready) Line(state) },
         ) {
             if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)
             when (state) {
@@ -136,9 +129,11 @@ fun DogContent(
 }
 
 @Composable
+private fun Line(state: DogState.Ready) = ContactLine(state.contact, state.sent, state.today, state.session.timeZone)
+
+@Composable
 private fun Trust(state: DogState.Ready) {
     if (state.incomplete) Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
-    SyncLines(state.sent, state.current)
 }
 
 @Composable

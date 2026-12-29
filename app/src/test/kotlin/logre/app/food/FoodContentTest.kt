@@ -17,6 +17,7 @@ import logre.app.R
 import logre.app.data.Session
 import logre.app.fedPuppy
 import logre.app.ui.LogreTheme
+import logre.domain.contact.Contact
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
@@ -90,7 +91,7 @@ class FoodContentTest {
         record,
         today,
         sent = true,
-        current = true,
+        contact = Contact.UpToDate,
         undoable = record.undoable(today, at),
     )
 

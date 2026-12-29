@@ -3,16 +3,15 @@ package logre.app.today
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import logre.app.R
+import logre.app.ui.LONG_TIME
+import logre.app.ui.Others
 import logre.app.ui.Status
-import logre.app.ui.StatusKind
-import logre.app.ui.shortDay
+import logre.app.ui.allContactTexts
+import logre.app.ui.contactText
+import logre.app.ui.longTimes
+import logre.app.ui.onDay
+import logre.app.ui.statusKind
 import logre.app.ui.time
-import logre.domain.meal.MealEntry
-import java.time.LocalDate
-import java.time.LocalTime
-
-/** As long as a time gets, also where the clock has twelve hours. */
-internal val LONG_TIME: LocalTime = LocalTime.of(22, 48)
 
 private const val LONGEST_NAME = 16
 
@@ -24,28 +23,25 @@ internal fun status(
 ): Status {
     val isCertain = state.current && !state.incomplete && !shown.lastFed.mayBeLater
     return Status(
-        statusKind(state.sent, state.current),
+        statusKind(state.contact, state.sent),
         lastFed(state, shown, isCertain),
-        help(state.sent, state.current),
+        contactText(state.contact, state.sent, Others.FED, shown.date, state.session.timeZone),
     )
 }
 
 /** Everything the status can say, for its height. */
 @Composable
-internal fun allStatuses(
-    state: TodayState.Ready,
-    shown: ShownDay,
-): List<Status> {
-    val times = listOf(stringResource(R.string.yesterday_at, time(LONG_TIME)), onDay(shown.date, LONG_TIME))
+internal fun allStatuses(state: TodayState.Ready): List<Status> {
+    val times = longTimes()
     val either = stringResource(R.string.yesterday_at, eitherOf(listOf(time(LONG_TIME), time(LONG_TIME))))
     val titles =
         listOf(true, false).flatMap { isCertain ->
             val byName = peopleToName(state).flatMap { name -> times.map { fedAt(it, name, isCertain) } }
             byName + fedAt(either, null, isCertain) + stringResource(noMeals(isCertain))
         }
-    val kinds = listOf(true, false).flatMap { sent -> listOf(true, false).map { sent to it } }
-    return titles.map { Status(StatusKind.UP_TO_DATE, it, help(sent = true, current = true)) } +
-        kinds.map { (sent, current) -> Status(statusKind(sent, current), titles.first(), help(sent, current)) }
+    val texts = allContactTexts(Others.FED)
+    return titles.map { Status(texts.first().first, it, texts.first().second) } +
+        texts.map { (kind, text) -> Status(kind, titles.first(), text) }
 }
 
 /** The names that a log can have, also before the phone has read who somebody is. */
@@ -58,25 +54,6 @@ internal fun peopleToName(state: TodayState.Ready): List<String> =
 internal fun shortened(name: String) =
     if (name.length <= LONGEST_NAME) name else name.take(LONGEST_NAME - 1).trimEnd() + "…"
 
-internal fun statusKind(
-    sent: Boolean,
-    current: Boolean,
-) = when {
-    !current -> StatusKind.CHECKING
-    !sent -> StatusKind.NOT_SENT
-    else -> StatusKind.UP_TO_DATE
-}
-
-@Composable
-private fun help(
-    sent: Boolean,
-    current: Boolean,
-): String {
-    val old = if (current) null else stringResource(R.string.not_current)
-    val waiting = if (sent) null else stringResource(R.string.not_synced)
-    return listOfNotNull(old, waiting).joinToString(" ").ifEmpty { stringResource(R.string.up_to_date) }
-}
-
 private fun noMeals(isCertain: Boolean) = if (isCertain) R.string.no_meals_logged else R.string.no_meals_known
 
 /** Names nobody when several logs could be the last one. */
@@ -88,7 +65,7 @@ private fun lastFed(
 ): String {
     val times =
         shown.lastFed.possible
-            .map { whenFed(state, shown.date, it) }
+            .map { onDay(it.at, shown.date, state.session.timeZone) }
             .distinct()
     val name = shown.lastFed.entry?.let { shortened(person(state, it.doneBy)) }
     return if (times.isEmpty()) stringResource(noMeals(isCertain)) else fedAt(eitherOf(times), name, isCertain)
@@ -109,23 +86,3 @@ private fun fedAt(
     } else {
         stringResource(if (isCertain) R.string.last_fed else R.string.last_known, time, name)
     }
-
-@Composable
-private fun whenFed(
-    state: TodayState.Ready,
-    today: LocalDate,
-    entry: MealEntry,
-): String {
-    val at = entry.at.atZone(state.session.timeZone)
-    return when (at.toLocalDate()) {
-        today -> time(at.toLocalTime())
-        today.minusDays(1) -> stringResource(R.string.yesterday_at, time(at.toLocalTime()))
-        else -> onDay(at.toLocalDate(), at.toLocalTime())
-    }
-}
-
-@Composable
-private fun onDay(
-    date: LocalDate,
-    time: LocalTime,
-) = stringResource(R.string.name_and_day, shortDay(date), time(time))

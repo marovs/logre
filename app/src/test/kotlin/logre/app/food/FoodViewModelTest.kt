@@ -7,16 +7,22 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import logre.app.FakeContacts
 import logre.app.FakeDogs
 import logre.app.FakeSessions
 import logre.app.TestClock
 import logre.app.data.NotNotedException
 import logre.app.data.Session
 import logre.app.fedPuppy
+import logre.domain.contact.Contact
+import logre.domain.contact.ContactWatch
+import logre.domain.contact.LastContact
+import logre.domain.contact.Remembered
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
@@ -72,10 +78,12 @@ class FoodViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        FoodViewModel(FakeSessions(session), dogs, clock, saved).also { viewModel ->
+        FoodViewModel(FakeSessions(session), dogs, contacts().follow(), clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
+
+    private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }
 
     private fun record(dogId: String = "Ada") = dogs.records.value.first { it.dog.id == dogId }
 
@@ -401,5 +409,44 @@ class FoodViewModelTest {
             viewModel.save(AmountDraft(AmountKind.MORE, "5"))
             assertEquals(Amount.Calculated(5), record().amount)
             assertNull(viewModel.form.value)
+        }
+
+    /** This page doesn't read the meals, so its time would be too new for Today. */
+    @Test
+    fun `the page says when Today was last up to date, and leaves that time alone`() =
+        runTest {
+            val phone = contacts()
+            phone.stored.value = Remembered(mapOf("Ada" to phone.now()))
+            val stored = phone.stored.value
+            val opened = clock.now
+            clock.now = opened.plusSeconds(600)
+            advanceTimeBy(600_000)
+            val viewModel = FoodViewModel(FakeSessions(session), dogs, phone.follow(), clock, saved)
+            backgroundScope.launch { viewModel.state.collect {} }
+
+            fun contact() = assertIs<FoodState.Ready>(viewModel.state.value).contact
+            for (read in listOf(dogs.isCurrent, dogs.isListCurrent)) {
+                read.value = true
+                runCurrent()
+                assertEquals(Contact.UpToDate, contact())
+                read.value = false
+                runCurrent()
+                assertIs<Contact.Checking>(contact())
+                clock.now += ContactWatch.PATIENCE
+                advanceTimeBy(ContactWatch.PATIENCE.toMillis())
+                runCurrent()
+                assertIs<Contact.NotUpToDate>(contact())
+                read.value = true
+            }
+            assertEquals(stored, phone.stored.value)
+            assertEquals(0, phone.saves)
+            dogs.isCurrent.value = false
+            val other = FoodViewModel(FakeSessions(session), dogs, phone.follow(), clock, saved)
+            backgroundScope.launch { other.state.collect {} }
+            runCurrent()
+            assertEquals(
+                Contact.Checking(LastContact.At(opened)),
+                assertIs<FoodState.Ready>(other.state.value).contact,
+            )
         }
 }

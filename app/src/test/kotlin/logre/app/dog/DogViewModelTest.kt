@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import logre.app.FakeContacts
 import logre.app.FakeDogs
 import logre.app.FakeSessions
 import logre.app.TestClock
@@ -21,6 +22,10 @@ import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.fedPuppy
+import logre.domain.contact.Contact
+import logre.domain.contact.ContactWatch
+import logre.domain.contact.LastContact
+import logre.domain.contact.Remembered
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
@@ -65,10 +70,12 @@ class DogViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open(): DogViewModel =
-        DogViewModel(FakeSessions(session), dogs, clock, saved).also { viewModel ->
+        DogViewModel(FakeSessions(session), dogs, contacts().follow(), clock, saved).also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
+
+    private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }
 
     private fun DogViewModel.ready() = assertIs<DogState.Ready>(state.value)
 
@@ -375,7 +382,7 @@ class DogViewModelTest {
                 object : Sessions {
                     override suspend fun open() = session
                 }
-            val viewModel = DogViewModel(FakeSessions(session), dogs, clock, saved)
+            val viewModel = DogViewModel(FakeSessions(session), dogs, contacts().follow(), clock, saved)
             val seen = mutableListOf<DogState>()
             val first = backgroundScope.launch { viewModel.state.collect { seen += it } }
             runCurrent()
@@ -483,5 +490,45 @@ class DogViewModelTest {
             runCurrent()
             val edit = dogs.edits.single()
             assertEquals("new" to "new", edit.usedBefore?.id to edit.usedAfter?.id)
+        }
+
+    /** This page doesn't read the meals, so its time would be too new for Today. */
+    @Test
+    fun `the page says when Today was last up to date, and leaves that time alone`() =
+        runTest {
+            dogs.records.value = listOf(fedPuppy("Ada", today))
+            val phone = contacts()
+            phone.stored.value = Remembered(mapOf("Ada" to phone.now()))
+            val stored = phone.stored.value
+            val opened = clock.now
+            clock.now = opened.plusSeconds(600)
+            advanceTimeBy(600_000)
+            val viewModel = DogViewModel(FakeSessions(session), dogs, phone.follow(), clock, saved)
+            backgroundScope.launch { viewModel.state.collect {} }
+
+            fun contact() = assertIs<DogState.Ready>(viewModel.state.value).contact
+            for (read in listOf(dogs.isCurrent, dogs.isListCurrent)) {
+                read.value = true
+                runCurrent()
+                assertEquals(Contact.UpToDate, contact())
+                read.value = false
+                runCurrent()
+                assertIs<Contact.Checking>(contact())
+                clock.now += ContactWatch.PATIENCE
+                advanceTimeBy(ContactWatch.PATIENCE.toMillis())
+                runCurrent()
+                assertIs<Contact.NotUpToDate>(contact())
+                read.value = true
+            }
+            assertEquals(stored, phone.stored.value)
+            assertEquals(0, phone.saves)
+            dogs.isCurrent.value = false
+            val other = DogViewModel(FakeSessions(session), dogs, phone.follow(), clock, saved)
+            backgroundScope.launch { other.state.collect {} }
+            runCurrent()
+            assertEquals(
+                Contact.Checking(LastContact.At(opened)),
+                assertIs<DogState.Ready>(other.state.value).contact,
+            )
         }
 }

@@ -351,6 +351,8 @@ The last two have the time of last contact, *never*, or *unknown*. When in doubt
 
 **What is stored,** for each household and dog: `at`, `sinceStart` in milliseconds and `start`. For each dog, because the meals of a dog that nobody has looked at for a while are older than those of the one on the screen. It is saved when contact is made or lost, when Today closes, and once a minute in between, since Android may end the app at any time. It can then be 2.5 minutes too old. Saving never holds up the screen, and what can't be saved leaves an older time. When something stored can't be read, the phone remembers that, and a dog without a time is *unknown* and not *never*.
 
+Only Today stores a time. The pages for the dog and the food follow their own reads and show the time that Today stored, but never store one: they don't read the meals, so their time would be too new for Today.
+
 It is cleared for all households right before Firestore's copy, in the same start. If the app is ended in between, the time is gone and the copy is cleared the next time, never the other way around.
 
 ## When two phones disagree
