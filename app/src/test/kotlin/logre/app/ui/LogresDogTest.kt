@@ -111,7 +111,7 @@ class LogresDogTest {
 
     @Test
     fun itWagsInAButton() {
-        show { LogresDogInButton(20.dp) }
+        show { LogresDogInButton(20.dp, Color.Black) }
         assertTrue(picturesFor(SECOND).toSet().size > 5)
     }
 
@@ -123,7 +123,7 @@ class LogresDogTest {
     fun theTailIsNeverCutOffInDarkMode() = assertNothingIsCutOff { LogresDog(Wag.WHILE_SHOWN, 200.dp) }
 
     @Test
-    fun theTailIsNeverCutOffInAButton() = assertNothingIsCutOff { LogresDogInButton(200.dp) }
+    fun theTailIsNeverCutOffInAButton() = assertNothingIsCutOff { LogresDogInButton(200.dp, Color.Black) }
 
     private fun assertNothingIsCutOff(dog: @Composable () -> Unit) {
         show(dog)

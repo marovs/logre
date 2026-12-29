@@ -2,7 +2,6 @@ package logre.app.ui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -169,12 +168,14 @@ internal fun WholePage(
     title: String,
     text: String,
     modifier: Modifier = Modifier,
+    hasLogresDog: Boolean = false,
     buttons: @Composable ColumnScope.() -> Unit,
 ) = Column(
     modifier.fillMaxWidth().padding(LogreTheme.spacing.xl),
     verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
+    if (hasLogresDog) DogOnPage()
     Text(
         title,
         Modifier.semantics { heading() },
@@ -185,9 +186,18 @@ internal fun WholePage(
     buttons()
 }
 
+/** [hasLogresDog] only when nothing on the page is a warning. */
 @Composable
-internal fun LoadingPage(modifier: Modifier = Modifier) =
-    Box(modifier.fillMaxWidth().padding(LogreTheme.spacing.xl), contentAlignment = Alignment.Center) { Loading() }
+internal fun NoDogYet(
+    hasLogresDog: Boolean,
+    onAdd: () -> Unit,
+) = WholePage(
+    stringResource(R.string.no_dog_yet),
+    stringResource(R.string.no_dog_yet_help),
+    hasLogresDog = hasLogresDog,
+) {
+    LogreButton(stringResource(R.string.add_dog), onAdd, kind = ButtonKind.FILLED, isLarge = true)
+}
 
 @Composable
 internal fun Section(

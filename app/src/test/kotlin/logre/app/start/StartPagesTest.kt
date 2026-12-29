@@ -1,0 +1,99 @@
+package logre.app.start
+
+import android.content.Context
+import android.graphics.drawable.InsetDrawable
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import logre.app.R
+import logre.app.ui.LOGRES_DOG
+import logre.app.ui.LogreTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.math.abs
+
+@RunWith(AndroidJUnit4::class)
+class StartPagesTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private fun show(page: @Composable () -> Unit) = compose.setContent { LogreTheme { page() } }
+
+    private fun text(
+        @StringRes id: Int,
+    ) = compose.onNodeWithText(context.getString(id))
+
+    private fun dogs() = compose.onAllNodesWithTag(LOGRES_DOG)
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun bothWaysInAreInSightOnASmallPhone() {
+        show { ChooseScreen {} }
+        dogs().assertCountEquals(1)
+        text(R.string.join_household).assertIsDisplayed()
+        text(R.string.found_household).assertIsDisplayed()
+    }
+
+    @Test
+    fun largeTextGetsTheRoomOfTheDog() {
+        RuntimeEnvironment.setFontScale(2f)
+        show { ChooseScreen {} }
+        dogs().assertCountEquals(0)
+    }
+
+    @Test
+    fun whoeverHasJoinedGoesOnWithOneTap() {
+        var taps = 0
+        show { JoinedScreen { taps++ } }
+        dogs().assertCountEquals(1)
+        text(R.string.joined).assertIsDisplayed()
+        text(R.string.go_to_today).performClick()
+        assertEquals(1, taps)
+    }
+
+    @Test
+    fun aButtonThatWorksHasTheDogInItAndCannotBeTapped() {
+        show { FoundScreen("Ann", null, isWorking = true, {}, {}) }
+        text(R.string.found_now).assertIsNotEnabled()
+        compose.onAllNodesWithTag(LOGRES_DOG, useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    /** Android draws the start picture 288 dp wide, in the middle. */
+    @Test
+    fun theDogStandsWhereTheStartPictureHadIt() {
+        val picture = context.getDrawable(R.drawable.start_dog) as InsetDrawable
+        picture.setBounds(0, 0, 28_800, 28_800)
+        val before = checkNotNull(picture.drawable).bounds
+        show { StartLoading() }
+        val page = compose.onRoot().getUnclippedBoundsInRoot()
+        val dog = compose.onNodeWithTag(LOGRES_DOG).getUnclippedBoundsInRoot()
+        val pairs =
+            listOf(
+                before.width() / 100f to dog.width.value,
+                before.height() / 100f to dog.height.value,
+                before.left / 100f - 144 to (dog.left - page.width / 2).value,
+                before.top / 100f - 144 to (dog.top - page.height / 2).value,
+            )
+        assertEquals(emptyList<Any>(), pairs.filter { (expected, actual) -> abs(expected - actual) > 1 })
+        text(R.string.loading).assertIsDisplayed()
+    }
+}

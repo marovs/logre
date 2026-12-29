@@ -1,9 +1,13 @@
 package logre.app.start
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -27,12 +33,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.data.SavedHousehold
+import logre.app.ui.ButtonKind
+import logre.app.ui.DogOnPage
 import logre.app.ui.Failed
 import logre.app.ui.Field
 import logre.app.ui.Form
 import logre.app.ui.HiddenAmongRecentApps
-import logre.app.ui.Loading
-import logre.app.ui.LoadingPage
+import logre.app.ui.LoadingWord
+import logre.app.ui.LogreButton
+import logre.app.ui.LogresDog
+import logre.app.ui.Wag
+import logre.app.ui.WholePage
 import logre.domain.household.InviteCode
 import logre.domain.household.personName
 
@@ -58,8 +69,9 @@ fun StartScreen(
                     viewModel::readAgain,
                 )
             }
-        household == null -> Plain { LoadingPage() }
+        household == null -> StartLoading()
         step == StartStep.JOIN -> JoinScreen(name, problem, isWorking, viewModel::join, viewModel::close)
+        step == StartStep.JOINED && present != null -> JoinedScreen(viewModel::close)
         present != null -> key(present) { content(present) }
         step == StartStep.FOUND -> FoundScreen(name, problem, isWorking, viewModel::found, viewModel::close)
         else -> ChooseScreen(viewModel::open)
@@ -67,7 +79,7 @@ fun StartScreen(
 }
 
 @Composable
-private fun Plain(content: @Composable () -> Unit) =
+private fun Plain(content: @Composable ColumnScope.() -> Unit) =
     Scaffold { padding ->
         Column(
             Modifier
@@ -82,6 +94,7 @@ private fun Plain(content: @Composable () -> Unit) =
 @Composable
 fun ChooseScreen(onChoose: (StartStep) -> Unit) =
     Plain {
+        Box(Modifier.align(Alignment.CenterHorizontally)) { DogOnPage() }
         Text(stringResource(R.string.welcome), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.welcome_help))
         Text(stringResource(R.string.join_first_help))
@@ -90,6 +103,27 @@ fun ChooseScreen(onChoose: (StartStep) -> Unit) =
         }
         OutlinedButton(onClick = { onChoose(StartStep.FOUND) }, Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.found_household))
+        }
+    }
+
+/** Shown once, so that the person sees that it worked. */
+@Composable
+internal fun JoinedScreen(onGoOn: () -> Unit) {
+    BackHandler(onBack = onGoOn)
+    Plain {
+        WholePage(stringResource(R.string.joined), stringResource(R.string.joined_help), hasLogresDog = true) {
+            LogreButton(stringResource(R.string.go_to_today), onGoOn, kind = ButtonKind.FILLED, isLarge = true)
+        }
+    }
+}
+
+/** The dog of the start picture, in the same place, so that it only seems to start wagging. */
+@Composable
+internal fun StartLoading() =
+    Surface(Modifier.fillMaxSize()) {
+        Box(contentAlignment = Alignment.Center) {
+            LogresDog(Wag.WHILE_SHOWN, 191.dp, Modifier.offset((-13).dp, (-12).dp))
+            Box(Modifier.offset(y = 120.dp)) { LoadingWord() }
         }
     }
 
@@ -171,6 +205,5 @@ private fun Attempt(
     onStart: () -> Unit,
 ) {
     if (problem != null) Text(stringResource(problem), color = MaterialTheme.colorScheme.error)
-    Button(enabled = !isWorking, onClick = onStart) { Text(label) }
-    if (isWorking) Loading()
+    LogreButton(label, onStart, kind = ButtonKind.FILLED, isSaving = isWorking)
 }

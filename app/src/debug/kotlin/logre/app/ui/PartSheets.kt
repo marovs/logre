@@ -294,9 +294,8 @@ private fun WholePages() =
     Surface {
         Column {
             LoadingPage()
-            WholePage(stringResource(R.string.sample_no_dog), stringResource(R.string.sample_no_dog_text)) {
-                LogreButton(stringResource(R.string.add_dog), {}, kind = ButtonKind.FILLED, isLarge = true)
-            }
+            NoDogYet(hasLogresDog = true) {}
+            Loading()
             Failed(stringResource(R.string.cannot_start), stringResource(R.string.cannot_start_help)) {}
             LostAccess({}, {})
         }

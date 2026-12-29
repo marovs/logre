@@ -41,7 +41,9 @@ sealed interface StartState {
     ) : StartState
 }
 
-enum class StartStep { FOUND, JOIN }
+enum class StartStep { FOUND, JOIN, JOINED }
+
+private const val FOUNDED_HERE = 0L
 
 /** Whether this phone has a household, and how it gets one. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -78,7 +80,7 @@ class StartViewModel(
                 .map { (it as? SavedHousehold.Present)?.joinedAt }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { if (it != null) close() }
+                .collect { if (it != null) open(if (it == FOUNDED_HERE) null else StartStep.JOINED) }
         }
     }
 

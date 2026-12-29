@@ -316,7 +316,7 @@ Rubik comes with the SIL Open Font License 1.1, and the icons with the Apache Li
 - At most one filled button on a page.
 - On a red or yellow field, outlined and text buttons take the field's own text colour, also for the edge. `primary` can't be read there.
 - At least 48 dp high, with 20 dp at the sides. *Save* and the main button of a page are 56 dp and as wide as the page. *Given* is at least 100 × 60 dp.
-- States: ordinary, off, and saving. *Off* is Material's own. *Saving* is off, with a 20 dp loader before the word, and never narrower than the ordinary button.
+- States: ordinary, off, and saving. *Off* is Material's own. *Saving* is off, with a 24 dp loader before the word, and never narrower than the ordinary button.
 - Text buttons on a card start in line with the text above, 20 dp apart, and are still 48 dp to touch.
 
 ### The parts
@@ -361,7 +361,7 @@ Three meals then fit on 411 × 914 dp with 15 dp to spare, and on 360 × 914 dp 
 
 ### The dog that wags its tail
 
-Logre has a dog of its own, since the name means to wag. It sits, it is black, and we drew it. The app icon and the start picture have it. Until the rest of #69 (a dog that wags its tail) is built, loading uses Material's own spinner in `primary`, and the other places are left without a picture.
+Logre has a dog of its own, since the name means to wag. It sits, it is black, and we drew it. `ui/LogresDog.kt` is the only place that draws it.
 
 | Colour | | For |
 |---|---|---|
@@ -378,9 +378,12 @@ They belong to the drawing and are not in the theme. Nothing else uses them.
 - **The start picture** is the dog on `surface`, light and dark, and it stands still. If it moved, Android would keep it for up to half a second even when the app is ready sooner, and nobody should wait for a tail.
 - **The icon** also has a version in one colour, for phones that give all icons the same colour.
 - **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet. Also on the first page, with *Start* and *Join a household*, on the page for somebody who has just joined, and in the weekly overview (#15) before there is a week to show.
-- **In a button** it is the whole dog in one colour, not only the tail.
+- **Loading a page:** 120 dp, with the word *Loading* under it, so that it is understood when the dog stands still. While the app starts, it is as large as in the start picture and in the same place, and only seems to start wagging. Beside something else on a page it is 40 dp, with the word after it.
+- **In a button** it is the whole dog in one colour, `onSurfaceVariant`, not only the tail. It is 24 dp.
+- **Elsewhere** it is 148 dp, above the title. When the text is larger than 1.3 times, the text gets the room instead.
+- **Somebody who has just joined** sees *You have joined* once, with the dog and a button to Today. Whoever starts a household goes straight to it.
 - **The wag** is a clear, happy swing, about three in two seconds. It runs for as long as something loads. Elsewhere it runs for about two seconds when the page opens, and then stops. Movement that isn't loading and lasts more than five seconds [must be possible to stop](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
-- **On Today** only when the phone is up to date and there are no messages. It stands in the space that the status line keeps anyway, so nothing moves. It isn't shown when the text is larger than 1.3 times.
+- **On Today** only when the phone is up to date and there are no messages. It stands in the space that the status line keeps anyway, so nothing moves.
 - **Never** beside a warning or a question, or where it could look like an answer to whether the dog has eaten.
 - It can't be tapped, and TalkBack doesn't read it. Loading is read as *Loading*. It stands still when animations are turned off.
 

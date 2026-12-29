@@ -5,7 +5,6 @@ import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -23,19 +22,25 @@ import androidx.compose.ui.graphics.vector.RenderVectorGroup
 import androidx.compose.ui.graphics.vector.VectorConfig
 import androidx.compose.ui.graphics.vector.VectorProperty
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import logre.app.R
 import kotlin.math.PI
 import kotlin.math.sin
 
-enum class Wag { WHILE_SHOWN, WHEN_OPENED }
+private const val LARGEST_TEXT = 1.3f
+internal const val LOGRES_DOG = "Logre's dog"
+
+internal enum class Wag { WHILE_SHOWN, WHEN_OPENED }
 
 /** Says nothing to TalkBack, so what it stands for must also be in words. */
 @Composable
-fun LogresDog(
+internal fun LogresDog(
     wag: Wag,
     size: Dp,
     modifier: Modifier = Modifier,
@@ -45,16 +50,22 @@ fun LogresDog(
     modifier = modifier.size(size),
 )
 
-/** In the colour of the words beside it. */
+/** Says hello when a page opens. Large text needs the room itself. */
 @Composable
-fun LogresDogInButton(
+internal fun DogOnPage() {
+    if (LocalDensity.current.fontScale <= LARGEST_TEXT) LogresDog(Wag.WHEN_OPENED, 148.dp)
+}
+
+@Composable
+internal fun LogresDogInButton(
     size: Dp,
+    color: Color,
     modifier: Modifier = Modifier,
 ) = WaggingDog(
     drawing = R.drawable.dog_button,
     wag = Wag.WHILE_SHOWN,
     modifier = modifier.size(size),
-    color = ColorFilter.tint(LocalContentColor.current),
+    color = ColorFilter.tint(color),
 )
 
 @Composable
@@ -78,7 +89,7 @@ private fun WaggingDog(
             tintBlendMode = BlendMode.SrcIn,
             autoMirror = false,
         ) { _, _ -> RenderVectorGroup(dog.root, turned) }
-    Image(painter, contentDescription = null, modifier, colorFilter = color)
+    Image(painter, contentDescription = null, modifier.testTag(LOGRES_DOG), colorFilter = color)
 }
 
 private class Turned(

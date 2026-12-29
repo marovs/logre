@@ -32,6 +32,7 @@ import logre.app.ui.LogreCard
 import logre.app.ui.LostAccess
 import logre.app.ui.Message
 import logre.app.ui.MessageKind
+import logre.app.ui.NoDogYet
 import logre.app.ui.Small
 import logre.app.ui.SyncLines
 import logre.app.ui.TitleBar
@@ -119,8 +120,10 @@ fun DogContent(
                     for (dog in state.coming) Small(stringResource(R.string.being_saved, dog.name))
                     when {
                         state.dogs.isEmpty() && state.coming.isNotEmpty() -> AddAnother(actions)
+                        state.dogs.isEmpty() && state.current ->
+                            NoDogYet(hasLogresDog = state.sent && !state.incomplete && !refused, actions::startAdding)
                         state.dogs.isEmpty() -> {
-                            Text(stringResource(if (state.current) R.string.no_dogs else R.string.no_dogs_here))
+                            Text(stringResource(R.string.no_dogs_here))
                             Button(onClick = actions::startAdding) { Text(stringResource(R.string.add_dog)) }
                         }
                         shown == null -> LoadingPage()
