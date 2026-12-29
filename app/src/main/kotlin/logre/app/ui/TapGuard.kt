@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 
@@ -128,11 +129,9 @@ private class Guard(
         if (at <= last - OLDEST_TOUCH) return false
         return at < last + millisToReact || cards?.isTooSoonBehind(at, millisToReact) == true
     }
-
-    private companion object {
-        const val OLDEST_TOUCH = 10_000L
-    }
 }
+
+private const val OLDEST_TOUCH = 10_000L
 
 /** A menu has a window of its own, so its place isn't measured in the list. */
 @Composable
@@ -153,14 +152,75 @@ internal fun Modifier.ignoresTapsForOthers(shown: Any? = null): Modifier {
     val cards = LocalCardList.current
     val guard = remember(cards) { Guard(cards, shown) }
     SideEffect { guard.shows(shown) }
+    return onGloballyPositioned(guard::placed).ignoresTaps(guard, guard::isTooSoon)
+}
+
+@Composable
+private fun Modifier.ignoresTaps(
+    guard: Any,
+    isTooSoon: (at: Long, millisToReact: Long) -> Boolean,
+): Modifier {
     val millisToReact by rememberUpdatedState(LocalMillisToReact.current)
-    return onGloballyPositioned(guard::placed).pointerInput(guard) {
+    return pointerInput(guard) {
         awaitPointerEventScope {
             while (true) {
                 for (change in awaitPointerEvent(PointerEventPass.Initial).changes) {
-                    if (change.changedToDown() && guard.isTooSoon(change.uptimeMillis, millisToReact)) change.consume()
+                    if (change.changedToDown() && isTooSoon(change.uptimeMillis, millisToReact)) change.consume()
                 }
             }
         }
     }
 }
+
+/** When the button at the bottom of a form last moved with the keyboard. */
+internal class KeyboardMoves {
+    private var bottom: Float? = null
+    private var movedAt: Long? = null
+    private var cameUpAt: Long? = null
+
+    fun placed(button: LayoutCoordinates) {
+        val now = button.positionInWindow().y + button.size.height
+        val before = bottom
+        bottom = now
+        if (before == null || now == before) return
+        movedAt = SystemClock.uptimeMillis()
+        if (now < before) cameUpAt = movedAt
+    }
+
+    fun isJustAfterMove(
+        at: Long,
+        millisToReact: Long,
+    ) = isJustAfter(movedAt, at, millisToReact)
+
+    fun isJustAfterComingUp(
+        at: Long,
+        millisToReact: Long,
+    ) = isJustAfter(cameUpAt, at, millisToReact)
+
+    private fun isJustAfter(
+        last: Long?,
+        at: Long,
+        millisToReact: Long,
+    ) = last != null && at > last - OLDEST_TOUCH && at < last + millisToReact
+}
+
+/** Null outside a form with a button that moves with the keyboard. */
+internal val LocalKeyboardMoves = staticCompositionLocalOf<KeyboardMoves?> { null }
+
+/**
+ * For every part that changes something, but not for text fields. In a form, it ignores a tap just after the button at
+ * the bottom has moved, because the tap may have been meant for that button.
+ */
+@Composable
+internal fun Modifier.ignoresTapsWhenKeyboardMoves(): Modifier {
+    val moves = LocalKeyboardMoves.current ?: return this
+    return ignoresTaps(moves, moves::isJustAfterMove)
+}
+
+/**
+ * For the button that moves. When it has come up, a tap may have been meant for what it now covers. When it has gone
+ * down, a tap on it counts, or somebody could think that they had saved.
+ */
+@Composable
+internal fun Modifier.movesWithKeyboard(moves: KeyboardMoves): Modifier =
+    onGloballyPositioned(moves::placed).ignoresTaps(moves, moves::isJustAfterComingUp)

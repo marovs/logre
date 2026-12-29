@@ -2,8 +2,6 @@ package logre.app.today
 
 import android.content.Context
 import android.os.SystemClock
-import android.view.InputDevice
-import android.view.MotionEvent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +12,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -27,11 +24,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.toSize
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import logre.app.R
 import logre.app.Samples
 import logre.app.data.Unsaved
 import logre.app.recordingActions
+import logre.app.touch
 import logre.app.ui.LocalMillisToReact
 import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
@@ -119,21 +116,6 @@ class TapGuardTest {
         @StringRes button: Int,
     ) = compose.onAllNodes(hasText(text(button)))
 
-    /** Events from the test rule carry its own clock, so only a real touch meets the guard. */
-    private fun touch(
-        point: Offset,
-        at: Long,
-    ) {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(at, at, action, point.x, point.y, 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            instrumentation.sendPointerSync(event)
-            event.recycle()
-        }
-        compose.waitForIdle()
-    }
-
     /** Makes the [change], and taps the [button] as if no time had passed since. Returns what that did. */
     private fun tapJustAfter(
         @StringRes button: Int,
@@ -158,7 +140,7 @@ class TapGuardTest {
         at: Long,
     ) {
         compose.waitForIdle()
-        touch(nodes(button)[index].fetchSemanticsNode().run { positionOnScreen + size.toSize().center }, at)
+        compose.touch(nodes(button)[index].fetchSemanticsNode().run { positionOnScreen + size.toSize().center }, at)
     }
 
     /** The same tap does nothing just after the [change], and what it says when the person has had time to look. */
@@ -291,7 +273,7 @@ class TapGuardTest {
             for (by in listOf("ann", "bo")) {
                 state = logged(given("a", by))
                 compose.waitForIdle()
-                touch(given, SystemClock.uptimeMillis())
+                compose.touch(given, SystemClock.uptimeMillis())
                 assertEquals("$by, text $scale", emptyList<String>(), calls)
             }
         }

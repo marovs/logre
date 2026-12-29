@@ -53,7 +53,7 @@ internal fun LogreButton(
     isOnColour: Boolean = false,
 ) {
     val isOn = isEnabled && !isSaving
-    val sized = modifier.heightIn(min = if (isLarge) 56.dp else 48.dp)
+    val sized = modifier.ignoresTapsWhenKeyboardMoves().heightIn(min = if (isLarge) 56.dp else 48.dp)
     val shape = LogreTheme.corners.button
     val padding = PaddingValues(horizontal = if (kind == ButtonKind.TEXT) 12.dp else 20.dp, vertical = 8.dp)
     val content: @Composable RowScope.() -> Unit = {
@@ -134,6 +134,7 @@ internal fun CardTextButton(
 ) = Box(
     modifier
         .clip(LogreTheme.corners.button)
+        .ignoresTapsWhenKeyboardMoves()
         .clickable(role = Role.Button, onClick = onClick)
         .defaultMinSize(48.dp, 48.dp),
     contentAlignment = Alignment.CenterStart,
@@ -168,7 +169,7 @@ internal fun QuickButton(
     modifier: Modifier = Modifier,
 ) = Button(
     onClick,
-    modifier.heightIn(min = 56.dp),
+    modifier.ignoresTapsWhenKeyboardMoves().heightIn(min = 56.dp),
     shape = LogreTheme.corners.button,
     colors = ButtonDefaults.filledTonalButtonColors(),
     elevation = null,
