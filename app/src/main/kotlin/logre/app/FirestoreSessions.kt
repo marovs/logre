@@ -11,9 +11,11 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -27,28 +29,27 @@ class FirestoreSessions(
     private val settings: DataStore<Preferences>,
     private val clock: Clock,
 ) : Sessions {
-    private val mutex = Mutex()
+    private val firstStart = SharedRun<Session>(CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     override suspend fun open(): Session =
-        mutex.withLock {
-            try {
-                val saved = settings.data.first()
-                val session = saved.toSession() ?: orNoConnection { prepare() }
-                if (auth.currentUser?.uid != session.uid) throw AccessLostException()
-                if (saved[FOUNDED] != true) {
-                    orNoConnection { found(session) }
-                    settings.edit { it[FOUNDED] = true }
-                }
-                session
-            } catch (e: FirebaseException) {
-                throw e.whileReading()
-            } catch (e: IOException) {
-                throw AccessLostException(e)
-            }
+        try {
+            withTimeoutOrNull(TIMEOUT) { firstStart.join { start() } } ?: throw NoConnectionException()
+        } catch (e: FirebaseException) {
+            throw e.whileReading()
+        } catch (e: IOException) {
+            throw AccessLostException(e)
         }
 
-    private suspend fun <T : Any> orNoConnection(block: suspend () -> T): T =
-        withTimeoutOrNull(TIMEOUT) { block() } ?: throw NoConnectionException()
+    private suspend fun start(): Session {
+        val saved = settings.data.first()
+        val session = saved.toSession() ?: prepare()
+        if (auth.currentUser?.uid != session.uid) throw AccessLostException()
+        if (saved[FOUNDED] != true) {
+            foundOrFindFounded(session)
+            settings.edit { it[FOUNDED] = true }
+        }
+        return session
+    }
 
     /** Saves the IDs before anything is created, so a retry finishes the same household. */
     private suspend fun prepare(): Session {
@@ -61,6 +62,20 @@ class FirestoreSessions(
             it[TIME_ZONE] = session.timeZone.id
         }
         return session
+    }
+
+    /** A run left behind when the app was stopped can get there first, and then the rules refuse this one. */
+    private suspend fun foundOrFindFounded(session: Session) {
+        try {
+            found(session)
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code != PERMISSION_DENIED || !isActiveMember(session)) throw e
+        }
+    }
+
+    private suspend fun isActiveMember(session: Session): Boolean {
+        val member = firestore.document("households/${session.householdId}/members/${session.uid}")
+        return member.get(Source.SERVER).await().getString("status") == "active"
     }
 
     /** A transaction, because an ordinary write would wait in the queue instead of failing without a connection. */
@@ -92,7 +107,7 @@ class FirestoreSessions(
     }
 
     private companion object {
-        val TIMEOUT = 15.seconds
+        val TIMEOUT = 30.seconds
         val UID = stringPreferencesKey("uid")
         val HOUSEHOLD_ID = stringPreferencesKey("householdId")
         val TIME_ZONE = stringPreferencesKey("timeZone")
