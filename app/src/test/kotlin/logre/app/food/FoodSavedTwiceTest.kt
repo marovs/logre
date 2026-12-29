@@ -24,8 +24,11 @@ import logre.domain.dog.FoodMix
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import logre.domain.food.BagReading
+import logre.domain.food.DayPlan
+import logre.domain.food.Food
 import logre.domain.food.FoodDraft
 import logre.domain.food.FoodKind
+import logre.domain.food.FoodMixDraft
 import logre.domain.food.MealSlotsDraft
 import logre.domain.food.savedMealSlots
 import logre.domain.food.toDraft
@@ -304,5 +307,36 @@ class FoodSavedTwiceTest {
             val names = record().foods.associate { it.id to it.name }
             assertEquals(listOf("First", "Second"), names.values.toList())
             assertEquals(listOf("First" to 100), record().foodMix?.parts?.map { names[it.foodId] to it.percent })
+        }
+
+    @Test
+    fun `a food that gets a share can't be deleted at once, and the plan goes on`() =
+        runTest {
+            dogs.edit("Ada") { it.copy(foods = it.foods + Food("third", "Third", FoodKind.DRY, 3_900)) }
+            val viewModel = open()
+            hold()
+            viewModel.open("Ada", FoodForm.Kind.SHARES)
+            viewModel.save(FoodMixDraft(mapOf("dry" to "70", "third" to "30")))
+            viewModel.setDeleted("Ada", record().foods.last(), deleted = true)
+            assertTrue(viewModel.refused.value)
+            noted()
+            assertFalse(record().foods.last().deleted)
+            assertIs<DayPlan.Calculated>(record().plan(today))
+        }
+
+    @Test
+    fun `a bag that is being changed isn't confirmed with its old figures`() =
+        runTest {
+            val old = BagReading(100, 3_470, today.minusWeeks(5))
+            dogs.edit("Ada") { it.copy(foods = it.foods.map { food -> food.copy(bag = old) }) }
+            val viewModel = open()
+            hold()
+            val shown = dry()
+            viewModel.open("Ada", FoodForm.Kind.FOOD, shown)
+            viewModel.save(shown.toDraft('.').copy(bagGrams = "120"))
+            viewModel.confirmBag("Ada", shown)
+            noted()
+            assertEquals(BagReading(120, 3_470, today), dry().bag)
+            assertFalse(viewModel.refused.value)
         }
 }

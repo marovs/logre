@@ -146,7 +146,7 @@ interface FoodActions {
         deleted: Boolean,
     )
 
-    /** Somebody has read the bag again, and it says the same. */
+    /** Somebody has read the bag again, and it says the same. Does nothing when its figures are being replaced. */
     fun confirmBag(
         dogId: String,
         shown: Food,
@@ -283,8 +283,9 @@ class FoodViewModel(
         shown: Food,
     ) {
         lastChangeRefused.value = false
-        val (ready, _) = shown(dogId) ?: return tellNotSaved()
+        val (ready, record) = shown(dogId) ?: return tellNotSaved()
         val bag = shown.bag ?: return
+        if (record.latest(shown).bag != bag) return
         val read = shown.copy(bag = bag.copy(readOn = clock.today(ready.session)))
         store { dogs.saveFood(ready.session, dogId, shown, read) }
     }
