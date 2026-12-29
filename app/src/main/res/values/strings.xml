@@ -23,6 +23,8 @@
     <string name="dog_incomplete">This version of Logre can\'t read everything stored about the dog. Update the app before you trust what it shows.</string>
     <string name="no_dogs">No dogs yet. Add yours to follow its weight and growth.</string>
     <string name="no_dogs_here">This phone knows of no dogs yet, but the list may be old. Connect first if someone else may have added the dog.</string>
+    <string name="no_dog_yet">No dog here yet</string>
+    <string name="no_dog_yet_help">Add your dog, and everyone in the household can see and log the meals.</string>
     <string name="add_dog">Add a dog</string>
     <string name="add_another_dog">Add another dog</string>
     <string name="being_saved">Saving %1$s…</string>
@@ -409,6 +411,9 @@
     <string name="join_has_household">This phone already has a household, so the invite was not used. Go back to see the household.</string>
     <string name="join_no_connection">Logre can\'t reach the server. Try again with the same code. It works also if you got in the first time.</string>
     <string name="join_unreadable">You are in, but this version of Logre can\'t read the household. Update the app and enter the same code again.</string>
+    <string name="joined">You have joined</string>
+    <string name="joined_help">You now see the same dogs, meals and logs as the others in the household.</string>
+    <string name="go_to_today">Go to Today</string>
     <string name="household">Household</string>
     <string name="members">Who is in it</string>
     <string name="name_and_me">%1$s (you)</string>

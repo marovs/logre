@@ -39,24 +39,29 @@ private class FakeHouseholds(
     var fails: Exception? = null
     val asked = mutableListOf<String>()
     private var starts = 0L
+    private val session = Session("ann", "home", ZoneOffset.UTC)
 
     override val saved = stored.map { household -> readFails?.let { throw it } ?: household }
 
-    override suspend fun found(name: String) = start("found $name")
+    override suspend fun found(name: String) = start("found $name", SavedHousehold.Present(session, 0))
 
     override suspend fun join(
         code: InviteCode,
         name: String,
-    ) = start("join $name")
+    ) = start("join $name", present())
 
-    private suspend fun start(request: String): Session {
+    private suspend fun start(
+        request: String,
+        household: SavedHousehold.Present,
+    ): Session {
         asked += request
         server.await()
         fails?.let { throw it }
-        return present().also { stored.value = it }.session
+        stored.value = household
+        return household.session
     }
 
-    fun present() = SavedHousehold.Present(Session("ann", "home", ZoneOffset.UTC), ++starts)
+    fun present() = SavedHousehold.Present(session, ++starts)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -185,7 +190,7 @@ class StartViewModelTest {
             viewModel.join(code, "Bo")
             assertEquals(R.string.join_no_connection, viewModel.problem.value)
             households.stored.value = households.present()
-            assertNull(viewModel.step.value)
+            assertEquals(StartStep.JOINED, viewModel.step.value)
             assertNull(viewModel.problem.value)
         }
 
@@ -198,6 +203,50 @@ class StartViewModelTest {
             viewModel.open(StartStep.JOIN)
             assertEquals(StartStep.JOIN, viewModel.step.value)
             viewModel.join(code, "Ann")
+            assertEquals(StartStep.JOINED, viewModel.step.value)
+        }
+
+    @Test
+    fun `whoever joins is told so once, also when Android ends the app meanwhile`() =
+        runTest {
+            val households = FakeHouseholds()
+            StartViewModel(households, saved).join(code, "Bo")
+            val viewModel = StartViewModel(households, saved)
+            assertEquals(StartStep.JOINED, viewModel.step.value)
+            viewModel.close()
+            assertNull(viewModel.step.value)
+            assertNull(StartViewModel(households, saved).step.value)
+        }
+
+    @Test
+    fun `a join that got through while Android ended the app is told about at the next start`() =
+        runTest {
+            StartViewModel(FakeHouseholds(), saved).open(StartStep.JOIN)
+            val joined = FakeHouseholds().present()
+            assertEquals(StartStep.JOINED, StartViewModel(FakeHouseholds(joined), saved).step.value)
+        }
+
+    @Test
+    fun `whoever types a new code after losing access keeps the form when Android ends the app`() =
+        runTest {
+            val lost = FakeHouseholds().present()
+            StartViewModel(FakeHouseholds(lost), saved).open(StartStep.JOIN)
+            assertEquals(StartStep.JOIN, StartViewModel(FakeHouseholds(lost), saved).step.value)
+        }
+
+    @Test
+    fun `a phone that has been in use for a while is told nothing at the start`() =
+        runTest {
+            val household = FakeHouseholds().present()
+            assertNull(StartViewModel(FakeHouseholds(household), saved).step.value)
+        }
+
+    @Test
+    fun `whoever starts a household goes straight to it`() =
+        runTest {
+            val viewModel = StartViewModel(FakeHouseholds(), saved)
+            viewModel.open(StartStep.FOUND)
+            viewModel.found("Ann")
             assertNull(viewModel.step.value)
         }
 
