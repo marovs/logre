@@ -27,6 +27,7 @@ class FormPageTest {
     private var saved = 0
     private var isSaving by mutableStateOf(false)
     private var wrong by mutableStateOf(emptySet<Int>())
+    private var answer by mutableStateOf<String?>(null)
     private var mustWait by mutableStateOf(false)
     private var wrongWhenSaved = emptySet<Int>()
 
@@ -37,7 +38,7 @@ class FormPageTest {
                     saved += 1
                     wrong = wrongWhenSaved
                 }
-                val problem = "Something is wrong".takeIf { wrong.isNotEmpty() }
+                val mistake = "Something is wrong".takeIf { wrong.isNotEmpty() }
                 val obstacle: @Composable ColumnScope.() -> Unit = { Text("Wait") }
                 FormPage(
                     "Title",
@@ -46,7 +47,8 @@ class FormPageTest {
                     onBack = {},
                     isSaveEnabled = !mustWait,
                     isSaving = isSaving,
-                    problem = problem,
+                    problem = answer,
+                    mistake = mistake,
                     obstacle = obstacle.takeIf { mustWait },
                 ) {
                     for (index in 0..29) {
@@ -77,6 +79,27 @@ class FormPageTest {
         mustWait = true
         compose.onNodeWithText("Wait").assertIsDisplayed()
         compose.onNodeWithText("Save").assertIsNotEnabled().assertIsDisplayed()
+    }
+
+    @Test
+    fun whatIsWrongAgainWhileTypingDoesNotMoveTheForm() {
+        wrongWhenSaved = setOf(25)
+        show()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Field 25").assertIsDisplayed()
+        for (each in listOf(emptySet(), setOf(25), emptySet())) {
+            wrong = each
+            compose.onNodeWithText("Field 25").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun whatTheServerSaysIsSeenWhenItComes() {
+        show()
+        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Field 29").performScrollTo().assertIsDisplayed()
+        answer = "Nobody answers"
+        compose.onNodeWithText("Nobody answers").assertIsDisplayed()
     }
 
     @Test

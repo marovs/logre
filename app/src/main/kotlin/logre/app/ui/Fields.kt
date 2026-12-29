@@ -49,7 +49,9 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import logre.app.R
 import java.time.Instant
@@ -70,28 +72,37 @@ internal fun Field(
     isEnabled: Boolean = true,
     keyboard: KeyboardType = KeyboardType.Text,
     options: KeyboardOptions = KeyboardOptions(keyboardType = keyboard),
-) = OutlinedTextField(
-    value = value,
-    onValueChange = onChange,
-    modifier = modifier.fillMaxWidth().showsMistake(problem),
-    enabled = isEnabled,
-    textStyle = LogreTheme.text.fieldText,
-    label = { Text(label) },
-    supportingText =
-        when {
-            problem != null -> {
-                { FormProblem(problem) }
-            }
-            help != null -> {
-                { Text(help, style = MaterialTheme.typography.bodyMedium) }
-            }
-            else -> null
+) {
+    // Material's own field for a String starts with the cursor before the text, so that 4.3 could become 14.3.
+    var typed by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    var last by remember(value) { mutableStateOf(value) }
+    OutlinedTextField(
+        value = typed.copy(text = value),
+        onValueChange = {
+            typed = it
+            if (it.text != last) onChange(it.text)
+            last = it.text
         },
-    isError = problem != null,
-    singleLine = true,
-    keyboardOptions = options,
-    shape = LogreTheme.corners.field,
-)
+        modifier = modifier.fillMaxWidth().showsMistake(problem),
+        enabled = isEnabled,
+        textStyle = LogreTheme.text.fieldText,
+        label = { Text(label) },
+        supportingText =
+            when {
+                problem != null -> {
+                    { FormProblem(problem) }
+                }
+                help != null -> {
+                    { Text(help, style = MaterialTheme.typography.bodyMedium) }
+                }
+                else -> null
+            },
+        isError = problem != null,
+        singleLine = true,
+        keyboardOptions = options,
+        shape = LogreTheme.corners.field,
+    )
+}
 
 /** For the only field in a dialog, so that the keyboard is there at once. */
 @Composable

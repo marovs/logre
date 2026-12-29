@@ -26,6 +26,7 @@ import logre.app.ui.SectionHeading
 import logre.app.ui.UndoButton
 import logre.app.ui.day
 import logre.app.ui.decimalSeparator
+import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.kilos
 import logre.app.ui.rememberSaved
 import logre.domain.dog.DogRecord
@@ -88,18 +89,20 @@ internal fun Weights(
     var showsDeleted by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var correctedId by rememberSaveable { mutableStateOf<String?>(null) }
-    val shown = review.weights.map { it.weight to it.outcome } + justDeleted.map { it to null }
+    val shown = review.weights.asReversed().map { it.weight to it.outcome } + justDeleted.map { it to null }
     val rows =
         shown.sortedByDescending { it.first.measuredAt }.map<_, @Composable () -> Unit> { (weight, outcome) ->
             {
-                if (outcome == null) {
-                    DeletedWeight(dogId, weight, zone, actions)
-                } else {
-                    val change = undoable.find { it.weight.id == weight.id }
-                    val status = status(outcome, weight.id == review.inUse?.id)
-                    WeightRow(weight, status, zone, onOpen = { openId = weight.id }) {
-                        if (change != null) {
-                            UndoButton(it, isRestore = false, change.id) { actions.undo(dogId, change) }
+                key(weight.id) {
+                    if (outcome == null) {
+                        DeletedWeight(dogId, weight, zone, actions)
+                    } else {
+                        val change = undoable.find { it.weight.id == weight.id }
+                        val status = status(outcome, weight.id == review.inUse?.id)
+                        WeightRow(weight, status, zone, onOpen = { openId = weight.id }) {
+                            if (change != null) {
+                                UndoButton(it, isRestore = false, change.id) { actions.undo(dogId, change) }
+                            }
                         }
                     }
                 }
@@ -116,7 +119,7 @@ internal fun Weights(
         if (showsDeleted) {
             val old =
                 deleted.sortedByDescending { it.measuredAt }.map<_, @Composable () -> Unit> { weight ->
-                    { DeletedWeight(dogId, weight, zone, actions) }
+                    { key(weight.id) { DeletedWeight(dogId, weight, zone, actions) } }
                 }
             RowCard(*old.toTypedArray())
         }
@@ -198,7 +201,7 @@ private fun WeightRow(
     zone: ZoneId,
     onOpen: (() -> Unit)?,
     undo: @Composable (what: String) -> Unit,
-) = Column {
+) = Column(Modifier.ignoresTapsForOthers(weight.id)) {
     val what = stringResource(R.string.label_and_value, day(weight.day(zone)), kilos(weight.grams))
     ListRow(what, text = status?.let { stringResource(it) }, onClick = onOpen)
     Box(Modifier.padding(start = LogreTheme.spacing.l)) { undo(what) }

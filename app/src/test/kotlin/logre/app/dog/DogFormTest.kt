@@ -7,6 +7,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -36,6 +37,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -53,6 +55,7 @@ class DogFormTest {
     private var tries = 0
     private var saves = 0
     private var closes = 0
+    private var warns = false
     private var form by mutableStateOf(DogForm(Session("ann", "home", ZoneOffset.UTC), today, adult))
     private var canSave by mutableStateOf(true)
 
@@ -70,13 +73,18 @@ class DogFormTest {
         times: Int,
     ) = compose.onAllNodesWithText(text(text)).assertCountEquals(times)
 
+    private fun save() {
+        saves++
+        if (warns) form = form.copy(seen = now)
+    }
+
     @Before
     fun setUp() {
         compose.setContent {
             LogreTheme {
                 key(
                     form.id,
-                ) { DogFormScreen(form, now, today, canSave, { _, _ -> saves++ }, { tries++ }, { closes++ }) }
+                ) { DogFormScreen(form, now, today, canSave, { _, _ -> save() }, { tries++ }, { closes++ }) }
             }
         }
     }
@@ -124,6 +132,52 @@ class DogFormTest {
         assertEquals(1, saves)
         compose.onNode(target).performScrollTo().performTextReplacement("8.5")
         assertShown(R.string.target_is_meant, 0)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun aQuestionAboutTheTargetIsSeenWhenItStopsSaving() {
+        val target = hasSetTextAction() and hasText(text(R.string.target_weight))
+        compose.onNode(target).performScrollTo().performTextReplacement("80")
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.name))).performScrollTo()
+        compose.onNodeWithText(text(R.string.save)).performClick()
+        compose.onNodeWithText(text(R.string.target_is_meant)).assertIsDisplayed()
+        compose
+            .onNodeWithText(
+                text(R.string.target_unexpected).substringAfter("%2\$s"),
+                substring = true,
+            ).assertIsDisplayed()
+        assertEquals(0, saves)
+    }
+
+    /** Saving without a change also answers the question about the range, so a new range stops that too. */
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun aRangeThatStopsAReviewIsSeen() {
+        form = form.copy(reviewsAdultWeight = true, id = "review")
+        now = adult.changed(AdultWeight(8_000, 10_000), by = "bo")
+        warns = true
+        compose.onNode(hasSetTextAction() and hasText(text(R.string.name))).performScrollTo()
+        compose.onNodeWithText(text(R.string.save)).performClick()
+        compose.onNodeWithText(text(R.string.save_anyway)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.only_yours_saved)).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun aMistakeIsGoneToAlsoAfterAWarning() {
+        now = adult.changed(AdultWeight(8_000, 10_000), by = "bo")
+        form = form.copy(seen = now, id = "warned")
+        compose
+            .onNode(
+                hasSetTextAction() and hasText(text(R.string.highest)),
+            ).performScrollTo()
+            .performTextReplacement("9.5")
+        val target = hasSetTextAction() and hasText(text(R.string.target_weight))
+        compose.onNode(target).performScrollTo().performTextReplacement("")
+        compose.onNodeWithText(text(R.string.save)).assertDoesNotExist()
+        compose.onNodeWithText(text(R.string.save_anyway)).performClick()
+        compose.onNodeWithText(text(R.string.target_weight_problem), useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

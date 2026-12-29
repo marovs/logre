@@ -58,7 +58,7 @@ internal fun Form(
     save: String,
     onSave: () -> Unit,
     canSave: Boolean,
-    problem: String?,
+    mistake: String?,
     obstacle: (@Composable ColumnScope.() -> Unit)?,
     isChanged: () -> Boolean,
     meanwhile: @Composable ColumnScope.() -> Unit,
@@ -71,7 +71,7 @@ internal fun Form(
         onSave,
         leave,
         isSaveEnabled = canSave,
-        problem = problem,
+        mistake = mistake,
         obstacle = obstacle,
         content = content,
     )

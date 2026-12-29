@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -118,6 +119,31 @@ class UndoTapTest {
         assertEquals(true, isDeleted())
         touch(placeOf(R.string.restore))
         assertEquals(false, isDeleted())
+    }
+
+    /** A weight from another phone comes first in the list and pushes the others down. */
+    @Test
+    fun aTapMeantForOneWeightDoesNotOpenAnother() {
+        showDog()
+
+        fun row(kilos: String) =
+            compose.onNode(hasText(text(R.string.kilos).format(kilos), substring = true) and hasClickAction())
+        val place =
+            row("3.6")
+                .performScrollTo()
+                .also { pass() }
+                .fetchSemanticsNode()
+                .boundsInWindow.center
+        dog.log("Ada", "theirs", WeightDraft("3.7", today))
+        compose.waitUntil(
+            TIMEOUT,
+        ) { compose.onAllNodes(hasText("3.7", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+        touch(place)
+        compose.onAllNodes(hasText(text(R.string.change))).assertCountEquals(0)
+        pass()
+        touch(place)
+        compose.onAllNodes(hasText(text(R.string.change))).assertCountEquals(1)
     }
 
     /** The question comes above *Log weight* and pushes it down, so the finger may be on its way there. */

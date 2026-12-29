@@ -30,12 +30,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -177,9 +177,10 @@ private fun PageContent(
 }
 
 /**
- * [save] is always in sight, above the keyboard. [problem] says why it didn't work, and [obstacle] why it can't be
- * tapped. They stand at the top, and the page moves there when they come, because beside [save] they take the room from
- * the field that must be corrected. When something is wrong in a field, the page moves to the first mistake.
+ * [save] is always in sight, above the keyboard. [problem] is why saving failed, [mistake] that something typed is wrong,
+ * and [obstacle] why [save] can't be tapped. They stand at the top, because beside [save] they take the room from the
+ * field that must be corrected. The page moves to [problem] and [obstacle] when they come, but to [mistake] and the first
+ * field that is wrong only after a tap on [save]. A number can be wrong for a moment while somebody types it.
  */
 @Composable
 internal fun FormPage(
@@ -191,20 +192,25 @@ internal fun FormPage(
     isSaveEnabled: Boolean = true,
     isSaving: Boolean = false,
     problem: String? = null,
+    mistake: String? = null,
     obstacle: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mistakes = remember { Mistakes() }
     val scope = rememberCoroutineScope()
     val scroll = rememberPageScroll()
-    var taps by remember { mutableIntStateOf(0) }
-    LaunchedEffect(problem, taps, obstacle != null) {
+    val isWrong by rememberUpdatedState(problem != null || mistake != null)
+    LaunchedEffect(problem, obstacle != null) {
         if (problem != null || obstacle != null) scroll.state.scrollTo(0)
     }
     val onTap: () -> Unit = {
-        taps++
         onSave()
-        scope.launch { mistakes.showFirst() }
+        scope.launch {
+            // Until the fields have been drawn with what is wrong in them.
+            repeat(2) { withFrameNanos {} }
+            if (isWrong) scroll.state.scrollTo(0)
+            mistakes.showFirst()
+        }
     }
     Scaffold(
         modifier,
@@ -229,8 +235,8 @@ internal fun FormPage(
     ) { padding ->
         CompositionLocalProvider(LocalMistakes provides mistakes) {
             PageContent(Modifier.padding(padding), scroll) {
-                if (problem != null) {
-                    Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(problem) }
+                for (said in listOfNotNull(problem, mistake)) {
+                    Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { FormProblem(said) }
                 }
                 obstacle?.invoke(this)
                 content()

@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,6 +54,7 @@ import logre.domain.dog.growthAt
 import logre.domain.food.PlanChange
 import logre.domain.food.Undoable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -389,6 +392,43 @@ class DogContentTest {
     }
 
     @Test
+    fun aChangedWeightIsTypedAfterTheOldOne() {
+        showsWeights = true
+        val row = text(R.string.label_and_value, day(today.minusDays(7)), text(R.string.kilos, "4.3"))
+        compose.onNodeWithText(row).performScrollTo().performClick()
+        tap(R.string.change)
+        val field = compose.onNode(hasSetTextAction() and hasText(text(R.string.weight)))
+        field.assertIsFocused().performTextInput("5")
+        compose.onNode(hasSetTextAction()).assertTextContains("4.35")
+    }
+
+    @Test
+    fun ofTwoWeightsFromTheSameTimeTheLastOneStandsFirst() {
+        showsWeights = true
+        val early = weight("early", 4_100, 5)
+        state = ready(first, early, early.copy(id = "late", grams = 4_200, createdAt = at(4)))
+
+        fun top(kilos: String) =
+            compose
+                .onNodeWithText(text(R.string.label_and_value, day(today.minusDays(5)), text(R.string.kilos, kilos)))
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        assertTrue(top("4.2") < top("4.1"))
+    }
+
+    @Test
+    fun anOpenDialogIsNotPassedOnToAnotherDog() {
+        tap(R.string.log_weight)
+        assertShown(text(R.string.log_weight_for, "Test"))
+        val other = ready(first, used)
+        val dog = other.dogs.single().copy(id = "other", name = "Other")
+        state = other.copy(dogs = listOf(dog), shown = other.shown?.copy(dog = dog))
+        assertShown(text(R.string.log_weight_for, "Test"), 0)
+        assertShown(text(R.string.log_weight_for, "Other"), 0)
+    }
+
+    /** The page shows what is stored, and what is on its way there counts as saved. */
+    @Test
     fun aDialogThatComesBackAfterItsWeightWasStoredCloses() {
         val before = ready(first, used)
         val dialog = text(R.string.log_weight_for, "Test")
@@ -397,8 +437,9 @@ class DogContentTest {
         var isEnded by mutableStateOf(false)
         logged = {
             CompositionLocalProvider(LocalSaveableStateRegistry provides saved) {
-                val record = checkNotNull(before.shown).copy(weights = weights)
-                if (!isEnded) LogWeight(record, record, today, actions)
+                val expected = checkNotNull(before.shown).copy(weights = weights)
+                val now = before.copy(expected = expected)
+                if (!isEnded) DogContent(now, false, DogNews(), actions, {}, {}, {})
             }
         }
         compose.onNodeWithText(text(R.string.log_weight)).performClick()
