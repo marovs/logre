@@ -207,6 +207,7 @@ class AddedTwiceTest {
         open()
         waitingFor("the weight that was saved") { ready { it.shown?.weights?.size == 2 } }
         onMain { viewModel.log(dogId, "from the dialog", again) }
+        waitingFor("the answer") { phone.writes.confirm() }
         phone.writes.waitUntilConfirmed(session)
         assertEquals(setOf(3_400L, 3_600L), documents("dogs/$dogId/weights").map { it["grams"] }.toSet())
         assertEquals(2, documents("dogs/$dogId/weights").size)
