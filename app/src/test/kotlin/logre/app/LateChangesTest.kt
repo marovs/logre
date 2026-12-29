@@ -32,6 +32,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Ann changes the same thing twice in a hurry, and what Bo made of it arrives in between, made before or after hers.
@@ -227,7 +228,7 @@ class LateChangesTest {
 
     @Test
     fun `what somebody else changed is never replaced by what only the form still had`() =
-        runTest {
+        runTest(timeout = 5.minutes) {
             for ((name, thing) in mapOf("food" to food, "dog" to dog, "weight" to weight)) {
                 val kept = (1..200).count { run(it, name, thing) }
                 assertTrue(kept > 50, "Only $kept of them kept what Bo changed of the $name")

@@ -133,7 +133,7 @@ private fun Feeding(
             WhyThisMuch(record, plan)
         }
     }
-    Section(stringResource(R.string.foods)) { Foods(record, actions) }
+    Section(stringResource(R.string.foods)) { Foods(record, state.coming, actions) }
     val foods = record.foods.filterNot { it.deleted }
     if (foods.isNotEmpty()) {
         Section(stringResource(R.string.meals)) {
@@ -174,6 +174,7 @@ private fun Feeding(
 @Composable
 private fun Foods(
     record: DogRecord,
+    coming: List<Food>,
     actions: FoodActions,
 ) {
     val dogId = record.dog.id
@@ -188,6 +189,7 @@ private fun Foods(
                 .sumOf { it.percent }
         FoodRow(food, share) { actions.open(dogId, FoodForm.Kind.FOOD, food) }
     }
+    for (food in coming) Small(stringResource(R.string.being_saved, food.name))
     val hasMix = record.foodMix != null
     if (foods.isEmpty()) {
         Button(onClick = { actions.open(dogId, FoodForm.Kind.FOOD) }) { Text(stringResource(R.string.add_food)) }

@@ -24,6 +24,7 @@
     <string name="no_dogs_here">Denne telefonen kjenner ingen hunder ennå, men listen kan være gammel. Koble til nett først hvis noen andre kan ha lagt til hunden.</string>
     <string name="add_dog">Legg til hund</string>
     <string name="add_another_dog">Legg til en hund til</string>
+    <string name="being_saved">Lagrer %1$s …</string>
     <string name="edit_dog">Rediger %1$s</string>
     <string name="settings_missing">Forventet voksenvekt mangler. Rediger hunden for å legge den inn. Før det kan ikke vektene kontrolleres.</string>
     <string name="dog_not_here">Opplysningene om hunden er ikke på denne telefonen ennå. Koble til nett for å hente dem.</string>
@@ -242,6 +243,7 @@
     <string name="only_yours_saved">Bare det du selv har endret, blir lagret.</string>
     <string name="bag_replaced">Begge tallene fra posen erstattes med dine.</string>
     <string name="cannot_save_yet">Du kan lagre når hunden er lest inn.</string>
+    <string name="cannot_add_yet">Du kan lagre når hundelisten er lest inn.</string>
     <string name="save_anyway">Lagre likevel</string>
     <string name="not_set">ikke satt</string>
     <string name="fed_as_puppy">får mat som valp</string>

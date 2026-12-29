@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.data.AccessLostException
@@ -78,6 +79,8 @@ sealed interface DogState {
         /** [shown] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = shown,
         val under: Set<Version> = emptySet(),
+        /** New dogs that have been saved here but aren't stored yet. */
+        val coming: List<Dog> = emptyList(),
     ) : DogState {
         /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
         val missingSettings: MissingSettings?
@@ -120,6 +123,7 @@ data class DogForm(
     val seen: DogRecord? = before,
     /** What this person's own changes were built on, and are back at if they are never stored. */
     val under: Set<Version> = emptySet(),
+    /** Becomes the ID of a new dog, so that the same form can't add two. */
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     /** The person has pressed save once, and been told what has changed. */
@@ -207,7 +211,7 @@ class DogViewModel(
         flow {
             if (state.value !is DogState.Ready) emit(DogState.Loading)
             val session = sessions.open()
-            val list = dogs.observeDogs(session)
+            val list = dogs.observeDogs(session).onEach { closeIfAdded(it.expected) }
             val record =
                 list.shown(selected).flatMapLatest { dog ->
                     if (dog == null) flowOf(null) else dogs.observeRecord(session, dog)
@@ -242,7 +246,16 @@ class DogViewModel(
         incomplete = list.incomplete || record?.incomplete == true,
         expected = record?.expected,
         under = record?.under.orEmpty(),
+        coming = list.expected.filterNot { dog -> list.value.any { it.id == dog.id } },
     )
+
+    /** The form comes back after it was saved, if the app was ended before Android noted that it was closed. */
+    private fun closeIfAdded(all: List<Dog>) {
+        val form = openForm.value ?: return
+        if (form.before != null || all.none { it.id == form.id }) return
+        selected.value = form.id
+        closeForm()
+    }
 
     override fun tryAgain() {
         attempts.value++
@@ -257,7 +270,7 @@ class DogViewModel(
     override fun startAdding() {
         val session = (state.value as? DogState.Ready)?.session ?: return
         lastChangeRefused.value = false
-        openForm.value = DogForm(session, clock.today(session), before = null)
+        openForm.value = DogForm(session, clock.today(session), before = null, id = dogs.newId())
     }
 
     override fun startEditing(
@@ -286,7 +299,7 @@ class DogViewModel(
         openForm.value = null
     }
 
-    /** A new dog also needs its first [weight]. */
+    /** A new dog also needs its first [weight], and that the dogs have been read, because it may be one of them. */
     fun save(
         draft: DogDraft,
         weight: WeightDraft?,
@@ -306,10 +319,11 @@ class DogViewModel(
             showUsed(change.after.id, change.usedBefore, change.usedAfter, undo = null)
             store { dogs.change(form.session, change) }
         } else {
+            if (state.value !is DogState.Ready) return
             if (weight == null || weight.problems(checked.birthDate, today).isNotEmpty()) return
             val dog =
                 Dog(
-                    id = dogs.newId(),
+                    id = form.id,
                     name = checked.name,
                     birthDate = checked.birthDate,
                     sex = checked.sex,

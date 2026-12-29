@@ -49,6 +49,8 @@ class DogFormTest {
     private val later = Instant.parse("2026-12-28T17:00:00Z")
     private var tries = 0
     private var saves = 0
+    private var form by mutableStateOf(DogForm(Session("ann", "home", ZoneOffset.UTC), today, adult))
+    private var canSave by mutableStateOf(true)
 
     private fun text(
         @StringRes id: Int,
@@ -66,8 +68,9 @@ class DogFormTest {
 
     @Before
     fun setUp() {
-        val form = DogForm(Session("ann", "home", ZoneOffset.UTC), today, adult)
-        compose.setContent { LogreTheme { DogFormScreen(form, now, today, { _, _ -> saves++ }, { tries++ }, {}) } }
+        compose.setContent {
+            LogreTheme { DogFormScreen(form, now, today, canSave, { _, _ -> saves++ }, { tries++ }, {}) }
+        }
     }
 
     @Test
@@ -120,9 +123,13 @@ class DogFormTest {
         assertShown(R.string.cannot_save_yet, 0)
         compose.onNodeWithText(text(R.string.save)).performScrollTo().assertIsEnabled()
         now = null
+        canSave = false
         assertShown(R.string.cannot_save_yet, 1)
         compose.onNodeWithText(text(R.string.save)).performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText(text(R.string.try_again)).performScrollTo().performClick()
         assertEquals(1, tries)
+        form = form.copy(before = null)
+        assertShown(R.string.cannot_save_yet, 0)
+        assertShown(R.string.cannot_add_yet, 1)
     }
 }

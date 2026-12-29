@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.data.AccessLostException
@@ -79,6 +80,10 @@ sealed interface FoodState {
         val isMissingHere: Boolean
             get() = !current && record != null && (record.foodMix == null || record.savedMealSlots == null)
 
+        /** New foods that have been saved here but aren't stored yet. */
+        val coming: List<Food>
+            get() = expected?.foods.orEmpty().filterNot { food -> record?.foods.orEmpty().any { it.id == food.id } }
+
         /** The form's dog as it is now. Null while it is being read. */
         fun recordFor(form: FoodForm): DogRecord? = expected?.takeIf { it.dog.id == form.before.dog.id }
     }
@@ -95,6 +100,7 @@ data class FoodForm(
     val under: Set<Version> = emptySet(),
     /** The newest that the person has been told about. */
     val seen: DogRecord = before,
+    /** Becomes the ID of a new food, so that the same form can't add two. */
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     enum class Kind { FOOD, SHARES, MEALS, AMOUNT }
@@ -195,7 +201,7 @@ class FoodViewModel(
                         expected = read?.expected,
                         under = read?.under.orEmpty(),
                     )
-                },
+                }.onEach { ready -> closeIfAdded(ready.expected?.foods.orEmpty()) },
             )
         }.catch {
             when (it) {
@@ -205,6 +211,12 @@ class FoodViewModel(
                 else -> throw it
             }
         }
+
+    /** The form comes back after it was saved, if the app was ended before Android noted that it was closed. */
+    private fun closeIfAdded(foods: List<Food>) {
+        val form = openForm.value ?: return
+        if (form.food == null && foods.any { it.id == form.id }) closeForm()
+    }
 
     override fun tryAgain() {
         attempts.value++
@@ -235,6 +247,7 @@ class FoodViewModel(
                 record,
                 food?.let { record.latest(it) },
                 ready.under,
+                id = dogs.newId(),
             )
     }
 
@@ -256,7 +269,7 @@ class FoodViewModel(
         val form = openForm.value ?: return
         val now = readyToSave(form) ?: return
         val before = form.foodBefore(now)
-        val food = draft.check(before, dogs.newId(), clock.today(form.session)) ?: return
+        val food = draft.check(before, form.id, clock.today(form.session)) ?: return
         val isCurrent = (state.value as? FoodState.Ready)?.current == true
         val mix = if (before == null && isCurrent) now.mixForFirstFood(food) else null
         if (food != before) store { dogs.saveFood(form.session, now.dog.id, before, food, mix) }
