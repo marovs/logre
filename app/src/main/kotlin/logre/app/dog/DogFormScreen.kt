@@ -61,6 +61,7 @@ fun DogFormScreen(
     /** The dog as it is now. Null for a new dog, and while it is being read. */
     now: DogRecord?,
     today: LocalDate,
+    canSave: Boolean,
     onSave: (DogDraft, WeightDraft?) -> Unit,
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
@@ -183,8 +184,9 @@ fun DogFormScreen(
             }
             val hasProblems = isChecked && (problems.isNotEmpty() || weightProblems.isNotEmpty())
             if (hasProblems) FormProblem(stringResource(R.string.form_has_problems))
-            val canSave = before == null || now != null
-            if (!canSave) CannotSaveYet(onTryAgain)
+            if (!canSave) {
+                CannotSaveYet(onTryAgain, if (shown == null) R.string.cannot_add_yet else R.string.cannot_save_yet)
+            }
             Button(
                 enabled = canSave,
                 onClick = {

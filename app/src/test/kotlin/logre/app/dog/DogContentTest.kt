@@ -279,6 +279,16 @@ class DogContentTest {
     }
 
     @Test
+    fun aDogOnItsWayIsNamedAndNobodyIsToldThatThereAreNone() {
+        val none = ready().copy(dogs = emptyList(), shown = null, sent = false)
+        state = none.copy(coming = ready().dogs)
+        assertShown(text(R.string.being_saved, "Test"))
+        assertShown(text(R.string.no_dogs), 0)
+        tap(R.string.add_another_dog)
+        assertEquals(listOf("add"), calls)
+    }
+
+    @Test
     fun weightsAfterTheChartEndsAreMentioned() {
         assertShown(text(R.string.growth_chart_ends), 0)
         val dog = ready(first, used)

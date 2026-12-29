@@ -48,6 +48,14 @@ test("a dog is added with its settings and first weight in one write", async () 
   await assertFails(addDog(as("rae"), "rae"));
 });
 
+test("the same new dog saved once more is refused whole, also by the one who added it", async () => {
+  await assertSucceeds(addDog(as("bo"), "bo"));
+  await assertSucceeds(updateDoc(doc(as("ann"), `${HOME}/dogs/new`), { name: "Changed", ...updated("ann") }));
+  await assertFails(addDog(as("bo"), "bo"));
+  const stored = await getDoc(doc(as("ann"), `${HOME}/dogs/new`));
+  assert.equal(stored.get("name"), "Changed");
+});
+
 test("the founder adds a dog once the household is stored", async () => {
   await env.clearFirestore();
   const ann = as("ann");
