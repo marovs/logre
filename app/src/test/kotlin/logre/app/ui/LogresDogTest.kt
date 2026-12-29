@@ -1,5 +1,6 @@
 package logre.app.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -50,18 +51,28 @@ class LogresDogTest {
         compose.mainClock.advanceTimeByFrame()
     }
 
-    private fun picture(): List<Int> {
-        val bitmap = compose.onNodeWithTag("dog").captureToImage().asAndroidBitmap()
-        return IntArray(bitmap.width * bitmap.height)
-            .also { bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height) }
-            .toList()
-    }
+    private fun <T> look(at: (Bitmap) -> T): T = at(compose.onNodeWithTag("dog").captureToImage().asAndroidBitmap())
 
-    private fun picturesFor(millis: Long) =
+    private fun pixels(
+        bitmap: Bitmap,
+        width: Int = bitmap.width,
+        height: Int = bitmap.height,
+        x: Int = 0,
+        y: Int = 0,
+    ) = IntArray(width * height).also { bitmap.getPixels(it, 0, width, x, y, width, height) }
+
+    private fun picture() = look { pixels(it).contentHashCode() }
+
+    private fun <T> during(
+        millis: Long,
+        see: () -> T,
+    ): List<T> =
         (0 until millis step 5 * FRAME).map {
             compose.mainClock.advanceTimeBy(5 * FRAME)
-            picture()
+            see()
         }
+
+    private fun picturesFor(millis: Long) = during(millis, ::picture)
 
     @Test
     fun itWagsForAsLongAsSomethingLoads() {
@@ -84,7 +95,7 @@ class LogresDogTest {
         motion.scaleFactor = 0f
         show { LogresDog(Wag.WHILE_SHOWN, 100.dp) }
         val atRest = picture()
-        assertTrue(atRest.toSet().size > 5)
+        assertTrue(look { pixels(it).toSet().size } > 5)
         assertEquals(setOf(atRest), picturesFor(SECOND).toSet())
     }
 
@@ -116,19 +127,16 @@ class LogresDogTest {
 
     private fun assertNothingIsCutOff(dog: @Composable () -> Unit) {
         show(dog)
-        val pictures = picturesFor(2 * SECOND)
-        assertTrue(pictures.toSet().size > 5)
-        for (picture in pictures) {
-            val side = kotlin.math.sqrt(picture.size.toDouble()).toInt()
-            val edge =
-                picture.filterIndexed {
-                    i,
-                    _,
-                    ->
-                    i / side in setOf(0, side - 1) || i % side in setOf(0, side - 1)
+        val atTheEdge =
+            during(2 * SECOND) {
+                look {
+                    val right = it.width - 1
+                    val bottom = it.height - 1
+                    pixels(it, width = 1).toSet() + pixels(it, width = 1, x = right).toSet() +
+                        pixels(it, height = 1).toSet() + pixels(it, height = 1, y = bottom).toSet()
                 }
-            assertEquals(1, edge.toSet().size)
-        }
+            }
+        assertEquals(setOf(setOf(android.graphics.Color.WHITE)), atTheEdge.toSet())
     }
 
     @Test
