@@ -222,6 +222,7 @@ private fun NoLessFood.text() =
         NoLessFood.WEIGHT_WAITS -> R.string.no_less_weight_waits
         NoLessFood.NEW_WEIGHT_NEEDED -> R.string.no_less_new_weight
         NoLessFood.NOTHING_TO_COMPARE_WITH -> R.string.no_less_nothing_to_compare
+        NoLessFood.FAR_ABOVE -> R.string.no_less_far_above
         NoLessFood.AT_THE_LIMIT -> R.string.no_less_limit
     }
 

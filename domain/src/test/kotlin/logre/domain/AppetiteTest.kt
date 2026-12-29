@@ -267,6 +267,8 @@ class AppetiteTest {
         val lowered = puppy.copy(settings = puppy.settings + setting(Amount.Calculated(-10), dayOld(90)))
         assertEquals(setOf(NoLessFood.NEW_WEIGHT_NEEDED), reasons(lowered))
         assertEquals(setOf(NoLessFood.AT_THE_LIMIT), reasons(wide(Amount.Calculated(-25))))
+        assertEquals(setOf(NoLessFood.FAR_ABOVE), reasons(wide(Amount.Pinned(909))))
+        assertEquals(setOf(NoLessFood.FAR_ABOVE), reasons(wide(Amount.Calculated(60))))
         val pinned = wide(Amount.Pinned(500)).copy(weights = emptyList())
         assertEquals(setOf(NoLessFood.NEW_WEIGHT_NEEDED, NoLessFood.NOTHING_TO_COMPARE_WITH), reasons(pinned))
         val young = wide(Amount.Pinned(500)).run { copy(dog = dog.copy(birthDate = born.plusDays(50))) }

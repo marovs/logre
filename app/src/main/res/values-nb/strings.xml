@@ -319,6 +319,7 @@
     <string name="no_less_weight_waits">En veiing venter på svar.</string>
     <string name="no_less_new_weight">Hunden må veies på nytt først.</string>
     <string name="no_less_nothing_to_compare">Appen kan ikke beregne hvor mye hunden trenger nå, og har derfor ingenting å sammenligne en lavere mengde med.</string>
+    <string name="no_less_far_above">Mengden er allerede langt over den beregnede. Sjekk den under Fôr og måltider.</string>
     <string name="no_less_limit">En lavere mengde ville vært for langt unna den beregnede, eller for liten til å deles på måltidene.</string>
     <string name="use_proposal">Bytt til denne mengden</string>
     <string name="keep_amount">Behold mengden</string>

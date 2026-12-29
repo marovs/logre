@@ -320,6 +320,7 @@
     <string name="no_less_weight_waits">A weight is waiting for an answer.</string>
     <string name="no_less_new_weight">The dog must be weighed again first.</string>
     <string name="no_less_nothing_to_compare">The app can\'t calculate how much this dog needs now, so it has nothing to compare a lower amount with.</string>
+    <string name="no_less_far_above">The amount is already far above the calculated one. Check it under Food and meals.</string>
     <string name="no_less_limit">A lower amount would be too far from the calculated one, or too small to divide between the meals.</string>
     <string name="use_proposal">Change to this amount</string>
     <string name="keep_amount">Keep the amount</string>

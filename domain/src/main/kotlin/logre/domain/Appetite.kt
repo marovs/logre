@@ -35,6 +35,7 @@ enum class NoLessFood {
     WEIGHT_WAITS,
     NEW_WEIGHT_NEEDED,
     NOTHING_TO_COMPARE_WITH,
+    FAR_ABOVE,
     AT_THE_LIMIT,
 }
 
@@ -63,10 +64,13 @@ fun DogRecord.poorAppetite(
             val isTooMuch = poor.average().toPercent() > TOO_MUCH_LESS_PERCENT
             if (isTooMuch) add(NoLessFood.TOO_MUCH_LEFT)
             addAll(weightReasons(plan, today))
+            val estimate = plan.estimate
             when {
-                plan.estimate !is Estimate.Calculated -> add(NoLessFood.NOTHING_TO_COMPARE_WITH)
+                estimate !is Estimate.Calculated -> add(NoLessFood.NOTHING_TO_COMPARE_WITH)
                 isTooMuch -> Unit
-                less == null || less.isUnusual(plan.estimate) || with(less).plan(today) !is DayPlan.Calculated ->
+                less != null && less.isUnusual(estimate) && less.kcal(estimate.kcal) > estimate.kcal ->
+                    add(NoLessFood.FAR_ABOVE)
+                less == null || less.isUnusual(estimate) || with(less).plan(today) !is DayPlan.Calculated ->
                     add(NoLessFood.AT_THE_LIMIT)
             }
         }
@@ -164,15 +168,15 @@ private fun DogRecord.puppyReasons(
 /** Lower than calculated, or than an amount somebody has used before. */
 private fun DogRecord.isLowered(estimate: Estimate): Boolean {
     val calculated = (estimate as? Estimate.Calculated)?.kcal ?: return true
-
-    fun Amount.kcal() =
-        when (this) {
-            is Amount.Calculated -> calculated * (100 + percent) / 100
-            is Amount.Pinned -> dailyKcal.toDouble()
-        }
     val used = settings.filter { it.deletedAt == null }.mapNotNull { it.value as? Amount } + Amount.Calculated(0)
-    return used.any { it.kcal() > amount.kcal() }
+    return used.any { it.kcal(calculated) > amount.kcal(calculated) }
 }
+
+private fun Amount.kcal(calculated: Double): Double =
+    when (this) {
+        is Amount.Calculated -> calculated * (100 + percent) / 100
+        is Amount.Pinned -> dailyKcal.toDouble()
+    }
 
 private fun DogRecord.isWeighedSinceTheAmountWasSet(): Boolean {
     val setAt = settings.amountInForce()?.effectiveFrom ?: return true
