@@ -1,6 +1,8 @@
 package logre.app.dog
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -8,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
@@ -17,6 +20,7 @@ import logre.app.ui.Choice
 import logre.app.ui.DateField
 import logre.app.ui.Field
 import logre.app.ui.Form
+import logre.app.ui.LogreTheme
 import logre.app.ui.SectionHeading
 import logre.app.ui.TargetQuestion
 import logre.app.ui.day
@@ -24,6 +28,7 @@ import logre.app.ui.decimalSeparator
 import logre.app.ui.kilos
 import logre.app.ui.label
 import logre.app.ui.rememberTyped
+import logre.app.ui.showsMistake
 import logre.app.ui.stage
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
@@ -112,7 +117,7 @@ fun DogFormScreen(
             onChange = { draft = draft.copy(birthDate = it) },
             problem = problem(DogField.BIRTH_DATE, R.string.birth_date_problem),
         )
-        news.birthDate?.let { Changed(it, isReplaced = draft.birthDate != before?.dog?.birthDate) }
+        news.birthDate?.let { Changed(it, draft.birthDate != before?.dog?.birthDate, form.isWarned) }
         Choice(
             label = stringResource(R.string.sex),
             options =
@@ -132,7 +137,7 @@ fun DogFormScreen(
         )
         SectionHeading(stringResource(R.string.adult_weight))
         Text(stringResource(R.string.adult_weight_hint))
-        news.adultWeight?.let { Changed(it, isReplaced = before != null && draft.changesAdultWeight(before)) }
+        news.adultWeight?.let { Changed(it, before != null && draft.changesAdultWeight(before), form.isWarned) }
         Field(
             label = stringResource(R.string.lowest),
             value = draft.low,
@@ -146,7 +151,7 @@ fun DogFormScreen(
             problem = problem(DogField.ADULT_WEIGHT, R.string.adult_weight_problem),
             keyboard = KeyboardType.Decimal,
         )
-        news.lifeStage?.let { Changed(it, isReplaced = before != null && draft.changesLifeStage(today, before)) }
+        news.lifeStage?.let { Changed(it, before != null && draft.changesLifeStage(today, before), form.isWarned) }
         if (draft.needsAdultFields(today, before)) {
             Text(stringResource(R.string.adult_dog))
             Field(
@@ -200,10 +205,15 @@ private fun DogForm.news(now: DogRecord): News {
     )
 }
 
+/** When *Save* has saved nothing because of this, the form moves here, like to a mistake. */
 @Composable
 private fun Changed(
     new: New,
     isReplaced: Boolean,
+    isWarned: Boolean,
+) = Column(
+    Modifier.showsMistake(new.value.takeIf { isReplaced && isWarned }),
+    Arrangement.spacedBy(LogreTheme.spacing.m),
 ) {
     ChangedMeanwhile(new.value, new.by)
     Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))

@@ -37,6 +37,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import logre.app.data.AccessLostException
 import logre.app.data.LogKeeper
 import logre.app.data.NotNotedException
@@ -54,6 +55,7 @@ import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
 import logre.app.ui.LogreTheme
 import logre.domain.contact.Contact
+import logre.domain.dog.AdultWeight
 import logre.domain.dog.WeightDraft
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.ToldLog
@@ -571,6 +573,26 @@ class LogreTest {
         dogs.log("Ada", "low", WeightDraft("2.0", day))
         choose(Part.DOG)
         assertSeen(R.string.weight_needs_answer)
+    }
+
+    /** *Save* then says *Save anyway*, and is always in sight, so what it replaces must be too. */
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun whatSavingWouldReplaceIsSeenBeforeASecondTap() {
+        show()
+        choose(Part.DOG)
+        dogs.startEditing("Ada", reviewsAdultWeight = false)
+        compose.waitForIdle()
+
+        fun field(
+            @StringRes label: Int,
+        ) = compose.onNode(hasSetTextAction() and hasText(text(label)))
+        field(R.string.highest).performScrollTo().performTextReplacement("12")
+        runBlocking { stored.addSetting(session, "Ada", AdultWeight(8_000, 10_000)) }
+        field(R.string.name).performScrollTo()
+        compose.onNodeWithText(text(R.string.save)).performClick()
+        compose.onNodeWithText(text(R.string.save_anyway)).assertIsDisplayed()
+        assertSeen(R.string.save_again)
     }
 
     @Test
