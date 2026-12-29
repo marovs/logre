@@ -15,9 +15,15 @@ data class AdultDraft(
     val confirmed: TargetConfirmation? = null,
 ) : Serializable
 
-/** Suggests the middle of the expected adult weight. How active the dog is, nobody has said. */
-fun DogRecord.adultDraft(decimalSeparator: Char): AdultDraft =
-    AdultDraft(target = adultWeight?.let { kilosText(it.middleGrams.roundToInt(), decimalSeparator) }.orEmpty())
+/**
+ * Suggests the middle of the expected adult weight. How active the dog is, nobody has said. Once somebody has confirmed
+ * both, those are shown.
+ */
+fun DogRecord.adultDraft(decimalSeparator: Char): AdultDraft {
+    val adult = lifeStage as? LifeStage.Adult
+    val target = adult?.targetGrams ?: adultWeight?.middleGrams?.roundToInt()
+    return AdultDraft(target?.let { kilosText(it, decimalSeparator) }.orEmpty(), adult?.activity)
+}
 
 fun AdultDraft.problems(expected: AdultWeight?): Set<DogField> =
     buildSet {

@@ -39,6 +39,7 @@ import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.adultWeightQuestions
+import logre.domain.dog.asItCame
 import logre.domain.dog.basis
 import logre.domain.dog.changeDog
 import logre.domain.dog.changeWeight
@@ -73,6 +74,8 @@ sealed interface DogState {
         val sent: Boolean,
         val current: Boolean,
         val incomplete: Boolean,
+        /** [shown] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
+        val expected: DogRecord? = shown,
     ) : DogState {
         /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
         val missingSettings: MissingSettings?
@@ -113,10 +116,16 @@ data class DogForm(
     val reviewsAdultWeight: Boolean = false,
     /** The newest that the person has been told about. */
     val seen: DogRecord? = before,
+    /** What was stored then. Differs from [before] when a change was still on its way. */
+    val stored: DogRecord? = before,
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
-    /** The person has pressed save once, and been told what somebody else has changed. */
+    /** The person has pressed save once, and been told what has changed. */
     val isWarned: Boolean get() = seen?.basis != before?.basis
+
+    /** What the typed values are compared with. */
+    fun comparedWith(now: DogRecord?): DogRecord? =
+        if (now == null || stored == null) before else before?.asItCame(stored, now, session.uid)
 }
 
 /** A change names the dog it was made for, and is not saved if another dog is shown by then. */
@@ -228,6 +237,7 @@ class DogViewModel(
         sent = list.sent && record?.sent != false,
         current = list.current && record?.current != false,
         incomplete = list.incomplete || record?.incomplete == true,
+        expected = record?.expected,
     )
 
     override fun tryAgain() {
@@ -242,6 +252,7 @@ class DogViewModel(
 
     override fun startAdding() {
         val session = (state.value as? DogState.Ready)?.session ?: return
+        lastChangeRefused.value = false
         openForm.value = DogForm(session, clock.today(session), before = null)
     }
 
@@ -250,12 +261,20 @@ class DogViewModel(
         reviewsAdultWeight: Boolean,
     ) {
         val (ready, record) = shown(dogId) ?: return
-        openForm.value = DogForm(ready.session, clock.today(ready.session), record, reviewsAdultWeight)
+        lastChangeRefused.value = false
+        openForm.value =
+            DogForm(
+                session = ready.session,
+                today = clock.today(ready.session),
+                before = record,
+                reviewsAdultWeight = reviewsAdultWeight,
+                stored = ready.shown,
+            )
     }
 
     private fun shown(dogId: String): Pair<DogState.Ready, DogRecord>? {
         val ready = state.value as? DogState.Ready
-        val record = ready?.shown?.takeIf { it.dog.id == dogId }
+        val record = ready?.expected?.takeIf { it.dog.id == dogId }
         return if (record == null) null else ready to record
     }
 
@@ -270,15 +289,16 @@ class DogViewModel(
     ) {
         val form = openForm.value ?: return
         val today = clock.today(form.session)
-        val checked = draft.check(today, form.before) ?: return
-        if (form.before != null) {
-            val now = shown(form.before.dog.id)?.second ?: return
-            val seen = form.seen ?: form.before
-            if (form.before.wouldReplaceUnseen(checked, form.reviewsAdultWeight, seen.basis, now.basis)) {
+        val now = form.before?.let { shown(it.dog.id)?.second ?: return }
+        val before = form.comparedWith(now)
+        val checked = draft.check(today, before) ?: return
+        if (before != null && now != null) {
+            val seen = form.seen ?: before
+            if (before.wouldReplaceUnseen(checked, form.reviewsAdultWeight, seen.basis, now.basis)) {
                 openForm.value = form.copy(seen = now)
                 return
             }
-            val change = form.before.changeDog(checked, form.reviewsAdultWeight, now)
+            val change = before.changeDog(checked, form.reviewsAdultWeight, now)
             showUsed(change.after.id, change.usedBefore, change.usedAfter, undo = null)
             store { dogs.change(form.session, change) }
         } else {
@@ -353,6 +373,7 @@ class DogViewModel(
         dogId: String,
         changed: (DogState.Ready, DogRecord) -> Weight?,
     ) {
+        lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
         val change = changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved()
         val before = change.before
@@ -379,8 +400,11 @@ class DogViewModel(
     }
 
     override fun keepAdultWeight(dogId: String) {
+        lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
         val same = record.adultWeight ?: return tellNotSaved()
+        val isAnswered = record != ready.shown && record.adultWeightQuestions(clock).isEmpty()
+        if (isAnswered || same != ready.shown?.adultWeight) return
         store { dogs.addSetting(ready.session, dogId, same) }
     }
 
@@ -392,9 +416,11 @@ class DogViewModel(
         keptWeight.value = null
     }
 
-    /** Never waits for the server, which may be out of reach. What was stored shows in [state] at once. */
+    /**
+     * Never waits for the server, which may be out of reach. That an earlier change wasn't saved is still told, because
+     * it may have failed while a form hid the message.
+     */
     private fun store(write: suspend () -> Unit) {
-        lastChangeRefused.value = false
         viewModelScope.launch {
             try {
                 write()

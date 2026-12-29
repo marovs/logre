@@ -39,6 +39,8 @@ data class ShownDay(
     val foodsBefore: List<ServedFood>? = null,
     val appetite: PoorAppetite? = null,
     val asksAboutAdultWeight: Boolean = false,
+    /** [record] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
+    val expected: DogRecord = record,
 )
 
 /** A log that somebody writes or corrects. */
@@ -79,7 +81,7 @@ data class AdultForm(
     val seen: LifeStage? = before.lifeStage,
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
-    /** The person has pressed save once, and been told what somebody else has changed. */
+    /** The person has pressed save once, and been told what has changed. */
     val isWarned: Boolean get() = seen != before.lifeStage
 }
 

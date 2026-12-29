@@ -280,7 +280,7 @@ class TodayViewModel(
     override fun openAdultForm(dogId: String) {
         val ready = state.value as? TodayState.Ready ?: return
         val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return
-        openAdult.value = AdultForm(ready.session, day.record)
+        openAdult.value = AdultForm(ready.session, day.expected)
     }
 
     fun closeAdult() {
@@ -291,7 +291,7 @@ class TodayViewModel(
     fun save(draft: AdultDraft) {
         val form = openAdult.value ?: return
         val dogId = form.before.dog.id
-        val latest = (state.value as? TodayState.Ready)?.shown?.record?.takeIf { it.dog.id == dogId } ?: return
+        val latest = (state.value as? TodayState.Ready)?.shown?.expected?.takeIf { it.dog.id == dogId } ?: return
         val adult = draft.check(latest.adultWeight) ?: return
         if (latest.lifeStage != form.seen) {
             openAdult.value = form.copy(seen = latest.lifeStage)
@@ -362,7 +362,7 @@ class TodayViewModel(
             closedNotices.observe(),
         ) { record, logged, isNight, closed ->
             Observed(
-                value = shownDay(record.value, date, logged.value, isNight, closed),
+                value = shownDay(record.value, date, logged.value, isNight, closed).copy(expected = record.expected),
                 sent = record.sent && logged.sent,
                 current = record.current && logged.current,
                 incomplete = record.incomplete || logged.incomplete,
