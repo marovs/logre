@@ -492,9 +492,9 @@ class DogViewModelTest {
             assertEquals("new" to "new", edit.usedBefore?.id to edit.usedAfter?.id)
         }
 
-    /** This page doesn't read the meals, so its time would be too new for Today. */
+    /** This page doesn't read the meals, so its own time would be too new for Today. */
     @Test
-    fun `the page says when Today was last up to date, and leaves that time alone`() =
+    fun `the page tells its own last contact, or that of Today when it opens, and never stores one`() =
         runTest {
             dogs.records.value = listOf(fedPuppy("Ada", today))
             val phone = contacts()
@@ -511,13 +511,14 @@ class DogViewModelTest {
                 read.value = true
                 runCurrent()
                 assertEquals(Contact.UpToDate, contact())
+                val own = LastContact.At(clock.now)
                 read.value = false
                 runCurrent()
-                assertIs<Contact.Checking>(contact())
+                assertEquals(Contact.Checking(own), contact())
                 clock.now += ContactWatch.PATIENCE
                 advanceTimeBy(ContactWatch.PATIENCE.toMillis())
                 runCurrent()
-                assertIs<Contact.NotUpToDate>(contact())
+                assertEquals(Contact.NotUpToDate(own), contact())
                 read.value = true
             }
             assertEquals(stored, phone.stored.value)
