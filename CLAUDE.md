@@ -62,6 +62,8 @@ ANDROID_SHARD=2/3 npm run test:android   # one of CI's three parts
 npx firebase emulators:exec --project demo-logre --only firestore "node --test --test-name-pattern='far in the future' test/meal.test.js"
 ```
 
+A test that shows a screen with made-up state belongs in `app/src/test`, where Robolectric runs it without a phone. `app/src/androidTest` is for what needs one: Firestore, real touches (`TapGuardTest`), the app being ended and started again, whole flows through the app, and Java that may differ on a phone (`AppClockTest`). What both use, such as `Samples`, is in `app/src/sharedTest`. Every test has one home.
+
 One Android test class, with `npm run emulators` running and the `adb reverse` lines from the README done:
 
 ```sh
@@ -104,6 +106,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - Firestore's `snapshots()` ends with a `CancellationException` when the server says no, with the reason inside. Read through `observe`, which unwraps it. Otherwise lost access is never noticed.
 - A tap returns before its write has been noted. An Android test that reads what was stored after a tap must use `Phone.stored`, or call `waitUntilConfirmed` first.
 - Read the time from `AppClock`, also in Android tests, unless a test sets the time itself. Java that works on a computer can fail on a phone: `Clock.tick` with microseconds crashed joining.
+- Robolectric only measures text when `robolectric.properties` says `graphicsMode=NATIVE`. Without it every letter is one pixel wide, nothing wraps, and tests of large text pass whatever the screen does. `ScreenTestSetupTest` guards this, the size of the screen and the clock. When a screen test is moved from a phone, break the screen and see it fail.
 - AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
 - Every text needs both `values/` and `values-nb/`. A missing one fails lint.
 - `logre.applicationId` is a placeholder, and release builds fail on purpose until Martin chooses the real one.
