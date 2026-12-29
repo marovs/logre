@@ -91,6 +91,7 @@ class TodayFlowTest {
             waitFor("Test food")
             compose.onNodeWithContentDescription(breakfast).performScrollTo().performClick()
             waitFor(text(R.string.you))
+            app.writes.waitUntilConfirmed(runBlocking { app.sessions.open() })
             compose.waitUntilDoesNotExist(hasText(text(R.string.not_synced)), TIMEOUT_MILLIS)
         }
         assertStoredOnServer()

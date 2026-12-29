@@ -42,6 +42,8 @@ The emulators forget everything when they stop, but the app remembers its househ
 | Tests of the security tests | `npm run sabotage` in `firebase/` |
 | App on a device or emulator | `npm run test:android` in `firebase/` |
 
+`npm run test:android` runs every test. CI splits them over three machines. To run one of those parts, such as the second of three: `ANDROID_SHARD=2/3 npm run test:android`.
+
 `./gradlew ktlintFormat` fixes most style errors.
 
 ## Layout
