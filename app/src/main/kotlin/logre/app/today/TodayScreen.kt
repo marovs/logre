@@ -1,25 +1,23 @@
 package logre.app.today
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -27,25 +25,43 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import logre.app.R
+import logre.app.ui.BarButton
+import logre.app.ui.ButtonKind
+import logre.app.ui.DialogButton
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
 import logre.app.ui.LoadingPage
+import logre.app.ui.LogreButton
+import logre.app.ui.LogreDialog
+import logre.app.ui.LogreTheme
 import logre.app.ui.LostAccess
-import logre.app.ui.SyncLines
+import logre.app.ui.SectionHeading
+import logre.app.ui.StatusLine
+import logre.app.ui.TitleBar
+import logre.app.ui.WholePage
 import logre.app.ui.WhyThisMuch
-import logre.app.ui.WordsInBar
 import logre.app.ui.day
 import logre.app.ui.mealName
+import logre.app.ui.shortDay
 import logre.domain.dog.Dog
 import logre.domain.food.DayPlan
 import logre.domain.meal.MealStatus
 import logre.domain.meal.ShownMeal
+import kotlin.math.roundToInt
 
 @Composable
 fun TodayScreen(
@@ -77,7 +93,6 @@ fun TodayScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodayContent(
     state: TodayState,
@@ -91,114 +106,119 @@ fun TodayContent(
 ) {
     val shown = (state as? TodayState.Ready)?.shown
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
-    val dogId = shown?.record?.dog?.id
-    val messages = if (state is TodayState.Ready && shown != null) Messages(state, shown, refused) else null
     val scroll = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    val seen = remember { BringIntoViewRequester() }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.today)) },
-                actions = {
-                    TextButton(onClick = onHousehold) { WordsInBar { Text(stringResource(R.string.household)) } }
-                    TextButton(onClick = { onDogs(dogId) }) { WordsInBar { Text(stringResource(R.string.dogs)) } }
-                },
-            )
+            TitleBar(
+                title = shown?.record?.dog?.name ?: stringResource(R.string.today),
+                onBack = null,
+                subtitle = shown?.let { stringResource(R.string.today_and_date, shortDay(it.date)) },
+            ) {
+                BarButton(stringResource(R.string.household), onHousehold)
+                BarButton(stringResource(R.string.dogs)) { onDogs(shown?.record?.dog?.id) }
+            }
         },
     ) { padding ->
         GuardedCards { cards ->
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                if (messages != null) {
-                    MessageSign(messages) {
-                        val screen = Rect(0f, 0f, 1f, scroll.viewportSize.toFloat())
-                        scope.launch { seen.bringIntoView(screen) }
-                    }
-                }
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .shows(cards)
-                        .verticalScroll(scroll)
-                        .then(if (messages == null) Modifier else Modifier.staysWhenShorter(scroll))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    if (refused && messages == null) {
-                        Text(stringResource(R.string.not_saved), color = MaterialTheme.colorScheme.error)
-                    }
-                    when (state) {
-                        TodayState.Loading -> LoadingPage()
-                        TodayState.CannotStart ->
-                            Failed(
-                                stringResource(R.string.cannot_start),
-                                stringResource(R.string.cannot_start_help),
-                                actions::tryAgain,
-                            )
-                        TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-                        TodayState.NoStorage ->
-                            Failed(
-                                stringResource(R.string.no_storage),
-                                stringResource(R.string.no_storage_help),
-                                actions::tryAgain,
-                            )
-                        is TodayState.Ready -> {
-                            if (state.incomplete && messages == null) {
-                                Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
-                            }
-                            SyncLines(state.sent, state.current, R.string.not_current)
-                            when {
-                                state.dogs.isEmpty() -> {
-                                    Text(stringResource(if (state.current) R.string.no_dogs else R.string.no_dogs_here))
-                                    Button(onClick = { onDogs(null) }) { Text(stringResource(R.string.dogs)) }
-                                }
-                                shown == null || messages == null ->
-                                    LoadingPage()
-                                else ->
-                                    key(shown.record.dog.id) {
-                                        Day(state, shown, messages, actions, onDogs, onFood, seen, cards)
-                                    }
-                            }
-                        }
-                    }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .shows(cards)
+                    .verticalScroll(scroll)
+                    .then(if (shown == null) Modifier else Modifier.staysWhenShorter(scroll))
+                    .holds(cards),
+            ) {
+                if (state is TodayState.Ready && shown != null) {
+                    key(shown.record.dog.id) { Day(state, shown, refused, actions, onDogs, onFood, scroll) }
+                } else {
+                    NoDay(state, refused, actions, onDogs, onJoin)
                 }
             }
         }
     }
 }
 
+/** While there is no dog to show, or none that can be read. */
+@Composable
+private fun ColumnScope.NoDay(
+    state: TodayState,
+    refused: Boolean,
+    actions: TodayActions,
+    onDogs: (String?) -> Unit,
+    onJoin: () -> Unit,
+) {
+    val isIncomplete = (state as? TodayState.Ready)?.incomplete == true
+    if (refused || isIncomplete) {
+        MealList {
+            if (refused) NotSaved()
+            if (isIncomplete) Incomplete()
+        }
+    }
+    when (state) {
+        TodayState.Loading -> LoadingPage()
+        TodayState.CannotStart ->
+            Failed(
+                stringResource(R.string.cannot_start),
+                stringResource(R.string.cannot_start_help),
+                actions::tryAgain,
+            )
+        TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
+        TodayState.NoStorage ->
+            Failed(stringResource(R.string.no_storage), stringResource(R.string.no_storage_help), actions::tryAgain)
+        is TodayState.Ready ->
+            if (state.dogs.isEmpty()) {
+                val help = if (state.current) R.string.no_dog_here_help else R.string.no_dogs_here
+                WholePage(stringResource(R.string.no_dog_here), stringResource(help)) {
+                    LogreButton(
+                        stringResource(R.string.dogs),
+                        { onDogs(null) },
+                        kind = ButtonKind.FILLED,
+                        isLarge = true,
+                    )
+                }
+            } else {
+                LoadingPage()
+            }
+    }
+}
+
+/** Read aloud in this order: when the dog was fed, the messages, and then the meals. */
 @Composable
 private fun Day(
     state: TodayState.Ready,
     shown: ShownDay,
-    messages: Messages,
+    refused: Boolean,
     actions: TodayActions,
     onDogs: (String?) -> Unit,
     onFood: (String) -> Unit,
-    seen: BringIntoViewRequester,
-    cards: CardList,
+    scroll: ScrollState,
 ) {
-    val dog = shown.record.dog
-    Column(Modifier.holds(cards), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        DogChips(state.dogs, dog.id, actions::select)
-        Text(
-            stringResource(R.string.label_and_value, dog.name, day(shown.date)),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        if (shown.isNight) {
-            val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }
-            if (missing.isNotEmpty()) {
-                Text(stringResource(R.string.yesterday), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.yesterday_not_logged))
-                Meals(state, dog.id, missing, actions)
-                Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
-            }
+    val messages = Messages(state, shown, refused)
+    val scope = rememberCoroutineScope()
+    val seen = remember { BringIntoViewRequester() }
+    var line by remember { mutableStateOf(IntSize.Zero) }
+    if (state.dogs.size > 1) {
+        Box(Modifier.padding(horizontal = LogreTheme.spacing.l)) {
+            DogChips(state.dogs, shown.record.dog.id, actions::select)
         }
+    }
+    StatusLine(status(state, shown), allStatuses(state, shown), Modifier.readAs(0f))
+    MessageSign(
+        messages,
+        onSee = {
+            val top = -line.height.toFloat()
+            scope.launch { seen.bringIntoView(Rect(0f, top, 1f, top + scroll.viewportSize)) }
+        },
+        Modifier.staysInSight(scroll).onSizeChanged { line = it }.readAs(1f),
+    )
+    MealList(Modifier.readAs(2f)) {
+        MissingYesterday(state, shown, actions)
         for (meal in shown.meals) {
             key(meal.meal.key) {
                 val isAskedAbout = meal.meal.key == messages.askedAbout
                 val modifier = if (isAskedAbout) Modifier.bringIntoViewRequester(seen) else Modifier
-                MealCard(state, dog.id, meal, actions, canLogNow = true, modifier)
+                MealCard(state, shown.record.dog.id, meal, actions, canLogNow = true, modifier)
             }
         }
         if (!messages.isEmpty) {
@@ -207,9 +227,49 @@ private fun Day(
         }
         val plan = shown.plan
         if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan)
-        OutlinedButton(onClick = { onFood(dog.id) }) { Text(stringResource(R.string.food_and_meals)) }
+        LogreButton(stringResource(R.string.food_and_meals), { onFood(shown.record.dog.id) })
         Earlier(state, shown, actions)
     }
+}
+
+private fun Modifier.readAs(place: Float) =
+    semantics {
+        isTraversalGroup = true
+        traversalIndex = place
+    }
+
+/** Scrolls until it reaches the top, and then stays there while the meals go under it. */
+@Composable
+private fun Modifier.staysInSight(scroll: ScrollState): Modifier {
+    var top by remember { mutableIntStateOf(0) }
+    return zIndex(1f)
+        .onPlaced { top = it.positionInParent().y.roundToInt() }
+        .offset { IntOffset(0, (scroll.value - top).coerceAtLeast(0)) }
+}
+
+@Composable
+private fun MealList(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(
+    modifier.padding(horizontal = LogreTheme.spacing.m, vertical = LogreTheme.spacing.s),
+    verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
+    content = content,
+)
+
+@Composable
+private fun MissingYesterday(
+    state: TodayState.Ready,
+    shown: ShownDay,
+    actions: TodayActions,
+) {
+    if (!shown.isNight) return
+    val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }
+    if (missing.isEmpty()) return
+    SectionHeading(stringResource(R.string.yesterday))
+    Text(stringResource(R.string.yesterday_not_logged))
+    Meals(state, shown.record.dog.id, missing, actions)
+    SectionHeading(stringResource(R.string.today))
 }
 
 @Composable
@@ -226,9 +286,8 @@ private fun Earlier(
     if (earlier.isEmpty()) return
     key(shown.date) {
         var isOpen by rememberSaveable { mutableStateOf(false) }
-        TextButton(onClick = { isOpen = !isOpen }) {
-            Text(stringResource(if (isOpen) R.string.hide_earlier else R.string.show_earlier))
-        }
+        val text = stringResource(if (isOpen) R.string.hide_earlier else R.string.show_earlier)
+        LogreButton(text, { isOpen = !isOpen }, kind = ButtonKind.TEXT)
         if (isOpen) MealsByDay(state, shown, earlier, actions)
     }
 }
@@ -244,7 +303,7 @@ internal fun MealsByDay(
     val yesterday = shown.date.minusDays(1)
     for ((date, onDate) in meals.groupBy { it.meal.key.date }) {
         val title = if (date == yesterday) stringResource(R.string.yesterday) else day(date)
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        SectionHeading(title)
         Meals(state, shown.record.dog.id, onDate, actions, canLogNow = shown.isNight && date == yesterday)
     }
 }
@@ -264,21 +323,21 @@ private fun Meals(
 internal fun OpenDog(
     dog: Dog,
     onDogs: (String?) -> Unit,
-) = OutlinedButton(onClick = { onDogs(dog.id) }) { Text(stringResource(R.string.open_dog, dog.name)) }
+    isOnColour: Boolean = false,
+) = LogreButton(stringResource(R.string.open_dog, dog.name), { onDogs(dog.id) }, isOnColour = isOnColour)
 
 @Composable
 private fun WhichDay(
     question: DayQuestion,
     onChoose: (ShownMeal?) -> Unit,
-) = AlertDialog(
-    onDismissRequest = { onChoose(null) },
-    modifier = Modifier.ignoresTapsForOthers(question),
-    title = { Text(stringResource(R.string.which_day)) },
-    text = { Text(stringResource(R.string.which_day_help, mealName(question.yesterday.name))) },
-    confirmButton = {
-        TextButton(onClick = { onChoose(question.yesterday) }) { Text(stringResource(R.string.meal_yesterday)) }
-        TextButton(onClick = { onChoose(question.today) }) { Text(stringResource(R.string.meal_today)) }
+) = LogreDialog(
+    stringResource(R.string.which_day),
+    onClose = { onChoose(null) },
+    confirm = {
+        DialogButton(stringResource(R.string.meal_yesterday), { onChoose(question.yesterday) })
+        DialogButton(stringResource(R.string.meal_today), { onChoose(question.today) })
     },
-    dismissButton = { TextButton(onClick = { onChoose(null) }) { Text(stringResource(R.string.cancel)) } },
-    properties = DialogProperties(dismissOnClickOutside = false),
-)
+    Modifier.ignoresTapsForOthers(question),
+    dismiss = { DialogButton(stringResource(R.string.cancel), { onChoose(null) }) },
+    DialogProperties(dismissOnClickOutside = false),
+) { Text(stringResource(R.string.which_day_help, mealName(question.yesterday.name))) }

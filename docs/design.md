@@ -57,7 +57,7 @@ From the top:
 | Logged by you | *Given 12:10 by you*, and a check mark | *Undo*, *Change*, *Eaten?* |
 | Logged by somebody else | *Given 07:05 by Bo*, and a check mark | *I fed it too*, *Change*, *Eaten?* |
 
-- **Every card is equally high in all these states**, also in Norwegian and with large text. Then a log from another phone moves nothing. With large text, *Given* gets a line of its own under the text.
+- **Every card is equally high in all these states**, also in Norwegian and with large text. Then a log from another phone moves nothing. With large text, *Given* gets a line of its own under the text, and *Next* stands beside *Not given yet* instead of beside the name.
 - **Undo is far from where *Given* was**, so a slow second tap doesn't undo the meal and lead to a second one.
 - Undoing somebody else's meal takes two taps, through *Change*.
 - *Not logged* is all the app knows. It never says that the dog should be fed, because somebody may have done it without logging.
@@ -145,7 +145,7 @@ These are easy to lose when Today is rebuilt:
 - *Other choices*: skipped, another time, another person, other amounts
 - Yesterday's unlogged meals until 04:00, and the question about which day is meant
 - Unanswered questions from earlier days, and *Show earlier meals*
-- *Not synced yet*, and the bar for what wasn't saved
+- *Not sent yet*, and the bar for what wasn't saved
 - *Why this much?*
 
 ## Taps

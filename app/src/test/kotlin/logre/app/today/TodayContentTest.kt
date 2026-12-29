@@ -5,7 +5,9 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,7 +19,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.Samples
-import logre.app.data.Session
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.domain.dog.AdultWeight
@@ -58,7 +59,6 @@ class TodayContentTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val session = Session("ann", "home", ZoneOffset.UTC)
     private val today = LocalDate.of(2026, 12, 28)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
     private val calls = mutableListOf<String>()
@@ -66,19 +66,7 @@ class TodayContentTest {
     private fun ready(
         record: DogRecord = puppy,
         meals: List<Meal> = emptyList(),
-    ): TodayState.Ready {
-        val plan = record.plan(today)
-        return TodayState.Ready(
-            session = session,
-            dogs = listOf(record.dog),
-            shown = ShownDay(record, today, plan, record.mealsOn(today, meals, plan)),
-            names = mapOf("ann" to "Ann", "bo" to "Bo"),
-            active = listOf("ann", "bo"),
-            sent = true,
-            current = true,
-            incomplete = false,
-        )
-    }
+    ) = Samples.ready(record, today, meals)
 
     private val actions =
         object : TodayActions {
@@ -193,6 +181,12 @@ class TodayContentTest {
         for (warning in warnings) assertShown(text(warning), if (warning == expected) 1 else 0)
     }
 
+    /** On the card, and not in what is said about the last meal. */
+    private fun assertLoggedBy(name: String) {
+        val given = text(R.string.given_at_by, "", "").substringBefore(" ")
+        compose.onNode(hasText("$given ", substring = true) and hasText(name, substring = true)).assertExists()
+    }
+
     private fun logged(vararg people: String) =
         Meal(MealKey(today, "c"), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index) })
 
@@ -200,7 +194,7 @@ class TodayContentTest {
     fun aLogCarriesTheNameOfSomeoneWhoHasBeenRemoved() {
         val ready = ready(meals = listOf(logged("rae")))
         state = ready.copy(names = ready.names + ("rae" to "Rae"))
-        compose.onNodeWithText("Rae", substring = true).assertExists()
+        assertLoggedBy("Rae")
     }
 
     @Test
@@ -314,10 +308,14 @@ class TodayContentTest {
     fun aLoggedMealSaysWhoGaveItAndHowMuch() {
         state = ready(meals = listOf(logged("bo")))
         assertShown(text(R.string.grams_of, 60, "Dry test"))
-        assertShown("Bo")
+        assertLoggedBy("Bo")
         assertShown(text(R.string.undo), 0)
+        tap(R.string.fed_too)
+        assertEquals(listOf("open $today c null"), calls)
+        calls.clear()
         state = ready(meals = listOf(logged("ann")))
-        assertShown(text(R.string.you))
+        assertShown(text(R.string.fed_too), 0)
+        assertLoggedBy(text(R.string.you))
         compose.onNodeWithText(text(R.string.undo)).performScrollTo().performClick()
         assertEquals(listOf("undo c ann"), calls)
     }
@@ -341,6 +339,23 @@ class TodayContentTest {
     }
 
     @Test
+    fun eachLogOfAMealLoggedTwiceHasItsOwnButtons() {
+        state = ready(meals = listOf(logged("ann", "bo")))
+        compose.onAllNodesWithText(text(R.string.how_much_eaten)).assertCountEquals(2)
+        compose.onAllNodesWithText(text(R.string.undo)).assertCountEquals(1)
+        tap(R.string.undo)
+        tap(R.string.change, 0)
+        tap(R.string.change, 1)
+        assertEquals(listOf("undo c ann", "open $today c ann", "open $today c bo"), calls)
+    }
+
+    @Test
+    fun otherChoicesOpenTheFormOfThatMeal() {
+        tap(R.string.more_choices, 1)
+        assertEquals(listOf("open $today b null"), calls)
+    }
+
+    @Test
     fun anAnswerIsShownAndCanBeChanged() {
         val meal = logged("ann", "bo")
         val question = meal.status as MealStatus.LoggedBySeveral
@@ -350,7 +365,7 @@ class TodayContentTest {
         assertShown(text(R.string.logged_by_several), 0)
         assertShown(text(R.string.grams_of, 60, "Dry test"))
         assertShown(text(R.string.grams_of, 61, "Dry test"))
-        assertShown("Bo")
+        assertLoggedBy("Bo")
         tap(R.string.change_answer)
         state = ready(meals = listOf(meal.copy(resolution = question.answered(Resolution.Answer.TWICE, "bo", at))))
         assertShown(text(R.string.was_fed_twice))
@@ -378,7 +393,7 @@ class TodayContentTest {
         val question = meal.status as MealStatus.LoggedBySeveral
         val at = Instant.parse("2026-12-28T17:00:00Z")
         state = ready(meals = listOf(meal.copy(resolution = question.answered(Resolution.Answer.SAME, "bo", at))))
-        assertShown(text(R.string.eaten, text(R.string.ate_half)))
+        assertShown(text(R.string.eaten_percent, 50))
     }
 
     @Test
@@ -429,7 +444,7 @@ class TodayContentTest {
         assertEquals(listOf("eaten bo 50"), calls)
         val meal = logged("bo")
         state = ready(meals = listOf(meal.copy(entries = meal.entries.map { it.copy(eatenPercent = 50) })))
-        assertShown(text(R.string.eaten, text(R.string.ate_half)))
+        assertShown(text(R.string.eaten_percent, 50))
     }
 
     @Test
@@ -437,7 +452,7 @@ class TodayContentTest {
         val meal = logged("bo")
         state = ready(meals = listOf(meal.copy(entries = meal.entries.map { it.copy(deleted = true) })))
         assertShown(text(R.string.not_given_yet), 3)
-        tap(R.string.restore)
+        compose.onNodeWithText(text(R.string.restore), substring = true).performScrollTo().performClick()
         assertEquals(listOf("restore c bo"), calls)
     }
 
@@ -446,11 +461,13 @@ class TodayContentTest {
         val missing = puppy.mealsOn(today.minusDays(1), emptyList())
         state = ready().shown!!.with { it.copy(yesterday = missing, isNight = true) }
         assertShown(text(R.string.yesterday_not_logged))
-        assertShown(text(R.string.not_given_yet), 6)
-        state = ready().shown!!.with { it.copy(yesterday = missing, isNight = false) }
         assertShown(text(R.string.not_given_yet), 3)
+        assertShown(text(R.string.not_logged), 3)
+        state = ready().shown!!.with { it.copy(yesterday = missing, isNight = false) }
+        assertShown(text(R.string.not_logged), 0)
         tap(R.string.show_earlier)
-        assertShown(text(R.string.not_given_yet), 6)
+        assertShown(text(R.string.not_given_yet), 3)
+        assertShown(text(R.string.not_logged), 3)
         compose.onAllNodesWithText(text(R.string.log_meal))[2].performScrollTo().performClick()
         assertEquals(listOf("open 2026-12-27 c null"), calls)
     }
@@ -590,5 +607,71 @@ class TodayContentTest {
         compose.onNodeWithText(text(R.string.why_this_much)).performScrollTo().performClick()
         assertShown(text(R.string.why_source))
         assertShown(text(R.string.why_meal, text(R.string.lunch), 35))
+    }
+
+    private fun dayAt(
+        hour: Int,
+        vararg meals: Meal,
+    ) = Samples.ready(puppy, today, meals.toList()) { at(today.atTime(hour, 40).toInstant(ZoneOffset.UTC)) }
+
+    private fun assertNext(
+        @StringRes meal: Int?,
+    ) {
+        val next = compose.onAllNodesWithText(" · " + text(R.string.next_meal), substring = true)
+        next.assertCountEquals(if (meal == null) 0 else 1)
+        if (meal != null) next[0].assert(hasText(text(meal), substring = true))
+    }
+
+    @Test
+    fun theNextMealStandsOutAndTheOnesThatPassedAreCalledNotLogged() {
+        state = dayAt(hour = 6)
+        assertNext(R.string.breakfast)
+        assertShown(text(R.string.not_logged), 0)
+        state = dayAt(hour = 23)
+        assertNext(checkNotNull(state.nextName()))
+        assertShown(text(R.string.not_given_yet), checkNotNull(state.shownDay()).notYet.size)
+        assertShown(text(R.string.not_logged), 3 - checkNotNull(state.shownDay()).notYet.size)
+        val all = listOf("a", "b", "c").map { logged("bo").copy(key = MealKey(today, it)) }
+        state = dayAt(hour = 23, *all.toTypedArray())
+        assertNext(null)
+        assertShown(text(R.string.not_logged), 0)
+    }
+
+    private fun TodayState.shownDay() = (this as TodayState.Ready).shown
+
+    private fun TodayState.nextName() =
+        when (shownDay()?.next?.slotId) {
+            "a" -> R.string.breakfast
+            "b" -> R.string.lunch
+            "c" -> R.string.dinner
+            else -> null
+        }
+
+    @Test
+    fun aMealThatCannotBeReadOffersNothingAndSaysSo() {
+        state = ready(meals = listOf(logged("bo").copy(hasUnreadable = true)))
+        assertShown(text(R.string.unreadable))
+        compose.onAllNodesWithText(text(R.string.mark_given)).assertCountEquals(2)
+        assertShown(text(R.string.not_given_yet), 2)
+    }
+
+    @Test
+    fun oneOfTwoUndoneLogsIsChosenByWhoAndWhen() {
+        val both = logged("ann", "bo")
+        state = ready(meals = listOf(both.copy(entries = both.entries.map { it.copy(deleted = true) })))
+        tap(R.string.restore)
+        compose.onNode(hasText(" Bo", substring = true) and hasClickAction()).performClick()
+        assertEquals(listOf("restore c bo"), calls)
+    }
+
+    @Test
+    fun aLogUndoneByOneOfTwoCanBeRestored() {
+        val both = logged("ann", "bo")
+        state = ready(meals = listOf(both.copy(entries = both.entries.map { it.copy(deleted = it.by == "bo") })))
+        tap(R.string.change)
+        compose.onNode(hasText(text(R.string.restore), substring = true) and hasClickAction()).performClick()
+        tap(R.string.change)
+        compose.onNodeWithText(text(R.string.change_log)).performClick()
+        assertEquals(listOf("restore c bo", "open $today c ann"), calls)
     }
 }

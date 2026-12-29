@@ -264,6 +264,44 @@ class TodayViewModelTest {
         }
 
     @Test
+    fun `an open screen follows the time to the next meal`() =
+        runTest {
+            clock.now = Instant.parse("2026-12-28T05:30:00Z")
+            val viewModel = open()
+            val (breakfast, lunch, dinner) = viewModel.day().meals.map { it.meal.key }
+            assertEquals(breakfast, viewModel.day().next)
+            assertEquals(setOf(breakfast, lunch, dinner), viewModel.day().notYet)
+            clock.now = Instant.parse("2026-12-28T15:55:00Z")
+            advanceTimeBy(1.minutes)
+            assertEquals(dinner, viewModel.day().next)
+            assertEquals(setOf(dinner), viewModel.day().notYet)
+        }
+
+    @Test
+    fun `a log changes when the dog was last fed, and the next meal`() =
+        runTest {
+            clock.now = Instant.parse("2026-12-28T06:05:00Z")
+            val viewModel = open()
+            assertTrue(
+                viewModel
+                    .day()
+                    .lastFed.possible
+                    .isEmpty(),
+            )
+            val (breakfast, lunch) = viewModel.day().meals
+            viewModel.given("Ada", breakfast)
+            runCurrent()
+            assertEquals(
+                "ann",
+                viewModel
+                    .day()
+                    .lastFed.entry
+                    ?.by,
+            )
+            assertEquals(lunch.meal.key, viewModel.day().next)
+        }
+
+    @Test
     fun `each dog has its own meals, and the selected one is shown again after a restart`() =
         runTest {
             dogs.records.value += fedPuppy("Bob", today)

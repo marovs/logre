@@ -1,29 +1,19 @@
 package logre.app.today
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import logre.app.R
-import logre.app.ui.KeepsHeight
-import logre.app.ui.NotCalculated
+import logre.app.ui.LineMessage
+import logre.app.ui.Message
+import logre.app.ui.MessageKind
+import logre.app.ui.MessageLine
+import logre.app.ui.SectionHeading
 import logre.domain.dog.canBecomeAdult
 import logre.domain.dog.question
 import logre.domain.food.DayPlan
@@ -42,7 +32,13 @@ internal class Messages(
 
     /** Unless the [reasons] say it already. */
     val isIncomplete = state.incomplete && NotCalculatedReason.UNREADABLE !in reasons
-    val asksAboutWeight = shown.record.review?.question != null
+
+    /** The dog may have been fed later than what the status says. */
+    val isMealUnreadable = shown.lastFed.mayBeLater
+    private val asksAboutWeight = shown.record.review?.question != null
+
+    /** Unless the [reasons] say it already. */
+    val asksOnlyAboutWeight = asksAboutWeight && NotCalculatedReason.WEIGHT_NEEDS_DECISION !in reasons
     val appetite: PoorAppetite? = shown.appetite.takeIf { state.current }
     val hasTurnedOne = state.current && shown.record.canBecomeAdult(shown.date)
 
@@ -60,14 +56,16 @@ internal class Messages(
             listOf(
                 isRefused,
                 isIncomplete,
+                isMealUnreadable,
                 reasons.isNotEmpty(),
-                asksAboutWeight && NotCalculatedReason.WEIGHT_NEEDS_DECISION !in reasons,
+                asksOnlyAboutWeight,
                 shown.asksAboutAdultWeight,
                 appetite != null,
                 hasTurnedOne,
             ).count { it }
 
-    val isUrgent = asksAboutFeeding || isRefused || isIncomplete || reasons.isNotEmpty() || asksAboutWeight
+    val isUrgent =
+        asksAboutFeeding || isRefused || isIncomplete || isMealUnreadable || reasons.isNotEmpty() || asksAboutWeight
 
     /** Those that stand under the meals. */
     val isEmpty = count == 0 && shown.unanswered.isEmpty()
@@ -78,34 +76,33 @@ internal class Messages(
 internal fun MessageSign(
     messages: Messages,
     onSee: () -> Unit,
-) = Box(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+    modifier: Modifier = Modifier,
+) {
     val fedTwice = stringResource(R.string.asks_fed_twice)
     val notSaved = stringResource(R.string.not_saved_title)
+    val unreadable = stringResource(R.string.unreadable_meal)
     val noAmounts = stringResource(R.string.no_amounts)
-    KeepsHeight(
-        alternatives = {
-            for (text in listOf(fedTwice, notSaved, noAmounts)) SignText(withMore(text, 88))
-            SignText(pluralStringResource(R.plurals.messages_count, 88, 88))
-        },
-    ) {}
     val count = messages.count
-    if (count > 0 || messages.asksAboutFeeding) {
-        val colors = MaterialTheme.colorScheme
-        Surface(
-            onClick = onSee,
-            modifier = Modifier.matchParentSize(),
-            color = if (messages.isUrgent) colors.errorContainer else colors.secondaryContainer,
-        ) {
-            SignText(
-                when {
-                    messages.asksAboutFeeding -> withMore(fedTwice, count)
-                    messages.isRefused -> withMore(notSaved, count - 1)
-                    messages.reasons.isNotEmpty() -> withMore(noAmounts, count - 1)
-                    else -> pluralStringResource(R.plurals.messages_count, count, count)
-                },
-            )
+    val text =
+        when {
+            messages.asksAboutFeeding -> withMore(fedTwice, count)
+            messages.isRefused -> withMore(notSaved, count - 1)
+            messages.isMealUnreadable -> withMore(unreadable, count - 1)
+            messages.reasons.isNotEmpty() -> withMore(noAmounts, count - 1)
+            count > 0 -> pluralStringResource(R.plurals.messages_count, count, count)
+            else -> null
         }
-    }
+    val all =
+        listOf(fedTwice, notSaved, unreadable, noAmounts).map { withMore(it, 88) } +
+            pluralStringResource(R.plurals.messages_count, 88, 88)
+    MessageLine(
+        shown = text?.let { LineMessage(it, messages.isUrgent) },
+        all = all.map { LineMessage(it, isRed = true) },
+        none = stringResource(R.string.no_messages),
+        view = stringResource(R.string.see),
+        onView = onSee,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -113,20 +110,6 @@ private fun withMore(
     text: String,
     others: Int,
 ) = if (others > 0) stringResource(R.string.and_more, text, others) else text
-
-@Composable
-private fun SignText(text: String) =
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            stringResource(R.string.see),
-            Modifier.padding(start = 16.dp),
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
 
 /** Those about the feeding first, because they matter most and [MessageSign] leads here. */
 @Composable
@@ -139,21 +122,30 @@ internal fun MessageList(
     modifier: Modifier,
 ) {
     val dog = shown.record.dog
-    val error = MaterialTheme.colorScheme.error
-    Text(
-        stringResource(R.string.messages),
-        modifier.semantics { heading() },
-        style = MaterialTheme.typography.titleMedium,
-    )
+    SectionHeading(stringResource(R.string.messages), modifier)
     MealsByDay(state, shown, shown.unanswered, actions)
-    if (messages.isRefused) Text(stringResource(R.string.not_saved), color = error)
-    if (messages.isIncomplete) Text(stringResource(R.string.dog_incomplete), color = error)
-    if (messages.reasons.isNotEmpty()) NotCalculated(messages.reasons, state.current)
-    Questions(shown, messages.reasons, onDogs)
+    if (messages.isRefused) NotSaved()
+    if (messages.isMealUnreadable) {
+        Message(MessageKind.RED, stringResource(R.string.unreadable_meal)) {
+            Text(stringResource(R.string.unreadable_meal_help))
+        }
+    }
+    if (messages.isIncomplete) Incomplete()
+    Questions(state, shown, messages, onDogs)
     Changes(state, shown, actions, onDogs)
     messages.appetite?.let { key(it) { EatsLess(shown, it, actions) } }
     if (messages.hasTurnedOne) TurnedOne(dog) { actions.openAdultForm(dog.id) }
 }
+
+@Composable
+internal fun NotSaved() =
+    Message(MessageKind.RED, stringResource(R.string.not_saved_title)) { Text(stringResource(R.string.not_saved)) }
+
+@Composable
+internal fun Incomplete() =
+    Message(MessageKind.RED, stringResource(R.string.dog_incomplete_title)) {
+        Text(stringResource(R.string.dog_incomplete))
+    }
 
 /** Scrolled to the end, everything would move down when something under the meals goes away. This leaves room instead. */
 internal fun Modifier.staysWhenShorter(scroll: ScrollState) =

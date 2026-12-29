@@ -16,12 +16,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.toSize
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -69,6 +71,7 @@ class TapGuardTest {
     private var isInFront = false
     private var seemsInFront by mutableStateOf<Boolean?>(null)
     private var adultForm by mutableStateOf<AdultForm?>(null)
+    private var fontScale by mutableStateOf<Float?>(null)
 
     private fun text(
         @StringRes id: Int,
@@ -83,7 +86,9 @@ class TapGuardTest {
                     object : WindowInfo by real {
                         override val isWindowFocused get() = seemsInFront ?: real.isWindowFocused
                     }
+                val density = LocalDensity.current
                 CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, fontScale ?: density.fontScale),
                     LocalMillisToReact provides millisToReact,
                     LocalWindowInfo provides window,
                 ) { Screen() }
@@ -229,19 +234,50 @@ class TapGuardTest {
         assertTooSoon("undo a", R.string.undo) { state = both(other.copy(at = at.minusSeconds(60))) }
     }
 
+    /** No other meal moves or changes, so a tap on it was meant for it. */
     @Test
-    fun aMealThatMovesALittleWhenTheOneAboveIsUndone() {
+    fun aMealIsUntouchedWhenTheOneAboveIsLoggedOrUndone() {
         val breakfast = given("a", "bo")
         val undone = breakfast.copy(entries = breakfast.entries.map { it.copy(deleted = true) })
-        state = logged(breakfast, given("b", "ann"))
+        val lunch = given("b", "ann")
+        state = logged(breakfast, lunch)
         show()
-        assertTooSoon("undo b", R.string.undo) { state = logged(undone, given("b", "ann")) }
+        assertEquals(listOf("undo b"), tapJustAfter(R.string.undo) { state = logged(undone, lunch) })
+        state = Samples.ready(puppy, today)
+        assertEquals(listOf("given b"), tapJustAfter(R.string.mark_given) { state = logged(breakfast) })
     }
 
+    /** The only card that needs more room than the others. */
     @Test
-    fun aMealThatMovesWhenTheOtherPhoneLogsTheOneAbove() {
+    fun aMealThatMovesWhenTheOneAboveIsLoggedTwice() {
+        val breakfast = given("a", "bo")
+        state = logged(breakfast)
         show()
-        assertTooSoon("given b", R.string.mark_given) { state = logged(given("a", "bo")) }
+        assertTooSoon("given b", R.string.mark_given) {
+            state = logged(breakfast.copy(entries = breakfast.entries + Samples.given("ann", 61)))
+        }
+    }
+
+    /** The second half of a slow double tap, or a tap on a meal that another phone has just logged. */
+    @Test
+    fun nothingHappensWhereGivenWas() {
+        show()
+        for (scale in listOf(1f, 2f)) {
+            fontScale = scale
+            state = Samples.ready(puppy, today)
+            compose.waitForIdle()
+            val given =
+                nodes(
+                    R.string.mark_given,
+                )[0].fetchSemanticsNode().run { positionOnScreen + size.toSize().center }
+            millisToReact = 0
+            for (by in listOf("ann", "bo")) {
+                state = logged(given("a", by))
+                compose.waitForIdle()
+                touch(given, SystemClock.uptimeMillis())
+                assertEquals("$by, text $scale", emptyList<String>(), calls)
+            }
+        }
     }
 
     @Test

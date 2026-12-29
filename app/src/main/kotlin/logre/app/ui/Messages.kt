@@ -95,7 +95,7 @@ internal data class Status(
     val text: String,
 )
 
-/** Keeps its height. [all] is everything it can say, with the real names and the longest times. */
+/** Keeps the height of the highest title and the highest text in [all], which has the real names and longest times. */
 @Composable
 internal fun StatusLine(
     shown: Status,
@@ -110,7 +110,12 @@ internal fun StatusLine(
         contentColor = if (isOld) colors.onErrorContainer else colors.onSurface,
     ) {
         KeepsHeight(
-            alternatives = { for (status in all) StatusText(status) },
+            alternatives = {
+                Column {
+                    KeepsHeight({ for (title in all.map { it.title }.distinct()) StatusTitle(title) }) {}
+                    KeepsHeight({ for (status in all.distinctBy { it.kind to it.text }) StatusHelp(status) }) {}
+                }
+            },
             Modifier.padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.xs),
         ) { StatusText(shown) }
     }
@@ -119,15 +124,23 @@ internal fun StatusLine(
 @Composable
 private fun StatusText(status: Status) =
     Column(Modifier.fillMaxWidth()) {
-        val isOld = status.kind == StatusKind.NOT_UP_TO_DATE
-        val colors = MaterialTheme.colorScheme
-        val quiet = if (isOld) colors.onErrorContainer else colors.onSurfaceVariant
-        Text(status.title, style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
-            Sign(status.kind.icon, tint = quiet)
-            Text(status.text, color = quiet, fontWeight = if (isOld) FontWeight.Bold else null)
-        }
+        StatusTitle(status.title)
+        StatusHelp(status)
     }
+
+@Composable
+private fun StatusTitle(title: String) = Text(title, style = MaterialTheme.typography.titleLarge)
+
+@Composable
+private fun StatusHelp(status: Status) {
+    val isOld = status.kind == StatusKind.NOT_UP_TO_DATE
+    val colors = MaterialTheme.colorScheme
+    val quiet = if (isOld) colors.onErrorContainer else colors.onSurfaceVariant
+    Row(horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
+        Sign(status.kind.icon, tint = quiet)
+        Text(status.text, color = quiet, fontWeight = if (isOld) FontWeight.Bold else null)
+    }
+}
 
 /** [isRed] only for what docs/design.md says is red. */
 internal data class LineMessage(

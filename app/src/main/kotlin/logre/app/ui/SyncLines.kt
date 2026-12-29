@@ -12,10 +12,9 @@ import logre.app.R
 internal fun SyncLines(
     sent: Boolean,
     current: Boolean,
-    @StringRes notCurrent: Int = R.string.dog_not_current,
 ) = Column {
     Line(R.string.not_synced, isShown = !sent)
-    Line(notCurrent, isShown = !current)
+    Line(R.string.dog_not_current, isShown = !current)
 }
 
 @Composable
