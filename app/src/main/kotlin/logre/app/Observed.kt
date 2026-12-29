@@ -26,7 +26,10 @@ internal fun <T : Any> Query.observe(
 ): Flow<Observed<List<T>>> =
     snapshots(MetadataChanges.INCLUDE)
         .map { it.read(isUsed, read) }
-        .catch { throw if (it is FirebaseException) it.whileReading() else it }
+        .catch { throw it.fromServer()?.whileReading() ?: it }
+
+/** Firestore ends the flow as cancelled when the server says no, with the reason inside. */
+private fun Throwable.fromServer(): FirebaseException? = this as? FirebaseException ?: cause as? FirebaseException
 
 private fun <T : Any> QuerySnapshot.read(
     isUsed: (Map<String, Any?>) -> Boolean,
