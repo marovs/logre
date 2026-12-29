@@ -162,18 +162,8 @@ class HouseholdViewModel(
         attempts.value++
     }
 
-    /** Never waits for the server, which may be out of reach. */
-    override fun rename(name: String) {
-        val session = (state.value as? HouseholdState.Ready)?.session ?: return
-        lastProblem.value = null
-        viewModelScope.launch {
-            try {
-                members.rename(session, name)
-            } catch (_: RefusedException) {
-                lastProblem.value = R.string.dog_not_saved
-            }
-        }
-    }
+    override fun rename(name: String) =
+        online(R.string.household_no_connection) { session -> members.rename(session, name) }
 
     override fun makeInvite() =
         online(R.string.household_no_connection) { session ->

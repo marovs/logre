@@ -246,7 +246,7 @@ Ties go to the newest `createdAt`, then the ID.
 | Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
 | Correct an event or food | The changed fields | Yes |
 | Undo | `deletedAt` | Yes |
-| Change your name | `name` | Yes |
+| Change your name | `name`, in a transaction | No |
 | Invite | Invite | No |
 | Remove someone | `status`, `removedBy`, `removedAt`, in a transaction | No. A removal in a queue would look done without being so |
 | Join | Member and invite, in a transaction | No |

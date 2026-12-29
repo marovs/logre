@@ -33,13 +33,12 @@ data class NewInvite(
 interface MemberRepository {
     fun observe(session: Session): Flow<Observed<List<Member>>>
 
-    /** Returns once the server has answered, which offline may be never. */
+    /** Needs a connection, like everything here that changes something, and can be repeated if it fails. */
     suspend fun rename(
         session: Session,
         name: String,
     )
 
-    /** Needs a connection, like [invite], and can be repeated if it fails. */
     suspend fun remove(
         session: Session,
         uid: String,
@@ -52,7 +51,7 @@ interface MemberRepository {
     ): NewInvite
 }
 
-/** Removals and invites are transactions, because they must fail without a connection instead of waiting in a queue. */
+/** Every change is a transaction, because it must fail without a connection instead of waiting in a queue. */
 class FirestoreMemberRepository(
     private val firestore: FirebaseFirestore,
     private val clock: Clock,
@@ -78,13 +77,7 @@ class FirestoreMemberRepository(
     override suspend fun rename(
         session: Session,
         name: String,
-    ) {
-        try {
-            member(session, session.uid).update("name", name).await()
-        } catch (e: FirebaseException) {
-            throw RefusedException(e)
-        }
-    }
+    ) = online { it.update(member(session, session.uid), "name", name) }
 
     override suspend fun remove(
         session: Session,

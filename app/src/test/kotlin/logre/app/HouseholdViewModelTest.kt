@@ -77,14 +77,22 @@ class HouseholdViewModelTest {
         }
 
     @Test
-    fun `a new name shows before the server has answered`() =
+    fun `a new name shows once the server has it, and a failure is explained`() =
         runTest {
             members.server = CompletableDeferred()
             val viewModel = open()
             viewModel.rename("Anna")
             runCurrent()
+            assertEquals("Ann", viewModel.ready().me?.name)
+            assertTrue(viewModel.isWorking.value)
+            members.server.complete(Unit)
+            runCurrent()
             assertEquals("Anna", viewModel.ready().me?.name)
-            assertFalse(viewModel.isWorking.value)
+            members.fails = NoConnectionException()
+            viewModel.rename("Annie")
+            runCurrent()
+            assertEquals("Anna", viewModel.ready().me?.name)
+            assertEquals(R.string.household_no_connection, viewModel.problem.value)
         }
 
     @Test

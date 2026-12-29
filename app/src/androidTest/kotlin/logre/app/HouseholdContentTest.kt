@@ -180,7 +180,12 @@ class HouseholdContentTest {
     @Test
     fun onlyOneThingHappensAtATime() {
         isWorking = true
-        for (button in listOf(R.string.remove_member, R.string.replace_phone, R.string.make_invite)) {
+        for (button in listOf(
+            R.string.change_name,
+            R.string.remove_member,
+            R.string.replace_phone,
+            R.string.make_invite,
+        )) {
             compose.onNodeWithText(text(button)).performScrollTo().assertIsNotEnabled()
         }
     }

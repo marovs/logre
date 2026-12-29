@@ -159,26 +159,12 @@ class TwoPhonesHouseholdTest {
     fun aNewNameReachesTheOtherPhoneAndEarlierLogs() =
         test {
             bo.log(boSession)
-            bo.members().observe(boSession).first { it.current }
-            bo.firestore.disableNetwork().await()
-            val renaming = async { bo.members().rename(boSession, "Bobby") }
-            assertEquals(
-                "Bobby",
-                bo
-                    .members()
-                    .observe(boSession)
-                    .first { !it.sent }
-                    .value
-                    .single { it.uid == bo.uid }
-                    .name,
-            )
-            bo.firestore.enableNetwork().await()
-            renaming.await()
+            bo.members().rename(boSession, "Bobby")
             assertEquals(listOf("Bobby"), ann.whoLogged(annSession))
         }
 
     @Test
-    fun withoutAConnectionNobodyIsRemovedOrInvitedLater() =
+    fun withoutAConnectionNothingChangesLater() =
         test {
             val offline = phones.create(firestorePort = deadPort())
             val session =
@@ -194,6 +180,7 @@ class TwoPhonesHouseholdTest {
                 listOf(
                     async(Dispatchers.IO) { runCatching { offline.members().remove(session, bo.uid) } },
                     async(Dispatchers.IO) { runCatching { offline.members().invite(session) }.map { } },
+                    async(Dispatchers.IO) { runCatching { offline.members().rename(session, "Anna") } },
                 ).awaitAll()
             for (result in results) assertTrue("$result", result.exceptionOrNull() is NoConnectionException)
             val member = ann.firestore.document("households/${annSession.householdId}/members/${bo.uid}")

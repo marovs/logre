@@ -266,9 +266,9 @@ class FakeMembers(
         session: Session,
         name: String,
     ) {
-        change(session.uid) { it.copy(name = name) }
         server.await()
         fails?.let { throw it }
+        change(session.uid) { it.copy(name = name) }
     }
 
     override suspend fun remove(

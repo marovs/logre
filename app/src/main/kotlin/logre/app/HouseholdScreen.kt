@@ -101,7 +101,7 @@ private fun ColumnScope.Members(
     val me = state.me
     if (me != null) {
         Person(stringResource(R.string.name_and_me, me.name), me, state.zone)
-        Rename(me.name, actions::rename)
+        Rename(me.name, isWorking, actions::rename)
     }
     for (member in state.others) {
         HorizontalDivider()
@@ -134,10 +134,11 @@ private fun Person(
 @Composable
 private fun Rename(
     name: String,
+    isWorking: Boolean,
     onRename: (String) -> Unit,
 ) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { isOpen = true }) { Text(stringResource(R.string.change_name)) }
+    TextButton(enabled = !isWorking, onClick = { isOpen = true }) { Text(stringResource(R.string.change_name)) }
     if (!isOpen) return
     var typed by rememberSaveable { mutableStateOf(name) }
     val checked = personName(typed)
