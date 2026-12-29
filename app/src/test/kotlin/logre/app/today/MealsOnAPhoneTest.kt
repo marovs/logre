@@ -53,6 +53,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -292,6 +293,26 @@ class MealsOnAPhoneTest {
         vararg logged: String,
         dog: DogRecord = puppy,
     ) = day(now = "01:00") { copy(record = dog, yesterday = yesterdays(dog, *logged), isNight = true) }
+
+    @Test
+    fun theMealsStandWhereTheyStoodWhenThePageMovesToTheNextMorning() {
+        val names = day().names
+        val morning =
+            Samples.ready(puppy, today.plusDays(1)) { at(at("06:10").plus(Duration.ofDays(1))) }.run {
+                copy(names = names, active = day().active)
+            }
+        show()
+        for (toScale in listOf(1f, 2f)) {
+            for (toWidth in listOf(360, 411)) {
+                fontScale = toScale
+                width = toWidth
+                state = day(now = "21:00")
+                val before = places()
+                state = morning
+                assertEquals("text $toScale, $toWidth dp", before, places())
+            }
+        }
+    }
 
     @Test
     fun todaysMealsStayWhenYesterdaysAreLoggedAtNight() {
