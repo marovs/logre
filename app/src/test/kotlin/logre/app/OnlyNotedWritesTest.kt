@@ -23,7 +23,8 @@ class OnlyNotedWritesTest {
     @Test
     fun `only noted writes reach the queue`() {
         val found = appClasses().filterValues { calls -> calls.any { it in writes } }.keys
-        assertEquals(setOf("logre/app/NotedWrites"), found.map { it.substringBefore('$') }.toSet())
+        val allowed = NotedWrites::class.java.name.replace('.', '/')
+        assertEquals(setOf(allowed), found.map { it.substringBefore('$') }.toSet())
     }
 
     private fun appClasses(): Map<String, Set<String>> {
