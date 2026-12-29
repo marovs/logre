@@ -270,7 +270,7 @@ There are no shadows. Cards have an edge instead. While the app starts, before C
 
 - Lines are centred in their height, and nothing is trimmed: `LineHeightStyle(Alignment.Center, Trim.None)`.
 - All text grows with the phone's setting. From 1.3 times and up, large buttons on a meal card get a line of their own.
-- The font file has the Latin letters only, about 115 kB. Others, such as in a name, come from the phone.
+- The font file has the Latin letters only, 127 kB. Others, such as in a name, come from the phone.
 - A widget (#14) [can't use an app's own letters](https://developer.android.com/develop/ui/compose/glance/build-ui), so it has the phone's. It uses our colours.
 
 ### Spacing and corners
@@ -295,7 +295,7 @@ Lines are 1 dp `outlineVariant` around a card, 1.5 dp `outline` around an outlin
 
 ### Icons
 
-[Material Symbols](https://github.com/google/material-design-icons), *Rounded*, weight 400, stored one by one as vector drawables. Outlined, but filled for `check_circle`, `error`, `warning` and the chosen part in the bar.
+[Material Symbols](https://github.com/google/material-design-icons), *Rounded*, weight 400, stored one by one as vector drawables. Outlined, but filled for `check_circle`, `error`, `warning` and the chosen part in the bar. `pets` looks the same filled and outlined, so there the colour, the field behind it and the word show that it is chosen.
 
 - Only in the bar, on states and messages, for back and close, for the check in a chosen chip, and as an arrow on rows and fields that open something. Never alone, except back, close and the arrow.
 - 24 dp. Beside text 20 sp, so that it grows with the text, and in line with the first line of it. 40 dp for the check mark on a given meal.
@@ -314,6 +314,7 @@ Rubik comes with the SIL Open Font License 1.1, and the icons with the Apache Li
 | Removing | `errorContainer` | Only where something is really removed. The *Remove* that opens the question is outlined |
 
 - At most one filled button on a page.
+- On a red or yellow field, outlined and text buttons take the field's own text colour, also for the edge. `primary` can't be read there.
 - At least 48 dp high, with 20 dp at the sides. *Save* and the main button of a page are 56 dp and as wide as the page. *Given* is at least 100 × 60 dp.
 - States: ordinary, off, and saving. *Off* is Material's own. *Saving* is off, with a 20 dp loader before the word, and never narrower than the ordinary button.
 - Text buttons on a card start in line with the text above, 20 dp apart, and are still 48 dp to touch.

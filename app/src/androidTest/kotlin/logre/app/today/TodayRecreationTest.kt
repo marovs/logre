@@ -34,6 +34,7 @@ import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.today
 import logre.app.newSettings
+import logre.app.ui.LogreTheme
 import logre.app.writtenAndRead
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -113,7 +114,7 @@ class TodayRecreationTest {
         clock = Clock.fixed(today.atTime(time).atZone(session.timeZone).toInstant(), session.timeZone)
         saved = SavedStateHandle()
         viewModel = newViewModel()
-        screen.setContent { TodayScreen({}, {}, onHousehold = {}, onJoin = {}, viewModel) }
+        screen.setContent { LogreTheme { TodayScreen({}, {}, onHousehold = {}, onJoin = {}, viewModel) } }
         waitFor(text(R.string.not_given_yet))
     }
 

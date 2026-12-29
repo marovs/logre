@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,13 +22,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
 import logre.app.ui.Failed
+import logre.app.ui.LoadingPage
 import logre.app.ui.LostAccess
 import logre.app.ui.NotCalculated
 import logre.app.ui.Section
@@ -90,15 +89,25 @@ fun FoodContent(
     ) {
         if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)
         when (state) {
-            FoodState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            FoodState.CannotStart -> Failed(stringResource(R.string.cannot_start), actions::tryAgain)
+            FoodState.Loading -> LoadingPage()
+            FoodState.CannotStart ->
+                Failed(
+                    stringResource(R.string.cannot_start),
+                    stringResource(R.string.cannot_start_help),
+                    actions::tryAgain,
+                )
             FoodState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-            FoodState.NoStorage -> Failed(stringResource(R.string.no_storage), actions::tryAgain)
+            FoodState.NoStorage ->
+                Failed(
+                    stringResource(R.string.no_storage),
+                    stringResource(R.string.no_storage_help),
+                    actions::tryAgain,
+                )
             is FoodState.Ready -> {
                 val record = state.record
                 SyncLines(state.sent, state.current)
                 when {
-                    record == null -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
+                    record == null -> LoadingPage()
                     record.hasUnreadable ->
                         Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
                     state.isMissingHere -> Text(stringResource(R.string.dog_not_here))
@@ -180,7 +189,7 @@ private fun Foods(
                 .sumOf { it.percent }
         FoodRow(food, share) { actions.open(dogId, FoodForm.Kind.FOOD, food) }
     }
-    for (food in coming) Text(stringResource(R.string.being_saved, food.name))
+    for (food in coming) Small(stringResource(R.string.being_saved, food.name))
     val hasMix = record.foodMix != null
     if (foods.isEmpty()) {
         Button(onClick = { actions.open(dogId, FoodForm.Kind.FOOD) }) { Text(stringResource(R.string.add_food)) }

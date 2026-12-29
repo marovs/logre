@@ -46,6 +46,24 @@ The emulators forget everything when they stop, but the app remembers its househ
 
 `./gradlew ktlintFormat` fixes most style errors.
 
+### Pictures of the parts
+
+The unit tests draw every part in `app/src/main/kotlin/logre/app/ui` and compare it with the pictures in `app/src/test/pictures`. When a part looks different, the test fails, and `app/build/reports/pictures` shows the old, the new and the difference side by side. In CI, download `build-reports` from the run.
+
+If the new look is right, store it and commit the pictures with the change:
+
+```sh
+./gradlew :app:recordRoborazziDebug --tests 'logre.app.ui.PartPicturesTest'
+```
+
+A new part, or a new state of one, goes in `PartSheets.kt` under `app/src/debug`. The pictures, the previews in Android Studio and this gallery all draw from there:
+
+```sh
+./gradlew :app:testDebugUnitTest --tests 'logre.app.ui.GalleryTest' -Plogre.gallery="$HOME/.local/share/logre/gallery"
+```
+
+Then open `index.html` in that folder.
+
 ## Layout
 
 | Folder | Contents |
@@ -53,3 +71,4 @@ The emulators forget everything when they stop, but the app remembers its househ
 | `domain/` | Plain Kotlin: meals, dates and later the calculator and reminders |
 | `app/` | Android app, Firestore and screens. `CLAUDE.md` says what each package holds |
 | `firebase/` | Security rules and their tests |
+| `originals/` | The whole font, how it is cut for the app, and the licences that the app carries |
