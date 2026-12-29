@@ -42,6 +42,7 @@ import logre.domain.dog.adultWeightQuestions
 import logre.domain.dog.check
 import logre.domain.food.PlanChange
 import logre.domain.food.foodsBefore
+import logre.domain.food.isUndone
 import logre.domain.food.recentChanges
 import logre.domain.food.undo
 import logre.domain.meal.APPETITE_DAYS
@@ -242,7 +243,8 @@ class TodayViewModel(
         change: PlanChange,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
-        val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        val record = ready.shown?.expected?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        if (record.isUndone(change)) return
         when (change) {
             is PlanChange.BySetting -> {
                 val undone = record.undo(change, ready.shown.date, clock.instant()) ?: return tellNotSaved()
@@ -271,9 +273,12 @@ class TodayViewModel(
         accept: Boolean,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
-        val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return tellNotSaved()
+        val record = day.expected
         val amount = if (accept) appetite.proposed ?: return else appetite.amount
-        if (record.amount != appetite.amount) return tellNotSaved()
+        val isAnswered = record != day.record && record.poorAppetite(day.logged, day.date) == null
+        if (isAnswered && record.amount == amount) return
+        if (isAnswered || record.amount != appetite.amount) return tellNotSaved()
         store { dogs.addSetting(ready.session, dogId, amount) }
     }
 

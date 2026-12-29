@@ -25,6 +25,10 @@ import logre.domain.dog.AdultDraft
 import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
 import logre.domain.dog.adultDraft
+import logre.domain.dog.changeWeight
+import logre.domain.food.PlanChange
+import logre.domain.meal.givenAsPlanned
+import logre.domain.meal.mealsOn
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -113,6 +117,97 @@ class TodaySavedTwiceTest {
             change(Amount.Calculated(-10))
             noted()
             assertTrue(viewModel.day().plan != before.plan)
+        }
+
+    @Test
+    fun `undo pressed twice takes the change back once`() =
+        runTest {
+            val viewModel = open()
+            change(Amount.Calculated(-10))
+            val change = viewModel.day().changes.single()
+            hold()
+            repeat(2) { viewModel.undo("Ada", change) }
+            assertFalse(viewModel.refused.value)
+            noted()
+            assertEquals(Amount.Calculated(0), record().amount)
+            assertNotNull(record().settings.last().deletedAt)
+        }
+
+    @Test
+    fun `undo that no longer gives back what it promises because of a change on its way is not done in silence`() =
+        runTest {
+            val viewModel = open()
+            change(Amount.Calculated(-10))
+            val change = assertIs<PlanChange.BySetting>(viewModel.day().changes.single())
+            hold()
+            change(Amount.Pinned(450))
+            viewModel.undo("Ada", change)
+            assertTrue(viewModel.refused.value)
+            noted()
+            assertEquals(Amount.Pinned(450), record().amount)
+            assertNull(record().settings[4].deletedAt)
+            assertEquals(Amount.Pinned(450), viewModel.day().record.amount)
+        }
+
+    @Test
+    fun `undo of a weight counts one that is on its way`() =
+        runTest {
+            val viewModel = open()
+
+            fun log(
+                id: String,
+                grams: Int,
+            ) {
+                val now = clock.now
+                val weight = record().weights.first().copy(id = id, grams = grams, measuredAt = now, createdAt = now)
+                backgroundScope.launch {
+                    dogs.change(session, "Ada", assertNotNull(viewModel.day().expected.changeWeight(weight)))
+                }
+                runCurrent()
+            }
+            log("second", 3_600)
+            val change = assertIs<PlanChange.ByWeight>(viewModel.day().changes.single())
+            hold()
+            log("third", 3_700)
+            viewModel.undo("Ada", change)
+            assertTrue(viewModel.refused.value)
+            noted()
+            assertFalse(record().weights.any { it.deleted })
+            assertEquals(3_700, record().review?.inUse?.grams)
+        }
+
+    private fun TestScope.leaveATenthForThreeDays() {
+        dogs.edit("Ada") { it.copy(weights = it.weights + it.weights.first().copy(id = "w", measuredAt = clock.now)) }
+        for (day in 1L..3L) {
+            for (shown in record().mealsOn(today.minusDays(day), emptyList())) {
+                val entry = shown.givenAsPlanned("bo", clock.now.minusSeconds(day * 86_400))
+                meals.put("Ada", shown.meal.key, entry.copy(eatenPercent = 90))
+            }
+        }
+        runCurrent()
+    }
+
+    @Test
+    fun `less food is proposed once, and never replaces an amount that is on its way`() =
+        runTest {
+            val viewModel = open()
+            leaveATenthForThreeDays()
+            val appetite = assertNotNull(viewModel.day().appetite)
+            assertNotNull(appetite.proposed)
+            val before = record()
+            hold()
+            repeat(2) { viewModel.answer("Ada", appetite, accept = true) }
+            assertFalse(viewModel.refused.value)
+            noted()
+            assertEquals(before.settings.size + 1, record().settings.size)
+            dogs.records.value = listOf(before)
+            runCurrent()
+            hold()
+            change(Amount.Calculated(5))
+            viewModel.answer("Ada", appetite, accept = true)
+            assertTrue(viewModel.refused.value)
+            noted()
+            assertEquals(Amount.Calculated(5), record().amount)
         }
 
     @Test
