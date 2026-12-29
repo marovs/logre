@@ -64,6 +64,7 @@ import kotlin.time.Duration.Companion.minutes
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayViewModelTest {
     private val session = Session("ann", "home", ZoneId.of("Europe/Oslo"))
+    private val bo = session.copy(uid = "bo")
     private val clock = TestClock(Instant.parse("2026-12-28T17:00:00Z"))
     private val today = LocalDate.of(2026, 12, 28)
     private val sessions = FakeSessions(session)
@@ -551,7 +552,7 @@ class TodayViewModelTest {
         runTest {
             val viewModel = open()
             val before = viewModel.breakfast().planned
-            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-10))
             runCurrent()
             val change = assertIs<PlanChange.BySetting>(viewModel.day().changes.single())
             clock.now += Duration.ofMinutes(1)
@@ -573,11 +574,11 @@ class TodayViewModelTest {
     fun `an amount that was saved again keeps the first notice, and can't be undone from it`() =
         runTest {
             val viewModel = open()
-            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-10))
             runCurrent()
             val first = assertIs<PlanChange.BySetting>(viewModel.day().changes.single())
             clock.now += Duration.ofMinutes(1)
-            dogs.addSetting(session, "Ada", Amount.Calculated(-10))
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-10))
             runCurrent()
             assertEquals(
                 first.id,
@@ -687,7 +688,7 @@ class TodayViewModelTest {
             leaveATenthForThreeDays(viewModel)
             runCurrent()
             val appetite = assertNotNull(viewModel.day().appetite)
-            dogs.addSetting(session, "Ada", Amount.Calculated(5))
+            dogs.addSetting(bo, "Ada", Amount.Calculated(5))
             runCurrent()
             viewModel.answer("Ada", appetite, accept = true)
             runCurrent()
@@ -720,7 +721,7 @@ class TodayViewModelTest {
             val viewModel = open()
             viewModel.openAdultForm("Ada")
             val theirs = LifeStage.Adult(7_500, Activity.MODERATE)
-            dogs.addSetting(session, "Ada", theirs)
+            dogs.addSetting(bo, "Ada", theirs)
             runCurrent()
             viewModel.save(AdultDraft("8", Activity.LOW))
             runCurrent()

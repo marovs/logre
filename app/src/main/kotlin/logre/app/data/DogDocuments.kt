@@ -40,6 +40,8 @@ internal fun dogFrom(
             breed = stored["breed"] as String?,
             createdAt = stored.time("createdAt"),
             deleted = stored["deletedAt"] != null,
+            changedAt = stored.time("updatedAt"),
+            changedBy = stored["updatedBy"] as String?,
         )
     }
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import logre.app.R
+import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogRecord
 import java.time.LocalDate
 
@@ -53,8 +54,18 @@ internal fun CannotSaveYet(onTryAgain: () -> Unit) {
 }
 
 @Composable
-internal fun ChangedMeanwhile(value: String) =
-    Text(stringResource(R.string.changed_meanwhile, value), color = MaterialTheme.colorScheme.error)
+internal fun ChangedMeanwhile(
+    value: String,
+    by: ChangedBy = ChangedBy.SOMEBODY_ELSE,
+) {
+    val text =
+        when (by) {
+            ChangedBy.SOMEBODY_ELSE -> R.string.changed_meanwhile
+            ChangedBy.MYSELF -> R.string.changed_by_myself
+            ChangedBy.NOBODY -> R.string.earlier_not_saved
+        }
+    Text(stringResource(text, value), color = MaterialTheme.colorScheme.error)
+}
 
 /** What a form shows as "now" comes from here, never from when the form was opened. */
 internal class Now(

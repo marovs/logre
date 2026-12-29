@@ -25,12 +25,15 @@ import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
+import logre.domain.dog.Setting
+import logre.domain.dog.SettingValue
 import logre.domain.food.with
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -42,12 +45,18 @@ class DogFormTest {
     private val today = LocalDate.of(2026, 12, 28)
     private val adult = Samples.puppy(today, ZoneOffset.UTC).with(LifeStage.Adult(8_000, Activity.MODERATE))
     private var now by mutableStateOf<DogRecord?>(adult)
+    private val later = Instant.parse("2026-12-28T17:00:00Z")
     private var tries = 0
     private var saves = 0
 
     private fun text(
         @StringRes id: Int,
     ) = ApplicationProvider.getApplicationContext<Context>().getString(id)
+
+    private fun DogRecord.changed(
+        value: SettingValue,
+        by: String,
+    ) = copy(settings = settings + Setting("new", value, later, later, updatedBy = by))
 
     private fun assertShown(
         @StringRes text: Int,
@@ -62,7 +71,7 @@ class DogFormTest {
 
     @Test
     fun aChangeOfActivitySaysThatItReplacesTheTargetSomebodyElseSaved() {
-        now = adult.with(LifeStage.Adult(7_000, Activity.MODERATE))
+        now = adult.changed(LifeStage.Adult(7_000, Activity.MODERATE), by = "bo")
         assertShown(R.string.only_yours_saved, 1)
         compose.onNodeWithText(text(R.string.activity_low)).performScrollTo().performClick()
         assertShown(R.string.only_yours_saved, 0)
@@ -71,12 +80,24 @@ class DogFormTest {
 
     @Test
     fun aChangeOfTheHighestSaysThatItReplacesTheRangeSomebodyElseSaved() {
-        now = adult.with(AdultWeight(8_000, 10_000))
+        now = adult.changed(AdultWeight(8_000, 10_000), by = "bo")
         assertShown(R.string.only_yours_saved, 1)
         val highest = hasSetTextAction() and hasText(text(R.string.highest))
         compose.onNode(highest).performScrollTo().performTextReplacement("9.5")
         assertShown(R.string.only_yours_saved, 0)
         assertShown(R.string.save_again, 1)
+    }
+
+    @Test
+    fun aBirthDateThatSomebodyElseChangedUnderMyWaitingChangeIsSaidToBeTheirs() {
+        now = adult.copy(dog = adult.dog.copy(birthDate = adult.dog.birthDate.minusDays(20)))
+
+        fun shown(
+            @StringRes id: Int,
+        ) = compose.onAllNodesWithText(text(id).substringBefore("%1"), substring = true)
+        shown(R.string.changed_meanwhile).assertCountEquals(1)
+        shown(R.string.earlier_not_saved).assertCountEquals(0)
+        assertShown(R.string.only_yours_saved, 1)
     }
 
     @Test
