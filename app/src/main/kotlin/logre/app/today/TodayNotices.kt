@@ -1,7 +1,6 @@
 package logre.app.today
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -10,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.ui.ButtonKind
 import logre.app.ui.ButtonRow
+import logre.app.ui.FormProblem
 import logre.app.ui.LogreButton
 import logre.app.ui.Message
 import logre.app.ui.MessageKind
@@ -163,7 +163,7 @@ private fun Change(
 @Composable
 private fun WeighAgain(question: WeightQuestion?) {
     if (question?.outcome != WeightOutcome.HELD_LOWER) return
-    Text(stringResource(R.string.weigh_again), color = MaterialTheme.colorScheme.error)
+    FormProblem(stringResource(R.string.weigh_again))
 }
 
 private fun WeightEvent.text() =
