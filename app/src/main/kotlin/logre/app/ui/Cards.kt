@@ -106,7 +106,7 @@ internal fun ListRow(
     listOfNotNull(text, value.takeIf { isTextLarge() }),
     when {
         onClick == null -> modifier
-        isEnabled -> modifier.clickable(role = Role.Button, onClick = onClick)
+        isEnabled -> modifier.ignoresTapsWhenKeyboardMoves().clickable(role = Role.Button, onClick = onClick)
         else -> modifier.clickable(enabled = false, role = Role.Button, onClick = onClick).alpha(OFF)
     },
 ) {
@@ -124,7 +124,7 @@ internal fun SwitchRow(
 ) = PlainRow(
     title,
     listOfNotNull(text),
-    modifier.toggleable(isOn, role = Role.Switch, onValueChange = onChange),
+    modifier.ignoresTapsWhenKeyboardMoves().toggleable(isOn, role = Role.Switch, onValueChange = onChange),
 ) { Switch(isOn, onCheckedChange = null) }
 
 @Composable
