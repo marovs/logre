@@ -38,6 +38,7 @@ import logre.domain.dog.Weight
 import logre.domain.dog.adultDraft
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
+import logre.domain.dog.weightQuestion
 import logre.domain.food.DayPlan
 import logre.domain.food.NotCalculatedReason
 import logre.domain.food.PlanChange
@@ -806,6 +807,53 @@ class TodayViewModelTest {
             viewModel.undo("Ada", change)
             runCurrent()
             assertEquals(before, viewModel.breakfast().planned)
+        }
+
+    @Test
+    fun `a no to a weight that waited is told about, also when the other person said it, and undo asks again`() =
+        runTest {
+            dogs.changeWeight { Weight("low", 3_200, clock.now, clock.now) }
+            val viewModel = open()
+            val before = viewModel.breakfast().planned
+            val question = assertNotNull(viewModel.day().record.weightQuestion)
+            for (saysNo in listOf<suspend () -> Unit>(
+                { viewModel.answer("Ada", question, use = false) },
+                { dogs.changeWeight { record -> record.weights.last().decided(false) } },
+            )) {
+                saysNo()
+                runCurrent()
+                assertNull(viewModel.day().record.weightQuestion)
+                val told = assertIs<PlanChange.WeightNotUsed>(viewModel.day().changes.single())
+                assertEquals(question, told.question)
+                assertEquals(before, viewModel.breakfast().planned)
+                viewModel.undo("Ada", told)
+                runCurrent()
+                assertEquals(question, viewModel.day().record.weightQuestion)
+                assertEquals(emptyList(), viewModel.day().changes)
+                assertEquals(before, viewModel.breakfast().planned)
+                clock.now += Duration.ofMinutes(1)
+            }
+            assertFalse(viewModel.refused.value)
+        }
+
+    @Test
+    fun `a notice about a no that was closed stays closed, and the next no is told about`() =
+        runTest {
+            dogs.changeWeight { Weight("low", 3_200, clock.now, clock.now) }
+            val viewModel = open()
+            val question = assertNotNull(viewModel.day().record.weightQuestion)
+            viewModel.answer("Ada", question, use = false)
+            runCurrent()
+            val told = viewModel.day().changes.single()
+            viewModel.close(told)
+            runCurrent()
+            assertEquals(emptyList(), viewModel.day().changes)
+            clock.now += Duration.ofMinutes(1)
+            viewModel.undo("Ada", told)
+            runCurrent()
+            viewModel.answer("Ada", question, use = false)
+            runCurrent()
+            assertIs<PlanChange.WeightNotUsed>(viewModel.day().changes.single())
         }
 
     private fun leaveATenthForThreeDays(viewModel: TodayViewModel) {
