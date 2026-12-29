@@ -1,7 +1,6 @@
 package logre.app
 
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.FieldValue
 import logre.domain.Activity
 import logre.domain.AdultWeight
 import logre.domain.Amount
@@ -117,12 +116,11 @@ class DogDocumentsTest {
         assertEquals(mapOf<String, Any>("name" to "New"), changedFields(dog.fields(), dog.copy(name = "New").fields()))
         val withoutBreed = changedFields(dog.fields(), dog.copy(breed = null).fields())
         assertEquals(setOf("breed"), withoutBreed.keys)
-        assertEquals(FieldValue.delete(), withoutBreed["breed"])
+        assertNull(withoutBreed["breed"])
         val corrected = changedFields(weight.fields("bo", now), weight.copy(grams = 4_300).fields("bo", now))
         assertEquals(mapOf<String, Any>("grams" to 4_300), corrected)
-        assertNotNull(
-            changedFields(weight.fields("bo", now), weight.copy(deleted = false).fields("bo", now))["deletedAt"],
-        )
+        val restored = changedFields(weight.fields("bo", now), weight.copy(deleted = false).fields("bo", now))
+        assertEquals(mapOf<String, Any?>("deletedAt" to null), restored)
     }
 }
 

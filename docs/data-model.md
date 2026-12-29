@@ -254,9 +254,33 @@ Ties go to the newest `createdAt`, then the ID.
 
 ### Making sure a log arrived
 
-1. The phone notes each log in a small local list before writing.
-2. A background job waits for a connection and for Firestore to send its queue.
-3. It then reads the document from the server and compares. A match clears the note. Otherwise Today says "Dinner 17:02 was not saved", with a button to try again.
+1. The phone notes each write in a small local list before writing: which documents and fields, and what they were before. What is stored together is one log.
+2. A background job waits for a connection and for Firestore to send its queue. An open app does the same at once.
+3. It then reads the documents from the server and compares. A match clears the note. Otherwise a bar at the bottom of every screen says "Not saved: Dinner 28 Dec 2026, given 17:02", with a way to try again.
+
+**What counts as a match.** `NotedWrite.isIn` in `:domain` compares only the fields that were written and changed something.
+- A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
+- A field that somebody has given a newer value since has not been lost. A field that this phone has written again no longer counts for the first write.
+- Each write also remembers what the document was before this phone's own changes that weren't confirmed yet. If the server has any of those values, the write is lost. So is everything in an entry that isn't in the meal, because nobody can remove one.
+- When it can't be told whether a write was refused or changed back, the app says that it wasn't saved. Asking once too often is better than losing a log in silence.
+
+**Trying again** is a transaction, so it is stored once or not at all. It gives up, and says so, when
+- the document has been changed since, or your own entry for a log in a meal
+- somebody has changed another weight, for a weight, an amount, an adult weight or a life stage. The food depends on them, so the person has to look first. A fixed amount from 1.5 kg must not come back at 2.6 kg
+- somebody has changed a setting of the same kind, for a setting
+
+The other weights and settings are read just before the transaction, because a transaction can't run a query on a phone. A weight that is stored in that moment isn't seen. That is accepted for v1.
+
+It never sends a value that this phone has changed since. A field that was written again is left out of a change. A new document or a meal entry has to be whole, so it gets the newest values instead. The list describes what would be sent.
+
+Lost logs that it builds on go first, such as the meal behind a note about leftovers. Weights and settings are stamped with the new time, so that Today tells the others about changed food. When the dog was weighed or fed stays as it was.
+
+**When this phone was removed.** Only the server's own record of the member, with the status `removed`, counts as proof. A refusal, a full disk, no connection or a lost sign-in never does. The logs are then marked as lost, and Firestore's copy is cleared the next time the app starts, because Firestore can't clear it while in use. Nothing is cleared while a log is still waiting. If clearing fails, the next start tries again. The list of lost logs stays until the person removes them from it.
+
+- **Let back in with a new invite,** the phone asks the server before it takes the household into use. It then keeps its copy, and the lost logs can be sent.
+- **In another household instead,** the lost logs still belong to the old one, and can only be sent there. The next start clears the old household's data once nothing is waiting. The new one is then read from the server again.
+
+**When the phone has lost its sign-in** it can neither send nor check anything, and an anonymous person can't sign in again. The list then shows every log that wasn't confirmed, says why, and clears nothing. If the phone can't read the list itself, the bar says so, and the job tries again later.
 
 ### When the phone may be behind
 

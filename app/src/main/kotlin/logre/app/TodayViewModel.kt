@@ -459,8 +459,9 @@ class TodayViewModel(
         viewModelScope.launch {
             try {
                 write()
-            } catch (_: RefusedException) {
+            } catch (_: NotNotedException) {
                 tellNotSaved()
+            } catch (_: RefusedException) {
             }
         }
     }

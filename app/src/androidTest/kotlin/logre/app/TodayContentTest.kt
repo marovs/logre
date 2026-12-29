@@ -213,6 +213,29 @@ class TodayContentTest {
         assertOnlyWarning(R.string.not_saved)
     }
 
+    /** A person who is about to log breakfast must not log lunch because the server answered. */
+    @Test
+    fun noMealMovesWhenTheServerAnswers() {
+        val poor = PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10))
+        val turnedOne = puppy.copy(dog = puppy.dog.copy(birthDate = today.minusYears(1)))
+        val answered = ready(turnedOne).run { copy(shown = shown?.copy(appetite = poor)) }
+
+        fun places() =
+            compose
+                .onAllNodesWithText(text(R.string.mark_given))
+                .fetchSemanticsNodes()
+                .map { it.positionInRoot }
+        state = answered
+        val places = places()
+        assertEquals(3, places.size)
+        for (sent in listOf(true, false)) {
+            for (current in listOf(true, false)) {
+                state = answered.copy(sent = sent, current = current)
+                assertEquals("sent $sent, current $current", places, places())
+            }
+        }
+    }
+
     @Test
     fun everyMealShowsItsOwnGramsAndIsLoggedByItself() {
         for (food in ready().shown!!.meals.flatMap { it.planned!!.foods }) {

@@ -27,7 +27,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
@@ -38,7 +37,7 @@ class JoinTest {
     @get:Rule
     val phones = Phones()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
     private lateinit var ann: Phone
     private lateinit var home: Session
 

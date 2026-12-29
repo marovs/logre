@@ -60,15 +60,7 @@ class DogFlowTest {
                 .map { it.text }
         }
 
-    /** These lines move everything below them when the server answers, so a tap on its way misses. */
-    private fun waitUntilNothingMoves() {
-        for (line in listOf(R.string.not_synced, R.string.dog_not_current)) {
-            compose.waitUntilDoesNotExist(hasText(text(line)), TIMEOUT_MILLIS)
-        }
-    }
-
     private fun tap(text: String) {
-        waitUntilNothingMoves()
         compose.onNodeWithText(text).performScrollTo().performClick()
     }
 

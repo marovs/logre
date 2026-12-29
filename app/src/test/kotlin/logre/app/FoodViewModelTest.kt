@@ -289,14 +289,14 @@ class FoodViewModelTest {
         }
 
     @Test
-    fun `a refused change is told about`() =
+    fun `a change that the phone could not note is told about`() =
         runTest {
             dogs.server = CompletableDeferred()
             val viewModel = open()
             viewModel.open("Ada", FoodForm.Kind.AMOUNT)
             viewModel.save(AmountDraft(AmountKind.LESS, "10"))
             assertFalse(viewModel.refused.value)
-            dogs.server.completeExceptionally(RefusedException())
+            dogs.server.completeExceptionally(NotNotedException())
             runCurrent()
             assertTrue(viewModel.refused.value)
         }

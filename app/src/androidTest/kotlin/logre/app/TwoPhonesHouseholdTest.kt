@@ -17,7 +17,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
@@ -27,7 +26,7 @@ class TwoPhonesHouseholdTest {
     @get:Rule
     val phones = Phones()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
     private val dinner = MealKey(LocalDate.now(clock), "dinner")
     private lateinit var ann: Phone
     private lateinit var bo: Phone
@@ -38,8 +37,6 @@ class TwoPhonesHouseholdTest {
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60.seconds, block) }
 
     private fun Phone.members() = FirestoreMemberRepository(firestore, clock)
-
-    private fun Phone.meals() = FirestoreMealRepository(firestore, clock)
 
     @Before
     fun setUp() =

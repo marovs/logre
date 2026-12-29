@@ -73,13 +73,16 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
 - `StartScreen` shows the rest of the app once the phone has a household. `Sessions.open()` only reads what is saved, and works offline.
 - `FirestoreSessions` signs in anonymously and founds or joins a household. Both go through one `SharedRun`: a screen that goes away stops waiting, but the run goes on, the same request joins it, and another request waits for its turn. Anything that changes the saved IDs must go through it. Founding saves the IDs first, so a retry finishes the same household.
-- `LostAccess` in `StartScreen.kt` is the only screen for lost access. `FirestoreSessions.joinHousehold` is the only place where one household replaces another on the phone.
-- Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException`, `StorageException`, `JoinException` and `RefusedException`.
+- `LostAccess` in `StartScreen.kt` is the only screen for lost access. `FirestoreSessions.joinHousehold` is the only place where one household replaces another on the phone, and tells `HouseholdAccess` so.
+- Firebase exceptions stop at the repositories. The view model sees `NoConnectionException`, `AccessLostException`, `StorageException`, `JoinException`, `RefusedException` and `NotNotedException`.
 - `DogRecord` in `:domain` holds a dog with its weights and settings. `changeWeight` works out everything one weight change must store together, so never write a weight without it.
 - `DogRecord.plan(date)` is where every amount of food comes from. It is worked out on each phone and never stored, except as `planned` in the entry of a logged meal. `DogRecord.mealsOn` pairs the plan with what was logged.
 - What a person types is a draft in `:domain` (`FoodDraft`, `MealSlotsDraft`, `AmountDraft`). What was shown when the form was opened only tells what the person changed. Every figure called "now", every estimate and every check comes from the record as it is now. If somebody else has changed the same thing meanwhile, the form says so and shows the new value before it saves.
 - `Meal.status` is the only place that decides whether a meal is given, skipped, or logged by several. An answer to *same meal* or *fed twice* counts only while it covers exactly the entries that are there.
 - `poorAppetite`, `recentChanges` and `yesterdaysMeals` in `:domain` are worked out from the record and the logs every time. Only what a person confirms is stored. The app never lowers the food by itself.
+- Every write goes through `NotedWrites`, which notes it in `SavedLogs` first and keeps the note until the document has been read back. `UnsavedLog.kt` in `:domain` decides whether a write arrived and whether it may be sent again. `OnlyNotedWritesTest` fails if a class writes around it. Transactions may, because they fail offline instead of queueing.
+- The phone's own copy includes changes that the server may refuse, so what it says is never proof of what the server had. `NotedWrite.earlier` holds the states the server may still be in.
+- `HouseholdAccess` is the only place that says this phone was removed. `LocalCopy` clears Firestore's cache on the strength of it, before Firestore is used in the next start.
 - Everything saved for a restart goes through `savedValue` or `rememberSaved`. They drop state from another version of the app instead of crashing.
 
 ## Easy to get wrong
@@ -91,9 +94,11 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `Settings.mealSlots` are the meals as they were when the household's day began. `savedMealSlots` are the newest. The first ones apply at once.
 - Offline, a cached meal can look like nobody fed the dog. Show when it wasn't read from the server.
 - `waitForPendingWrites` also succeeds when the server refuses the write. `TwoPhonesTest` proves it.
+- A line that comes and goes while the app is open must not push the meals. Reserve its space as `SyncLines` does, or put it under them. Otherwise a person logs the wrong meal. Only "not synced yet", "not checked with the server", *eats less* and *turned one* follow this so far. The rest is #39 (jumping messages).
 - A household and its first member are created together, and the dog in a later write, because the rules only see the membership once it is stored.
 - An invite code opens the household for anyone. Keep it as `InviteCode`, which hides itself, never as text in an exception or in saved state on the phone that made it. Read invites only in transactions: a listener that is refused writes the path, and so the code, to the log.
 - Firestore's `snapshots()` ends with a `CancellationException` when the server says no, with the reason inside. Read through `observe`, which unwraps it. Otherwise lost access is never noticed.
+- Read the time from `AppClock`, also in Android tests, unless a test sets the time itself. Java that works on a computer can fail on a phone: `Clock.tick` with microseconds crashed joining.
 - AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
 - Every text needs both `values/` and `values-nb/`. A missing one fails lint.
 - `logre.applicationId` is a placeholder, and release builds fail on purpose until Martin chooses the real one.

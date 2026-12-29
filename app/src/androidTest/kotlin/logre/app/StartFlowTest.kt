@@ -28,7 +28,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /** The screens a new phone goes through, against the server. */
@@ -41,7 +40,7 @@ class StartFlowTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
     private val settings: DataStore<Preferences> = newSettings()
     private lateinit var phone: Phone
     private lateinit var saved: SavedStateHandle

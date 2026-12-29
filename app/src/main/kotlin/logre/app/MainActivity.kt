@@ -4,9 +4,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
@@ -15,11 +23,30 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             LogreTheme {
-                val start: StartViewModel = viewModel(factory = StartViewModel.Factory)
-                StartScreen(start) { household -> Logre(household, onJoin = { start.open(StartStep.JOIN) }) }
+                WithUnsaved((application as LogreApplication).writes) {
+                    val start: StartViewModel = viewModel(factory = StartViewModel.Factory)
+                    StartScreen(start) { household -> Logre(household, onJoin = { start.open(StartStep.JOIN) }) }
+                }
             }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        (application as LogreApplication).writes.resume()
+    }
+}
+
+/** Around every screen, so that nobody misses that a log was lost. */
+@Composable
+private fun WithUnsaved(
+    logs: LogKeeper,
+    screen: @Composable () -> Unit,
+) = Column {
+    val unsaved by remember(logs) { logs.observe() }.collectAsStateWithLifecycle(Unsaved())
+    val taken = if (unsaved == Unsaved()) WindowInsets() else WindowInsets.navigationBars
+    Box(Modifier.weight(1f).consumeWindowInsets(taken)) { screen() }
+    UnsavedBar(unsaved, logs::tryAgain, logs::forget)
 }
 
 private enum class Screen { TODAY, HOUSEHOLD, DOGS, FOOD_FROM_TODAY, FOOD_FROM_DOGS }

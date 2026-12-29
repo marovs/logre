@@ -61,8 +61,7 @@ class DogRecreationTest {
 
     private fun <T> waiting(block: suspend () -> T): T = runBlocking { withTimeout(30.seconds) { block() } }
 
-    private fun dogs(at: Instant = Instant.now()) =
-        FirestoreDogRepository(phone.firestore, Clock.fixed(at, session.timeZone))
+    private fun dogs(at: Instant = AppClock().instant()) = phone.dogs(Clock.fixed(at, session.timeZone))
 
     private fun add(
         name: String,
@@ -92,15 +91,15 @@ class DogRecreationTest {
             object : Sessions {
                 override suspend fun open() = session
             }
-        val repository = FirestoreDogRepository(phone.firestore, Clock.systemUTC())
-        return DogViewModel(sessions, repository, Clock.systemUTC(), saved)
+        val repository = phone.dogs(AppClock())
+        return DogViewModel(sessions, repository, AppClock(), saved)
     }
 
     @Before
     fun setUp() {
         waiting {
             phone = phones.start()
-            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).found("Test")
+            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), AppClock()).found("Test")
         }
         saved = SavedStateHandle()
     }

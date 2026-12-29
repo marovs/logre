@@ -107,7 +107,7 @@ fun TodayContent(
                     if (state.incomplete) {
                         Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)
                     }
-                    if (!state.sent) Small(stringResource(R.string.not_synced))
+                    SyncLines(state.sent, state.current, R.string.not_current)
                     when {
                         state.dogs.isEmpty() -> {
                             Text(stringResource(if (state.current) R.string.no_dogs else R.string.no_dogs_here))
@@ -132,7 +132,10 @@ internal fun Problem(
 }
 
 @Composable
-internal fun Small(text: String) = Text(text, style = MaterialTheme.typography.bodySmall)
+internal fun Small(
+    text: String,
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, style = MaterialTheme.typography.bodySmall)
 
 @Composable
 private fun Day(
@@ -148,12 +151,7 @@ private fun Day(
         stringResource(R.string.label_and_value, dog.name, day(shown.date)),
         style = MaterialTheme.typography.titleMedium,
     )
-    if (!state.current) Small(stringResource(R.string.not_current))
     Changes(state, shown, actions, onDogs)
-    if (state.current) {
-        if (shown.record.canBecomeAdult(shown.date)) TurnedOne(dog) { actions.openAdultForm(dog.id) }
-        shown.appetite?.let { EatsLess(shown, it, actions) }
-    }
     val plan = shown.plan
     val reasons = (plan as? DayPlan.NotCalculated)?.reasons.orEmpty()
     if (reasons.isNotEmpty()) NotCalculated(reasons, state.current)
@@ -172,6 +170,11 @@ private fun Day(
         }
     }
     Meals(state, dog.id, shown.meals, actions)
+    // Under the meals, because they come when the server has answered and would push the buttons away.
+    if (state.current) {
+        shown.appetite?.let { EatsLess(shown, it, actions) }
+        if (shown.record.canBecomeAdult(shown.date)) TurnedOne(dog) { actions.openAdultForm(dog.id) }
+    }
     if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan)
     OutlinedButton(onClick = { onFood(dog.id) }) { Text(stringResource(R.string.food_and_meals)) }
     val yesterday =

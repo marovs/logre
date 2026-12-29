@@ -57,6 +57,11 @@ class AccessLostException(
     cause: Throwable? = null,
 ) : Exception(cause)
 
+/** Nothing was sent, because the phone couldn't note it. */
+class NotNotedException(
+    cause: Throwable? = null,
+) : Exception(cause)
+
 /** The phone can't read or save its own files, most likely because it is full. */
 class StorageException(
     cause: Throwable,

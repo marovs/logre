@@ -30,7 +30,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 /** Forms about food that Android ends the app under. */
@@ -43,7 +42,7 @@ class FoodRecreationTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val clock = Clock.systemUTC()
+    private val clock = AppClock()
     private lateinit var phone: Phone
     private lateinit var session: Session
     private lateinit var saved: SavedStateHandle
@@ -57,14 +56,15 @@ class FoodRecreationTest {
             object : Sessions {
                 override suspend fun open() = session
             }
-        return FoodViewModel(sessions, FirestoreDogRepository(phone.firestore, clock), clock, saved)
+        return FoodViewModel(sessions, phone.dogs(clock), clock, saved)
     }
 
     private fun puppy(name: String) = Samples.puppy(clock.today(session), session.timeZone, name)
 
     private fun stored(name: String): DogRecord =
         waiting {
-            FirestoreDogRepository(phone.firestore, clock)
+            phone
+                .dogs(clock)
                 .observeRecord(session, puppy(name).dog)
                 .first { it.current && it.sent }
                 .value
@@ -75,7 +75,7 @@ class FoodRecreationTest {
         waiting {
             phone = phones.start()
             session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).found("Test")
-            for (name in listOf("Ada", "Bob")) phone.firestore.store(session, puppy(name))
+            for (name in listOf("Ada", "Bob")) phone.store(session, puppy(name))
         }
         saved = SavedStateHandle()
         viewModel = newViewModel()
@@ -141,7 +141,7 @@ class FoodRecreationTest {
     fun anOpenFormTellsWhatSomebodyElseChangedBeforeItReplacesIt() {
         tap(text(R.string.change_amount))
         waiting {
-            FirestoreDogRepository(phone.firestore, clock).addSetting(session, "Bob", Amount.Calculated(-10))
+            phone.dogs(clock).addSetting(session, "Bob", Amount.Calculated(-10))
             phone.firestore.waitForPendingWrites().await()
         }
         endTheProcess()
@@ -162,7 +162,7 @@ class FoodRecreationTest {
         val read = dry.copy(bag = BagReading(170, 3_400, clock.today(session)))
         compose.runOnIdle { viewModel.open("Bob", FoodForm.Kind.FOOD, dry) }
         waitFor(text(R.string.bag_grams))
-        waiting { FirestoreDogRepository(phone.firestore, clock).saveFood(session, "Bob", dry, read) }
+        waiting { phone.dogs(clock).saveFood(session, "Bob", dry, read) }
         waitFor(text(R.string.only_yours_saved))
         compose.onAllNodes(hasText(text(R.string.bag_replaced))).assertCountEquals(0)
         field(R.string.bag_grams).performTextInput("180")

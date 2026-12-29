@@ -51,6 +51,8 @@ class FirestoreSessions(
     private val firestore: FirebaseFirestore,
     private val settings: DataStore<Preferences>,
     private val clock: Clock,
+    /** The phone may have been removed from this household before. */
+    private val onJoined: suspend (Session) -> Unit = {},
 ) : Sessions,
     Households {
     private val starts =
@@ -199,6 +201,7 @@ class FirestoreSessions(
         val uid = identity()
         val householdId = claim(code, uid, name, inUse?.householdId)
         val session = Session(uid, householdId, timeZoneOf(householdId))
+        onJoined(session)
         settings.edit {
             if (it.toSaved() as? SavedHousehold.Present != before) throw JoinException(JoinProblem.HAS_HOUSEHOLD)
             it.save(session)

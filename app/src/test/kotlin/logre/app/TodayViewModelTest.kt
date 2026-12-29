@@ -99,14 +99,24 @@ class TodayViewModelTest {
         }
 
     @Test
-    fun `a refused log is shown until the next one`() =
+    fun `a log that the phone could not note is shown until the next one`() =
         runTest {
             val viewModel = open()
-            meals.writeFails = RefusedException()
+            meals.writeFails = NotNotedException()
             viewModel.given("Ada", viewModel.day().meals.first())
             runCurrent()
             assertTrue(viewModel.refused.value)
             meals.writeFails = null
+            viewModel.given("Ada", viewModel.day().meals.first())
+            runCurrent()
+            assertFalse(viewModel.refused.value)
+        }
+
+    @Test
+    fun `a refused log is left to the list of unsaved logs`() =
+        runTest {
+            val viewModel = open()
+            meals.writeFails = RefusedException()
             viewModel.given("Ada", viewModel.day().meals.first())
             runCurrent()
             assertFalse(viewModel.refused.value)
