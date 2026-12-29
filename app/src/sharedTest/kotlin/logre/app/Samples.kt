@@ -1,6 +1,5 @@
 package logre.app
 
-import java.time.Instant
 import androidx.lifecycle.SavedStateHandle
 import com.google.firebase.firestore.FirebaseFirestore
 import logre.app.data.FirestoreDogRepository
