@@ -235,6 +235,8 @@
     <string name="amount_unchecked">Logre has no estimate to compare this with. Check it with the bag or the vet.</string>
     <string name="amount_is_meant">Yes, this amount is meant</string>
     <string name="changed_meanwhile">Somebody else has changed this since you opened it. Now: %1$s</string>
+    <string name="changed_by_myself">You have changed this yourself since you opened it. Now: %1$s</string>
+    <string name="earlier_not_saved">The change you made before this was not saved. Now: %1$s</string>
     <string name="save_again">To replace it with yours, save. To keep it, go back.</string>
     <string name="only_yours_saved">Only what you have changed yourself is saved.</string>
     <string name="bag_replaced">Both figures from the bag are replaced with yours.</string>

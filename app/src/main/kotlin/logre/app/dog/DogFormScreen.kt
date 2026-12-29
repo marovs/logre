@@ -37,15 +37,20 @@ import logre.app.ui.label
 import logre.app.ui.rememberSaved
 import logre.app.ui.stage
 import logre.domain.dog.Activity
+import logre.domain.dog.AdultWeight
+import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogDraft
 import logre.domain.dog.DogField
 import logre.domain.dog.DogRecord
+import logre.domain.dog.LifeStage
 import logre.domain.dog.Sex
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.changesAdultWeight
 import logre.domain.dog.changesLifeStage
+import logre.domain.dog.dogChangedBy
 import logre.domain.dog.needsAdultFields
 import logre.domain.dog.problems
+import logre.domain.dog.settingChangedBy
 import logre.domain.dog.targetToConfirm
 import logre.domain.dog.toDraft
 import java.time.LocalDate
@@ -60,8 +65,10 @@ fun DogFormScreen(
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val before = form.before
-    var draft by rememberSaved { before?.toDraft(decimalSeparator) ?: DogDraft() }
+    val shown = form.before
+    val before = form.comparedWith(now)
+    var draft by rememberSaved { shown?.toDraft(decimalSeparator) ?: DogDraft() }
+    val me = form.session.uid
     var weight by rememberSaved { WeightDraft("", today) }
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = draft.problems(today, before)
@@ -74,8 +81,7 @@ fun DogFormScreen(
         text: Int,
     ) = if (isChecked && field in problems) stringResource(text) else null
 
-    val title =
-        if (before == null) stringResource(R.string.add_dog) else stringResource(R.string.edit_dog, before.dog.name)
+    val title = shown?.let { stringResource(R.string.edit_dog, it.dog.name) } ?: stringResource(R.string.add_dog)
     Scaffold(topBar = { TitleBar(title, onClose) }) { padding ->
         Column(
             Modifier
@@ -99,8 +105,12 @@ fun DogFormScreen(
                 onChange = { draft = draft.copy(birthDate = it) },
                 problem = problem(DogField.BIRTH_DATE, R.string.birth_date_problem),
             )
-            if (before != null && now != null && now.dog.birthDate != before.dog.birthDate) {
-                Changed(day(now.dog.birthDate), isReplaced = draft.birthDate != before.dog.birthDate)
+            if (shown != null && now != null && before != null && now.dog.birthDate != shown.dog.birthDate) {
+                Changed(
+                    day(now.dog.birthDate),
+                    isReplaced = draft.birthDate != before.dog.birthDate,
+                    by = now.dogChangedBy(shown, form.under, me),
+                )
             }
             Choice(
                 label = stringResource(R.string.sex),
@@ -121,9 +131,13 @@ fun DogFormScreen(
             )
             Text(stringResource(R.string.adult_weight), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.adult_weight_hint))
-            if (before != null && now != null && now.adultWeight != before.adultWeight) {
+            if (shown != null && now != null && before != null && now.adultWeight != shown.adultWeight) {
                 val range = now.adultWeight?.let { kilos(it) } ?: stringResource(R.string.not_set)
-                Changed(range, isReplaced = draft.changesAdultWeight(before))
+                Changed(
+                    range,
+                    isReplaced = draft.changesAdultWeight(before),
+                    by = now.settingChangedBy(shown, form.under, me) { it is AdultWeight },
+                )
             }
             Field(
                 label = stringResource(R.string.lowest),
@@ -138,8 +152,12 @@ fun DogFormScreen(
                 problem = problem(DogField.ADULT_WEIGHT, R.string.adult_weight_problem),
                 keyboard = KeyboardType.Decimal,
             )
-            if (before != null && now != null && now.lifeStage != before.lifeStage) {
-                Changed(stage(now.lifeStage), isReplaced = draft.changesLifeStage(today, before))
+            if (shown != null && now != null && before != null && now.lifeStage != shown.lifeStage) {
+                Changed(
+                    stage(now.lifeStage),
+                    isReplaced = draft.changesLifeStage(today, before),
+                    by = now.settingChangedBy(shown, form.under, me) { it is LifeStage },
+                )
             }
             if (draft.needsAdultFields(today, before)) {
                 Text(stringResource(R.string.adult_dog))
@@ -184,7 +202,8 @@ fun DogFormScreen(
 private fun Changed(
     value: String,
     isReplaced: Boolean,
+    by: ChangedBy,
 ) {
-    ChangedMeanwhile(value)
+    ChangedMeanwhile(value, by)
     Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
 }

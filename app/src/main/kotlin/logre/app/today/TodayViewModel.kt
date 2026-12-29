@@ -42,6 +42,7 @@ import logre.domain.dog.adultWeightQuestions
 import logre.domain.dog.check
 import logre.domain.food.PlanChange
 import logre.domain.food.foodsBefore
+import logre.domain.food.isUndone
 import logre.domain.food.recentChanges
 import logre.domain.food.undo
 import logre.domain.meal.APPETITE_DAYS
@@ -242,7 +243,8 @@ class TodayViewModel(
         change: PlanChange,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
-        val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        val record = ready.shown?.expected?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        if (record.isUndone(change)) return
         when (change) {
             is PlanChange.BySetting -> {
                 val undone = record.undo(change, ready.shown.date, clock.instant()) ?: return tellNotSaved()
@@ -271,16 +273,19 @@ class TodayViewModel(
         accept: Boolean,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
-        val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return tellNotSaved()
+        val record = day.expected
         val amount = if (accept) appetite.proposed ?: return else appetite.amount
-        if (record.amount != appetite.amount) return tellNotSaved()
+        val isAnswered = record != day.record && record.poorAppetite(day.logged, day.date) == null
+        if (isAnswered && record.amount == amount) return
+        if (isAnswered || record.amount != appetite.amount) return tellNotSaved()
         store { dogs.addSetting(ready.session, dogId, amount) }
     }
 
     override fun openAdultForm(dogId: String) {
         val ready = state.value as? TodayState.Ready ?: return
         val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return
-        openAdult.value = AdultForm(ready.session, day.record)
+        openAdult.value = AdultForm(ready.session, day.expected, under = day.under)
     }
 
     fun closeAdult() {
@@ -291,7 +296,7 @@ class TodayViewModel(
     fun save(draft: AdultDraft) {
         val form = openAdult.value ?: return
         val dogId = form.before.dog.id
-        val latest = (state.value as? TodayState.Ready)?.shown?.record?.takeIf { it.dog.id == dogId } ?: return
+        val latest = (state.value as? TodayState.Ready)?.shown?.expected?.takeIf { it.dog.id == dogId } ?: return
         val adult = draft.check(latest.adultWeight) ?: return
         if (latest.lifeStage != form.seen) {
             openAdult.value = form.copy(seen = latest.lifeStage)
@@ -362,7 +367,14 @@ class TodayViewModel(
             closedNotices.observe(),
         ) { record, logged, isNight, closed ->
             Observed(
-                value = shownDay(record.value, date, logged.value, isNight, closed),
+                value =
+                    shownDay(
+                        record.value,
+                        date,
+                        logged.value,
+                        isNight,
+                        closed,
+                    ).copy(expected = record.expected, under = record.under),
                 sent = record.sent && logged.sent,
                 current = record.current && logged.current,
                 incomplete = record.incomplete || logged.incomplete,

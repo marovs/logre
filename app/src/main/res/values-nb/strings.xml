@@ -234,6 +234,8 @@
     <string name="amount_unchecked">Logre har ikke noe anslag å sammenligne med. Sjekk mengden mot posen eller med veterinæren.</string>
     <string name="amount_is_meant">Ja, denne mengden er riktig</string>
     <string name="changed_meanwhile">Noen andre har endret dette siden du åpnet det. Nå: %1$s</string>
+    <string name="changed_by_myself">Du har selv endret dette siden du åpnet det. Nå: %1$s</string>
+    <string name="earlier_not_saved">Endringen du gjorde før dette, ble ikke lagret. Nå: %1$s</string>
     <string name="save_again">Lagre for å erstatte det med ditt. Gå tilbake for å beholde det.</string>
     <string name="only_yours_saved">Bare det du selv har endret, blir lagret.</string>
     <string name="bag_replaced">Begge tallene fra posen erstattes med dine.</string>

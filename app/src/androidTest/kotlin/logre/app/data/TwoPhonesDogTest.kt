@@ -144,7 +144,8 @@ class TwoPhonesDogTest {
             assertEquals(4_000, seen.used())
             assertEquals(AdultWeight(7_000, 9_000), seen.adultWeight)
             assertEquals(LifeStage.Puppy, seen.lifeStage)
-            assertEquals(dog.copy(createdAt = seen.dog.createdAt), seen.dog)
+            val added = seen.dog.createdAt
+            assertEquals(dog.copy(createdAt = added, changedAt = added, changedBy = ann.session.uid), seen.dog)
         }
 
     @Test

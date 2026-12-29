@@ -66,7 +66,7 @@ fun DogScreen(
         DogContent(state, refused, notice, kept, viewModel, onFood, onJoin, onBack)
     } else {
         val ready = state as? DogState.Ready
-        val now = ready?.shown?.takeIf { it.dog.id == open.before?.dog?.id }
+        val now = ready?.expected?.takeIf { it.dog.id == open.before?.dog?.id }
         val today = ready?.today ?: open.today
         key(open.id) {
             DogFormScreen(open, now, today, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
@@ -172,7 +172,7 @@ private fun ShownDog(
         Text(stringResource(R.string.food_and_meals_help))
         Button(onClick = { onFood(dogId) }) { Text(stringResource(R.string.food_and_meals)) }
     }
-    if (review != null) Weights(record, state.today, actions)
+    if (review != null) Weights(record, state.expected ?: record, state.under, state.today, actions)
     if (missing == null || missing == MissingSettings.NOT_STORED) {
         OutlinedButton(onClick = { actions.startEditing(dogId, reviewsAdultWeight = false) }) {
             Text(stringResource(R.string.edit_dog, record.dog.name))

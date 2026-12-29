@@ -13,7 +13,8 @@ import logre.domain.food.Food
 
 /**
  * The writes return once the server has answered, which offline may be never. The change shows at once in what is
- * observed. They throw [RefusedException] if the server says no.
+ * observed once the phone has noted it, and in [Observed.expected] from the start. They throw [RefusedException] if the
+ * server says no.
  */
 interface DogRepository {
     fun observeDogs(session: Session): Flow<Observed<List<Dog>>>
