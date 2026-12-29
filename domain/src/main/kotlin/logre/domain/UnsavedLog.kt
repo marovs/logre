@@ -84,7 +84,8 @@ data class NotedWrite(
     private fun hasRoomIn(stored: Map<String, Any?>): Boolean =
         leaves.keys.all { it.size == 1 || stored.at(it.dropLast(1)) != null }
 
-    private fun isTelling(path: FieldPath) = path.singleOrNull() !in STAMP && path !in replaced
+    /** What was in use before is only for the notice, and phones that differ may put back an older list of it. */
+    private fun isTelling(path: FieldPath) = path.singleOrNull() !in STAMP && path != USED_BEFORE && path !in replaced
 
     private fun Map<String, Any?>.isOlderThanThis(): Boolean {
         val theirs = this[UPDATED_AT] as? Instant ?: return true
@@ -110,11 +111,11 @@ data class NotedWrite(
 
     /**
      * Leaves out what [newer] has written again, so that trying again can't bring it back. A new document or part has
-     * to be whole, and takes the newer values instead.
+     * to be whole, and takes the newer values instead. What was in use before belongs to each change, so it stays.
      */
     internal fun replacedBy(newer: NotedWrite): NotedWrite {
         if (newer.path != path) return this
-        val news = newer.fields.filterKeys { it.singleOrNull() !in STAMP }
+        val news = newer.fields.filterKeys { it.singleOrNull() !in STAMP && it != USED_BEFORE }
         if (kind == Kind.CHANGE) return copy(fields = fields.filterKeys { own -> news.keys.none { own.isWithin(it) } })
         val mine = news.filterKeys { new -> kind == Kind.NEW || fields.keys.any { new.isWithin(it) } }
         val document = mine.entries.fold(copy(before = null).after) { all, (path, value) -> all.with(path, value) }
@@ -131,11 +132,27 @@ data class NotedWrite(
         if (older.path != path) this else copy(earlier = (earlier + older.bases).distinct())
 
     internal val isReplaced: Boolean
-        get() = kind != Kind.NEW && leaves.keys.all { it.singleOrNull() in STAMP || it in replaced }
+        get() = kind != Kind.NEW && leaves.keys.none(::isTelling)
+
+    /** Takes over what [older] noted about the weight in use, when this was built on it and replaces all of it. */
+    internal fun noting(older: NotedWrite): NotedWrite {
+        val noted = older.fields[USED_BEFORE]
+        val isBuiltOnIt = older.path == path && noted != null && before?.at(USED_BEFORE) == noted
+        val takesOver = isBuiltOnIt && USED_BEFORE !in fields && older.replacedBy(this).isReplaced
+        return if (takesOver) copy(fields = fields + (USED_BEFORE to noted)) else this
+    }
 
     /** What the document became, or would have become. */
     val after: Map<String, Any?>
         get() = fields.entries.fold(before.orEmpty()) { document, (path, value) -> document.with(path, value) }
+
+    /** When its own entry in the list of what was in use before was noted. One it took over is older than itself. */
+    private val notedAt: Any?
+        get() {
+            val own = fields[listOf(UPDATED_AT)]
+            val times = (fields[USED_BEFORE] as? List<*>).orEmpty().map { (it as? Map<*, *>)?.get("at") }
+            return if (kind != Kind.CHANGE || times.isEmpty() || own in times) own else times.last()
+        }
 
     internal fun stampedAnew(now: Instant): NotedWrite {
         val old = fields[listOf(UPDATED_AT)]
@@ -145,6 +162,7 @@ data class NotedWrite(
                     when {
                         path.first() in STAMPED && value == old -> now
                         path == DECISION && value is Map<*, *> && value["at"] == old -> value + ("at" to now)
+                        path == USED_BEFORE -> value.movedTo(notedAt, now)
                         else -> value
                     }
                 },
@@ -166,6 +184,12 @@ data class NotedWrite(
                 this
             }
         return copy(
+            fields =
+                if (path != old.path || USED_BEFORE !in fields) {
+                    fields
+                } else {
+                    fields + (USED_BEFORE to fields[USED_BEFORE].movedTo(old.notedAt, at))
+                },
             before = before.moved(),
             earlier = earlier.map { it.moved() },
             beside = if (wasBeside) beside.orEmpty() + (old.path to at) else beside,
@@ -177,9 +201,16 @@ data class NotedWrite(
         val STAMP = listOf("updatedBy", UPDATED_AT)
         val STAMPED = setOf(UPDATED_AT, "createdAt", "effectiveFrom", "deletedAt")
         val DECISION = listOf("decision")
+        val USED_BEFORE = listOf("usedBefore")
         val FOLLOW_THE_WEIGHT = setOf("amount", "lifeStage", "adultWeight")
     }
 }
+
+/** The list of what was in use before, with what was noted at [old] noted [now] instead. */
+private fun Any?.movedTo(
+    old: Any?,
+    now: Instant,
+): Any? = (this as? List<*>)?.map { if (it is Map<*, *> && it["at"] == old) it + ("at" to now) else it } ?: this
 
 private fun FieldPath.isWithin(outer: FieldPath) = take(outer.size) == outer
 
@@ -284,7 +315,10 @@ data class UnsavedLogs(
 
     fun noted(log: UnsavedLog): UnsavedLogs {
         val waiting = logs.filter { it.isWaiting }.flatMap { it.writes }
-        val new = log.copy(writes = log.writes.map { waiting.fold(it) { write, older -> write.following(older) } })
+        val new =
+            log.copy(
+                writes = log.writes.map { waiting.fold(it) { write, older -> write.following(older).noting(older) } },
+            )
         val older =
             logs
                 .map { old ->

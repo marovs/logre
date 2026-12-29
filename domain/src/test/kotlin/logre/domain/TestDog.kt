@@ -72,3 +72,12 @@ fun fedPuppy(vararg values: SettingValue): DogRecord {
         foods = listOf(food("dry", 3_800), food("wet", 900, FoodKind.WET)),
     )
 }
+
+/** The record once [by] has changed a weight on a phone that knew all of it. */
+fun DogRecord.does(
+    changed: Weight,
+    at: Instant,
+    by: String = "ann",
+): DogRecord = with(checkNotNull(changeWeight(changed)).stored(by, at))
+
+fun DogRecord.weighing(id: String): Weight = weights.first { it.id == id }

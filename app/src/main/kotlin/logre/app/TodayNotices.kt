@@ -32,6 +32,7 @@ import logre.domain.PoorAppetite
 import logre.domain.ServedFood
 import logre.domain.Setting
 import logre.domain.TreatShare
+import logre.domain.WeightEvent
 import logre.domain.expectedOn
 import logre.domain.newestWeight
 import logre.domain.question
@@ -75,7 +76,12 @@ private fun Change(
     onDogs: (String?) -> Unit,
 ) {
     val dog = shown.record.dog
-    val title = if (change is PlanChange.MealsTomorrow) R.string.meals_changed else R.string.food_changed
+    val title =
+        when (change) {
+            is PlanChange.MealsTomorrow -> R.string.meals_changed
+            is PlanChange.WeightChanged -> R.string.a_weight_changed
+            else -> R.string.food_changed
+        }
     Notice(stringResource(title)) {
         val isUndone: Boolean
         var canUndo = true
@@ -98,18 +104,16 @@ private fun Change(
                 }
             }
             is PlanChange.ByWeight -> {
-                isUndone = change.weight.deleted
-                canUndo = (change.isNew || isUndone) && shown.record.undo(change) != null
-                val text =
-                    when {
-                        isUndone -> R.string.weight_removed
-                        change.isNew -> R.string.weight_new
-                        else -> R.string.weight_changed
-                    }
-                Text(stringResource(text, kilos(change.weight.grams)))
-                val isSimple = isUndone || change.isNew
-                val before = if (isSimple) R.string.per_day_without_change else R.string.per_day_without_weight
-                BeforeAndAfter(stringResource(before, foods(change.before)), change.after)
+                isUndone = change.event == WeightEvent.DELETED
+                canUndo = shown.record.undo(change) != null
+                Text(stringResource(change.event.text(), kilos(change.weight.grams)))
+                BeforeAndAfter(withUsedBefore(change), change.after)
+            }
+            is PlanChange.WeightChanged -> {
+                isUndone = false
+                canUndo = false
+                Text(stringResource(R.string.weight_changed, kilos(change.weight.grams)))
+                Text(stringResource(R.string.used_before_unknown))
             }
             is PlanChange.FoodCorrected -> {
                 isUndone = false
@@ -123,12 +127,28 @@ private fun Change(
                 OutlinedButton(onClick = { actions.undo(dog.id, change) }) {
                     Text(stringResource(if (isUndone) R.string.restore else R.string.undo))
                 }
-            } else if (change is PlanChange.ByWeight) {
+            } else if (change is PlanChange.ByWeight || change is PlanChange.WeightChanged) {
                 OpenDog(dog, onDogs)
             }
             TextButton(onClick = { actions.close(change) }) { Text(stringResource(R.string.close)) }
         }
     }
+}
+
+private fun WeightEvent.text() =
+    when (this) {
+        WeightEvent.NEW -> R.string.weight_new
+        WeightEvent.DELETED -> R.string.weight_removed
+        WeightEvent.APPROVED -> R.string.weight_approved
+        WeightEvent.REFUSED -> R.string.weight_marked_wrong
+        WeightEvent.CORRECTED_OR_RESTORED -> R.string.weight_changed
+    }
+
+@Composable
+private fun withUsedBefore(change: PlanChange.ByWeight): String {
+    val used = change.usedBefore.grams ?: return stringResource(R.string.no_weight_used_before)
+    val before = change.before ?: return stringResource(R.string.no_amounts_with_weight_before, kilos(used))
+    return stringResource(R.string.per_day_with_weight_before, kilos(used), foods(before))
 }
 
 @Composable

@@ -398,7 +398,7 @@ class TodayViewModel(
                 val undone = record.undo(change) ?: return tellNotSaved()
                 store { dogs.change(ready.session, dogId, undone) }
             }
-            is PlanChange.FoodCorrected -> Unit
+            is PlanChange.WeightChanged, is PlanChange.FoodCorrected -> Unit
         }
     }
 
@@ -538,7 +538,7 @@ class TodayViewModel(
             unanswered = record.unansweredBefore(date, logged),
             answered = record.answeredBefore(date.minusDays(1), logged),
             changes = changes,
-            foodsBefore = record.foodsBefore(changes, date),
+            foodsBefore = record.foodsBefore(changes, date, now),
             appetite = record.poorAppetite(logged, date),
             asksAboutAdultWeight = record.adultWeightQuestions(clock).isNotEmpty(),
         )
