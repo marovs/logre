@@ -18,6 +18,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException.Code.UNAVAILABLE
 import com.google.firebase.firestore.FirebaseFirestoreException.Code.UNKNOWN
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -38,6 +40,7 @@ import logre.domain.unsaved.RemovedFrom
 import logre.domain.unsaved.ToldLog
 import logre.domain.unsaved.UnsavedLog
 import logre.domain.unsaved.UnsavedLogs
+import logre.domain.unsaved.mayBuildOn
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -80,18 +83,38 @@ class NotedWrites(
 
     /** Counted from the tap, because it takes a moment before a log is noted. */
     private val underway = MutableStateFlow(0)
+    private val unanswered = MutableStateFlow(emptyList<Batch>())
 
-    /** Returns once the server has answered. Goes on if the caller stops waiting. */
+    /** From the tap until Firestore has answered, in the order they were made. */
+    internal val coming: Flow<List<NotedWrite>> = unanswered.map { all -> all.flatMap { it.writes } }
+
+    private class Batch(
+        val writes: List<NotedWrite>,
+        /** Not noted yet when this was made, and shown as if they were. */
+        val builtOn: List<Batch>,
+    ) {
+        @Volatile
+        var isNoted: Boolean? = null
+    }
+
+    /**
+     * Returns once the server has answered. Goes on if the caller stops waiting. What was worked out from a write that
+     * couldn't be noted isn't stored either. Starts at once, so that writes are noted in the order they were made.
+     */
     suspend fun write(
         session: Session,
         fill: Writes.() -> Unit,
     ) {
+        val writes = Writes().apply(fill).all.toList()
+        val batch = Batch(writes, unanswered.value.filter { it.isNoted != true && writes.mayBuildOn(it.writes) })
         underway.update { it + 1 }
+        unanswered.update { it + batch }
         scope
-            .async {
+            .async(start = CoroutineStart.UNDISPATCHED) {
                 try {
-                    noteAndSend(session, fill)
+                    noteAndSend(session, batch)
                 } finally {
+                    unanswered.update { it - batch }
                     underway.update { it - 1 }
                 }
             }.await()
@@ -99,18 +122,21 @@ class NotedWrites(
 
     private suspend fun noteAndSend(
         session: Session,
-        fill: Writes.() -> Unit,
+        batch: Batch,
     ) {
         val (log, sent) =
             writing.withLock {
-                val log = noteFor(session, Writes().apply(fill).all)
+                batch.isNoted = false
+                if (batch.builtOn.any { it.isNoted == false }) throw NotNotedException()
+                val log = noteFor(session, batch.writes)
                 try {
                     saved.change { it.noted(log) }
                 } catch (e: IOException) {
                     throw NotNotedException(e)
                 }
+                batch.isNoted = true
                 confirmLater()
-                log to send(log)
+                log to send(log).addOnCompleteListener(Runnable::run) { unanswered.update { it - batch } }
             }
         try {
             sent.await()
@@ -423,4 +449,4 @@ private val FirebaseException.code get() = (this as? FirebaseFirestoreException)
 private val PASSING =
     setOf(ABORTED, CANCELLED, DEADLINE_EXCEEDED, INTERNAL, RESOURCE_EXHAUSTED, UNAUTHENTICATED, UNAVAILABLE, UNKNOWN)
 
-private fun DocumentSnapshot.plain(): Map<String, Any?>? = data?.mapValues { (_, value) -> value.plain() }
+internal fun DocumentSnapshot.plain(): Map<String, Any?>? = data?.mapValues { (_, value) -> value.plain() }

@@ -18,6 +18,8 @@ data class Dog(
     val breed: String? = null,
     val createdAt: Instant,
     val deleted: Boolean = false,
+    val changedAt: Instant = createdAt,
+    val changedBy: String? = null,
 ) : Serializable
 
 enum class Sex { FEMALE, MALE }

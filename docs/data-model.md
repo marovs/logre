@@ -278,6 +278,17 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 | Join | Member and invite, in a transaction | No |
 | Replace a phone | Old member removed and invite created, together. Then join | No |
 
+### Two changes right after each other
+
+A write shows on the phone once it has been noted, which can take a moment, or fail when the phone is full. Until then the screens show what is stored, and *Not synced yet*. The food on Today never changes before its write has been noted.
+
+A form, and everything that is worked out when something is saved, builds on what will be stored: the documents with this phone's own writes on their way laid on top, in the order they were made. A change made right after another therefore gives the same documents as with plenty of time between them, also `usedBefore` and the yes to another weight.
+
+- If a write couldn't be noted, nothing that was worked out from it is stored either. That goes for all writes about the same dog, except meals, which are never worked out from each other. The app says that it wasn't saved.
+- An open form that showed such a change says that it was not saved, and what is stored now. If the person still saves, everything they see in the form is stored.
+- A form tells whether somebody else or the person has changed the same thing, from `updatedBy`. That is the phone, not the human behind it.
+- If the server refuses a write after it was noted, a later one that was built on it may still be stored. It holds only what the person saw and saved in it. The refused one is in the list of what wasn't saved. `usedBefore` in the later one may then tell about a weight that was never stored.
+
 ### Making sure a log arrived
 
 1. The phone notes each write in a small local list before writing: which documents and fields, and what they were before. What is stored together is one log.

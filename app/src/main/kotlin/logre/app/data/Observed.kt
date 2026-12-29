@@ -1,13 +1,17 @@
 package logre.app.data
 
 import com.google.firebase.FirebaseException
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import logre.domain.unsaved.NotedWrite
+import logre.domain.unsaved.onTopOf
 
 /** Something read from Firestore, and how far to trust it. */
 data class Observed<out T>(
@@ -18,15 +22,34 @@ data class Observed<out T>(
     val current: Boolean,
     /** Something was left out because this version of the app can't read it. */
     val incomplete: Boolean,
+    /**
+     * The value once everything that was saved on this phone has been stored. Forms build on it. Never show it as
+     * stored, because that may still fail.
+     */
+    val expected: T = value,
 )
 
-internal fun <T : Any> Query.observe(
+internal fun <T : Any> Query.observe(read: (String, Map<String, Any?>) -> T?): Flow<Observed<List<T>>> =
+    read().map { it.read({ true }, read) }
+
+/** With what [coming] makes of the documents as [Observed.expected]. */
+internal fun <T : Any> CollectionReference.observe(
+    coming: Flow<List<NotedWrite>>,
     isUsed: (Map<String, Any?>) -> Boolean = { true },
     read: (String, Map<String, Any?>) -> T?,
 ): Flow<Observed<List<T>>> =
-    snapshots(MetadataChanges.INCLUDE)
-        .map { it.read(isUsed, read) }
-        .catch { throw it.fromServer()?.whileReading() ?: it }
+    combine(read(), coming.map { all -> all.filter { it.path.substringBeforeLast('/') == path } }) { stored, writes ->
+        val observed = stored.read(isUsed, read)
+        if (writes.isEmpty()) return@combine observed
+        val documents = stored.documents.associate { it.id to it.plain().orEmpty() }
+        val expected = writes.onTopOf(path, documents).mapValues { it.value.documentForFirestore() }
+        val used = expected.filterValues(isUsed).toSortedMap()
+        observed.copy(expected = used.mapNotNull { (id, fields) -> read(id, fields) })
+    }
+
+/** The error is unwrapped here, because [combine] takes a cancelled flow for one that has nothing more to say. */
+private fun Query.read(): Flow<QuerySnapshot> =
+    snapshots(MetadataChanges.INCLUDE).catch { throw it.fromServer()?.whileReading() ?: it }
 
 /** Firestore ends the flow as cancelled when the server says no, with the reason inside. */
 private fun Throwable.fromServer(): FirebaseException? = this as? FirebaseException ?: cause as? FirebaseException

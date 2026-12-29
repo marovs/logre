@@ -227,6 +227,44 @@ private fun Map<String, Any?>.with(
     return this + (key to inner.with(path.drop(1), value))
 }
 
+/** The dog that forms read and build on. Meals are logged one by one, and never worked out from what is on its way. */
+private val NotedWrite.dog: String?
+    get() {
+        val parts = path.split("/")
+        return parts.take(4).joinToString("/").takeIf { parts[2] == "dogs" && parts.getOrNull(4) != "meals" }
+    }
+
+/** Whether these may have been worked out from [earlier] ones, which must then be stored too. */
+fun List<NotedWrite>.mayBuildOn(earlier: List<NotedWrite>): Boolean {
+    val dogs = mapNotNull { it.dog }.toSet()
+    return earlier.any { it.dog in dogs }
+}
+
+/**
+ * The documents in [collection] by ID, once these writes have been stored. They are in the order they were made, and
+ * those that show in [stored] already change nothing.
+ */
+fun List<NotedWrite>.onTopOf(
+    collection: String,
+    stored: Map<String, Map<String, Any?>>,
+): Map<String, Map<String, Any?>> =
+    filter { it.path.substringBeforeLast('/') == collection }
+        .groupBy { it.path.substringAfterLast('/') }
+        .entries
+        .fold(stored) { documents, (id, writes) ->
+            val known = documents[id]
+            val coming = writes.drop(writes.indexOfLast { it.isProvenBy(known) } + 1)
+            val document =
+                coming.fold(known) { document, write ->
+                    if (document == null && write.kind == NotedWrite.Kind.CHANGE) {
+                        null
+                    } else {
+                        write.copy(before = document).after
+                    }
+                }
+            if (document == null) documents else documents + (id to document)
+        }
+
 /** Something a person did, stored together or not at all. */
 data class UnsavedLog(
     val id: String,
