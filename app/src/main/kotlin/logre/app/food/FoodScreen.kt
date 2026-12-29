@@ -1,6 +1,5 @@
 package logre.app.food
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -43,7 +42,9 @@ import logre.app.ui.kcal
 import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.perDay
+import logre.app.ui.rememberPageScroll
 import logre.app.ui.time
+import logre.domain.contact.Contact
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
@@ -71,7 +72,6 @@ fun FoodScreen(
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
     if (open == null || state is FoodState.AccessLost) {
-        BackHandler(onBack = onBack)
         FoodContent(state, refused, viewModel, onJoin, onBack)
     } else {
         key(open.id) { FoodFormScreen(open, state as? FoodState.Ready, viewModel) }
@@ -86,8 +86,12 @@ fun FoodContent(
     onJoin: () -> Unit,
     onBack: () -> Unit,
 ) = Scaffold(topBar = { TitleBar(stringResource(R.string.food_and_meals), onBack) }) { padding ->
+    val ready = state as? FoodState.Ready
+    val isUnsure = ready?.record?.hasUnreadable == true || ready?.contact is Contact.NotUpToDate
+    val scroll = rememberPageScroll(warns = refused || isUnsure)
     PageWithContact(
         Modifier.padding(padding),
+        scroll,
         line = { if (state is FoodState.Ready) Line(state) },
     ) {
         if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)

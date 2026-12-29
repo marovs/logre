@@ -2,30 +2,25 @@ package logre.app.unsaved
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import logre.app.R
 import logre.app.data.Unsaved
 import logre.app.ui.ButtonKind
+import logre.app.ui.ButtonRow
+import logre.app.ui.DialogButton
 import logre.app.ui.LogreButton
+import logre.app.ui.LogreDialog
+import logre.app.ui.LogreTheme
 import logre.app.ui.NotSavedLine
 import logre.app.ui.Small
 import logre.app.ui.day
@@ -69,27 +64,21 @@ private fun UnsavedDialog(
     onTryAgain: (String) -> Unit,
     onForget: (String) -> Unit,
     onClose: () -> Unit,
-) = AlertDialog(
-    onDismissRequest = onClose,
-    title = { Text(stringResource(R.string.not_saved_title)) },
-    text = {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.not_saved_help))
-            if (logs.any { it.reason == ToldLog.Reason.LOST }) {
-                Text(stringResource(R.string.try_again_help))
-            }
-            for (told in logs) {
-                key(told.log.id) {
-                    HorizontalDivider()
-                    Unsaved(told, { onTryAgain(told.log.id) }, { onForget(told.log.id) })
-                }
-            }
+) = LogreDialog(
+    stringResource(R.string.not_saved_title),
+    onClose,
+    confirm = { DialogButton(stringResource(R.string.close), onClose) },
+) {
+    Text(stringResource(R.string.not_saved_help))
+    if (logs.any { it.reason == ToldLog.Reason.LOST }) Text(stringResource(R.string.try_again_help))
+    for (told in logs) {
+        key(told.log.id) {
+            HorizontalDivider()
+            Unsaved(told, { onTryAgain(told.log.id) }, { onForget(told.log.id) })
         }
-    },
-    confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
-)
+    }
+}
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Unsaved(
     told: ToldLog,
@@ -97,7 +86,7 @@ private fun Unsaved(
     onForget: () -> Unit,
 ) {
     val log = told.log
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.xs)) {
         Text(whatWas(log), style = MaterialTheme.typography.titleMedium)
         val at = log.at.atZone(log.householdZone)
         Small(stringResource(R.string.logged_on, day(at.toLocalDate()), time(at.toLocalTime())))
@@ -108,12 +97,10 @@ private fun Unsaved(
             ToldLog.Reason.REMOVED -> Text(stringResource(R.string.not_saved_removed))
             ToldLog.Reason.SIGNED_OUT -> Text(stringResource(R.string.not_saved_signed_out))
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (told.reason == ToldLog.Reason.LOST) {
-                OutlinedButton(onClick = onTryAgain) { Text(stringResource(R.string.try_again)) }
-            }
+        ButtonRow {
+            if (told.reason == ToldLog.Reason.LOST) LogreButton(stringResource(R.string.try_again), onTryAgain)
             if (told.reason != ToldLog.Reason.SENT_AGAIN) {
-                TextButton(onClick = onForget) { Text(stringResource(R.string.remove_from_list)) }
+                LogreButton(stringResource(R.string.remove_from_list), onForget, kind = ButtonKind.TEXT)
             }
         }
     }

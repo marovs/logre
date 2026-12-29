@@ -2,7 +2,10 @@ package logre.app.today
 
 import android.content.Context
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -109,10 +112,14 @@ class TodayFlowTest {
         }
     }
 
+    /** The bar has the name of the dog too, when it is the only one. */
+    private val isInBar = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+
     /** Other tests in this process may have added older dogs to the same household. */
     private fun showDog() {
         waitFor(name)
-        if (compose.onAllNodes(hasText(name) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()) tap(name)
+        val chip = compose.onAllNodes(hasText(name) and hasClickAction() and !isInBar)
+        if (chip.fetchSemanticsNodes().isNotEmpty()) chip[0].performScrollTo().performClick()
     }
 
     private fun assertStoredOnServer() =
