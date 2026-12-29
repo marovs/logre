@@ -40,6 +40,7 @@ import logre.domain.dog.Activity
 import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
+import logre.domain.dog.Weight
 import logre.domain.food.recentChanges
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -47,6 +48,7 @@ import logre.domain.meal.MealKey
 import logre.domain.meal.mealToLog
 import logre.domain.meal.mealsOn
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -123,15 +125,24 @@ class TapGuardTest {
     private fun touch(
         point: Offset,
         at: Long,
+        vararg actions: Int = intArrayOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP),
     ) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+        for (action in actions) {
             val event = MotionEvent.obtain(at, at, action, point.x, point.y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             instrumentation.sendPointerSync(event)
             event.recycle()
         }
         compose.waitForIdle()
+    }
+
+    private fun place(
+        @StringRes button: Int,
+        index: Int = 0,
+    ): Offset {
+        compose.waitForIdle()
+        return nodes(button)[index].fetchSemanticsNode().run { positionOnScreen + size.toSize().center }
     }
 
     /** Makes the [change], and taps the [button] as if no time had passed since. Returns what that did. */
@@ -158,7 +169,7 @@ class TapGuardTest {
         at: Long,
     ) {
         compose.waitForIdle()
-        touch(nodes(button)[index].fetchSemanticsNode().run { positionOnScreen + size.toSize().center }, at)
+        touch(place(button, index), at)
     }
 
     /** The same tap does nothing just after the [change], and what it says when the person has had time to look. */
@@ -431,6 +442,88 @@ class TapGuardTest {
             val at = puppy.dog.createdAt.plusSeconds(86_400)
             val adult = Setting("adult", LifeStage.Adult(8_000, Activity.LOW), at, at, updatedBy = "bo")
             state = Samples.ready(puppy.copy(settings = puppy.settings + adult), today)
+        }
+    }
+
+    private val later = puppy.dog.createdAt.plusSeconds(86_400)
+
+    /** Asks about the last of these weights, with only the [meals] first ones of the day above it. */
+    private fun asking(
+        vararg grams: Int,
+        meals: Int = 0,
+    ): TodayState.Ready {
+        val low = grams.mapIndexed { index, it -> Weight("low$index", it, later.plusSeconds(index.toLong()), later) }
+        val record = puppy.copy(weights = puppy.weights + low)
+        return Samples.ready(record, today) { copy(meals = this.meals.take(meals)) }
+    }
+
+    private val answers = listOf(R.string.yes_use_it, R.string.no_it_is_wrong)
+
+    @Test
+    fun theQuestionAboutAWeightWhenItHasJustCome() {
+        show()
+        for (answer in answers) {
+            state = asking()
+            assertTooSoon("answer", answer) { state = asking(3_200) }
+            calls.clear()
+        }
+    }
+
+    @Test
+    fun theQuestionAboutAWeightWhenItsFigureChanges() {
+        state = asking(3_200)
+        show()
+        assertTooSoon("answer", R.string.yes_use_it) { state = asking(3_250) }
+    }
+
+    /** The second half of a double tap on the first answer. */
+    @Test
+    fun theNextQuestionAboutAWeightThatComesInTheSamePlace() {
+        state = asking(3_200, 3_100)
+        show()
+        assertTooSoon("answer", R.string.yes_use_it) { state = asking(3_200) }
+    }
+
+    @Test
+    fun aTouchThatBeganOnAnotherQuestion() {
+        state = asking(3_200)
+        show()
+        val yes = place(R.string.yes_use_it)
+        val at = SystemClock.uptimeMillis()
+        touch(yes, at, MotionEvent.ACTION_DOWN)
+        state = asking(3_250)
+        compose.waitForIdle()
+        touch(yes, at, MotionEvent.ACTION_UP)
+        assertEquals(emptyList<String>(), calls)
+        touch(yes, SystemClock.uptimeMillis())
+        assertEquals(listOf("answer"), calls)
+    }
+
+    /** Such as when yesterday's meals go away at four in the morning, just as a weight arrives from the other phone. */
+    @Test
+    fun theQuestionAboutAWeightThatComesWhereAMealWas() {
+        show()
+        for (answer in answers) {
+            state = asking(3_200, meals = 1)
+            val there = place(answer)
+            state = lastNightWithout()
+            compose.waitForIdle()
+            val meals = nodes(R.string.mark_given).fetchSemanticsNodes().map { it.positionOnScreen.y }
+            assertTrue("$there is among the meals at $meals", there.y in meals.min()..meals.max())
+            SystemClock.sleep(5)
+            val before = SystemClock.uptimeMillis()
+            state = asking(3_200, meals = 1)
+            compose.waitForIdle()
+            val now = SystemClock.uptimeMillis()
+            millisToReact = now - before
+            compose.waitForIdle()
+            touch(there, now)
+            assertEquals(emptyList<String>(), calls)
+            millisToReact = 0
+            compose.waitForIdle()
+            touch(there, SystemClock.uptimeMillis())
+            assertEquals(listOf("answer"), calls)
+            calls.clear()
         }
     }
 

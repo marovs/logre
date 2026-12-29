@@ -43,6 +43,7 @@ import logre.domain.dog.Version
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
+import logre.domain.dog.WeightQuestion
 import logre.domain.dog.decided
 import logre.domain.food.PlanChange
 import logre.domain.food.Undoable
@@ -101,6 +102,12 @@ class DogContentTest {
                 shown: Weight,
                 use: Boolean,
             ) = record("decide ${shown.id} $use")
+
+            override fun answer(
+                dogId: String,
+                question: WeightQuestion,
+                use: Boolean,
+            ) = record("answer ${question.weightId} $use")
 
             override fun undo(
                 dogId: String,
@@ -261,7 +268,7 @@ class DogContentTest {
         assertShown(text(R.string.question_lower, text(R.string.kilos, "4.0"), text(R.string.kilos, "4.3")))
         tap(R.string.yes_use_it)
         tap(R.string.no_it_is_wrong)
-        assertEquals(listOf("decide low true", "decide low false"), calls)
+        assertEquals(listOf("answer low true", "answer low false"), calls)
     }
 
     @Test
