@@ -162,7 +162,7 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 
 ### Only on the phone
 
-Household ID and time zone, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, and which notices about changed food have been closed.
+Household ID and time zone, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, which notices about changed food have been closed, and when Today last had contact with the server (see *When the phone may be behind*).
 
 ## How a phone works out the plan
 
@@ -325,7 +325,27 @@ Lost logs that it builds on go first, such as the meal behind a note about lefto
 
 ### When the phone may be behind
 
-An offline phone can't know that someone else fed the dog. Today says so whenever a meal comes from the phone's own copy and not from the server.
+An offline phone can't know that someone else fed the dog. Today says so whenever something it shows comes from the phone's own copy and not from the server.
+
+**What counts as contact.** The server must have answered every read that Today is built from: the list of dogs, the members, and the dog's weights, settings, foods and meals. One of them from the phone's own copy is enough for *not up to date*. A write that was accepted isn't contact, because it says nothing about what others have done.
+
+**Three states**, worked out by `ContactWatch` in `:domain`:
+
+| State | When |
+|---|---|
+| Up to date | Every read is answered, and the phone hasn't slept since |
+| Checking | Not answered, but for less than 5 seconds. Also after contact is lost |
+| Not up to date | Not answered for 5 seconds |
+
+The last two have the time of last contact, *never*, or *unknown*. When in doubt, the time is too old and never too new:
+
+- **A dead connection takes up to a minute to notice.** Firestore says that everything is current until then. The last contact is therefore 90 seconds before the loss was noticed, but not before the answer itself.
+- **A phone that sleeps hears nothing,** and Firestore may still say that everything is current when it wakes. After more than 5 seconds of silence Today reads everything again, and the last contact is from before the sleep.
+- **The clock can be wrong or changed.** Beside the time, the phone stores how long it had been on, and which start of the phone it was. While it stays on, the age comes from that and not from the clock. After a new start, a time that is later than the start is *unknown*.
+
+**What is stored,** for each household and dog: `at`, `sinceStart` in milliseconds and `start`. For each dog, because the meals of a dog that nobody has looked at for a while are older than those of the one on the screen. It is saved when contact is made or lost, when Today closes, and once a minute in between, since Android may end the app at any time. It can then be 2.5 minutes too old. Saving never holds up the screen, and what can't be saved leaves an older time.
+
+It is cleared for all households right before Firestore's copy, in the same start. If the app is ended in between, the time is gone and the copy is cleared the next time, never the other way around.
 
 ## When two phones disagree
 
