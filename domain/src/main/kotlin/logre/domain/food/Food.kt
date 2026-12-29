@@ -1,6 +1,7 @@
 package logre.domain.food
 
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Draft
 import logre.domain.dog.LifeStage
 import logre.domain.dog.kilosText
 import logre.domain.dog.parseWeight
@@ -87,7 +88,16 @@ data class FoodDraft(
     val unit: EnergyUnit? = null,
     val bagGrams: String = "",
     val bagKilos: String = "",
-) : Serializable
+) : Draft {
+    override val entered get() =
+        copy(
+            name = name.trim(),
+            energy = energy.trim(),
+            unit = unit ?: EnergyUnit.KCAL_PER_KG,
+            bagGrams = bagGrams.trim(),
+            bagKilos = bagKilos.trim(),
+        )
+}
 
 enum class FoodField { NAME, KIND, ENERGY, ENERGY_UNIT, BAG_GRAMS, BAG_KILOS }
 

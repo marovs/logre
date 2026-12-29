@@ -1,6 +1,5 @@
 package logre.domain.dog
 
-import java.io.Serializable
 import java.time.LocalDate
 
 const val LONGEST_NAME = 40
@@ -55,7 +54,23 @@ data class DogDraft(
     val target: String = "",
     val activity: Activity? = null,
     val confirmed: TargetConfirmation? = null,
-) : Serializable
+) : Draft {
+    override val entered get() =
+        copy(
+            name = name.trim(),
+            breed = breed.trim(),
+            low = low.trim(),
+            high = high.trim(),
+            target = target.trim(),
+            confirmed = null,
+        )
+}
+
+/** Without the target and activity when the form doesn't show them, because the dog is fed as a puppy. */
+fun DogDraft.asShown(
+    today: LocalDate,
+    before: DogRecord?,
+): DogDraft = if (needsAdultFields(today, before)) this else copy(target = "", activity = null)
 
 data class CheckedDog(
     val name: String,
