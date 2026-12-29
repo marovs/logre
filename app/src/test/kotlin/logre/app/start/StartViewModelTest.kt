@@ -108,7 +108,7 @@ class StartViewModelTest {
             households.fails = NoConnectionException()
             val viewModel = StartViewModel(households, saved)
             viewModel.found("Ann")
-            assertEquals(R.string.cannot_start, viewModel.problem.value)
+            assertEquals(R.string.cannot_start_problem, viewModel.problem.value)
         }
 
     @Test

@@ -19,6 +19,7 @@ import logre.app.data.Unsaved
 import logre.app.data.changedFields
 import logre.app.data.fields
 import logre.app.data.plain
+import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.app.ui.time
 import logre.domain.dog.Amount
@@ -58,7 +59,15 @@ class UnsavedBarTest {
     private var unsaved by mutableStateOf(Unsaved())
 
     @Before
-    fun setUp() = compose.setContent { UnsavedBar(unsaved, { calls += "again $it" }, { calls += "forget $it" }) }
+    fun setUp() =
+        compose.setContent {
+            LogreTheme {
+                UnsavedBar(unsaved, { calls += "again $it" }, {
+                    calls +=
+                        "forget $it"
+                })
+            }
+        }
 
     private fun text(
         @StringRes id: Int,

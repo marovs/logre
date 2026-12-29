@@ -21,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.Samples
 import logre.app.data.Session
+import logre.app.ui.LogreTheme
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.DogRecord
@@ -67,7 +68,9 @@ class DogFormTest {
 
     @Before
     fun setUp() {
-        compose.setContent { DogFormScreen(form, now, today, canSave, { _, _ -> saves++ }, { tries++ }, {}) }
+        compose.setContent {
+            LogreTheme { DogFormScreen(form, now, today, canSave, { _, _ -> saves++ }, { tries++ }, {}) }
+        }
     }
 
     @Test

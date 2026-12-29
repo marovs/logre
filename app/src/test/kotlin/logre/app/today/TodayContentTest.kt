@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.Samples
 import logre.app.data.Session
+import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
@@ -150,16 +151,18 @@ class TodayContentTest {
     @Before
     fun setUp() =
         compose.setContent {
-            TodayContent(
-                state = state,
-                refused = refused,
-                actions = actions,
-                onDogs = { calls += "dogs $it" },
-                onFood = { calls += "food $it" },
-                onHousehold = { calls += "household" },
-                onJoin = { calls += "join" },
-                question = question,
-            )
+            LogreTheme {
+                TodayContent(
+                    state = state,
+                    refused = refused,
+                    actions = actions,
+                    onDogs = { calls += "dogs $it" },
+                    onFood = { calls += "food $it" },
+                    onHousehold = { calls += "household" },
+                    onJoin = { calls += "join" },
+                    question = question,
+                )
+            }
         }
 
     private fun text(

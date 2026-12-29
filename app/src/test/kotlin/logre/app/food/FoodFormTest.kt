@@ -13,6 +13,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.data.Session
 import logre.app.fedPuppy
+import logre.app.ui.LogreTheme
 import logre.app.ui.Now
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
@@ -71,7 +72,7 @@ class FoodFormTest {
         val mine = stored.amount(-10, "ann", at)
         val form = FoodForm(FoodForm.Kind.AMOUNT, session, mine)
         now = mine
-        compose.setContent { AmountForm(form, Now(now, today), {}, {}, {}) }
+        compose.setContent { LogreTheme { AmountForm(form, Now(now, today), {}, {}, {}) } }
         assertTold(null)
         now = stored
         assertTold(R.string.earlier_not_saved)
@@ -94,7 +95,7 @@ class FoodFormTest {
         val mine = stored.dry(3_900, "ann", at)
         val form = FoodForm(FoodForm.Kind.FOOD, session, mine, mine.foods.first(), under = setOf(old.version))
         now = mine
-        compose.setContent { FoodFields(form, Now(now, today), {}, { _, _, _ -> }, {}, {}) }
+        compose.setContent { LogreTheme { FoodFields(form, Now(now, today), {}, { _, _, _ -> }, {}, {}) } }
         assertTold(null)
         now = mine.dry(4_200, "ann", at)
         assertTold(R.string.changed_meanwhile)
