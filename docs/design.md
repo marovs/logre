@@ -362,8 +362,22 @@ Three meals then fit on 411 × 914 dp with 15 dp to spare, and on 360 × 914 dp 
 
 ### The dog that wags its tail
 
-Logre has a dog of its own, since the name means to wag. The drawing and its colours come in #69 (a dog that wags its tail). Until then, loading uses Material's own spinner in `primary`, and the other places are left without a picture.
+Logre has a dog of its own, since the name means to wag. It sits, it is black, and we drew it. The app icon and the start picture have it. Until the rest of #69 (a dog that wags its tail) is built, loading uses Material's own spinner in `primary`, and the other places are left without a picture.
 
+| Colour | | For |
+|---|---|---|
+| Coat | `#1F1D28` | The dog |
+| Ear and far leg | `#353348` | So that the black isn't only a hole with a nose. The muzzle is `#2D2B3B` |
+| Curls | `#555375` | On the ear `#716E96`. The line of the thigh is `#666389`, and the mouth `#A09DC0` |
+| Eye | `#C08A54` | The edge of the eye. The pupil is `#120E10`, and the light in it `#FFFAEE` |
+| Nose | `#0D0C12` | The light on it is `#8A88A8` |
+| Light edge | `#E2D6C2` | Around the whole dog in dark mode, where it would vanish. Warm and not blue, so it can't be taken for a button |
+| Middle blueberry | `#7C87D4` | **Only** behind the dog in the app icon. `primary` is too dark for a black dog. In the app, blue means that it can be tapped, so this one is never used there |
+
+They belong to the drawing and are not in the theme. Nothing else uses them.
+
+- **The start picture** is the dog on `surface`, light and dark, and it stands still. If it moved, Android would keep it for up to half a second even when the app is ready sooner, and nobody should wait for a tail.
+- **The icon** also has a version in one colour, for phones that give all icons the same colour.
 - **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet. Also on the first page, with *Start* and *Join a household*, on the page for somebody who has just joined, and in the weekly overview (#15) before there is a week to show.
 - **In a button** it is the whole dog in one colour, not only the tail.
 - **The wag** is a clear, happy swing, about three in two seconds. It runs for as long as something loads. Elsewhere it runs for about two seconds when the page opens, and then stops. Movement that isn't loading and lasts more than five seconds [must be possible to stop](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
@@ -374,7 +388,7 @@ Logre has a dog of its own, since the name means to wag. The drawing and its col
 ### Turned down
 
 - **Colours from the wallpaper:** two phones would look like two apps, and a red wallpaper gives buttons that look like warnings.
-- **Green for what can be tapped,** as in today's icon: too close to *given*.
+- **Green for what can be tapped,** as in the first icon: too close to *given*.
 - **Black, white and clear blue:** easy to read, but not cosy. **Oat and purple with pink warnings:** warm, but the pink didn't fit, and warnings stood out the least.
 - **Petrol on cream, and denim on honey:** petrol is nearer to the green, and yellow messages stand out less on a yellow page. **Blueberry on pale oat:** less warm.
 - **Rounder corners:** buttons, labels and chips all become pills. **Less round:** not cosy.
