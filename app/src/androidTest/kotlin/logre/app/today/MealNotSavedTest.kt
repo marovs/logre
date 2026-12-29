@@ -102,6 +102,7 @@ class MealNotSavedTest {
                 clock,
                 SavedStateHandle(),
             )
+        phones.closeAfterTest(viewModel)
         compose.setContent {
             LogreTheme {
                 Column {
