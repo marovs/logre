@@ -25,8 +25,14 @@ import logre.domain.dog.Activity
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
+import logre.domain.dog.Weight
+import logre.domain.dog.WeightQuestion
 import logre.domain.dog.adultDraft
 import logre.domain.dog.changeWeight
+import logre.domain.dog.decided
+import logre.domain.dog.stored
+import logre.domain.dog.weightQuestion
+import logre.domain.dog.with
 import logre.domain.food.PlanChange
 import logre.domain.meal.givenAsPlanned
 import logre.domain.meal.mealsOn
@@ -176,6 +182,163 @@ class TodaySavedTwiceTest {
             noted()
             assertFalse(record().weights.any { it.deleted })
             assertEquals(3_700, record().review?.inUse?.grams)
+        }
+
+    private val low = fedPuppy("Ada", today).weights.first().copy(id = "low", grams = 3_200, measuredAt = clock.now)
+
+    private fun TestScope.openWithQuestion(vararg more: Weight): Pair<TodayViewModel, WeightQuestion> {
+        dogs.edit("Ada") { it.copy(weights = it.weights + low + more) }
+        val viewModel = open()
+        return viewModel to assertNotNull(viewModel.day().record.weightQuestion)
+    }
+
+    private fun used() = record().review?.inUse?.grams
+
+    @Test
+    fun `an answer about a weight changes the food once it has been noted, also when it is pressed twice`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            val before = viewModel.day().plan
+            hold()
+            repeat(2) { viewModel.answer("Ada", question, use = true) }
+            assertFalse(viewModel.refused.value)
+            assertEquals(before, viewModel.day().plan)
+            noted()
+            assertEquals(3_200, used())
+            assertTrue(viewModel.day().plan != before)
+            assertEquals(1, dogs.changes.count { !it.changesNothing })
+        }
+
+    @Test
+    fun `an answer that can't be noted is told about, and can be given again`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            val before = record()
+            hold()
+            viewModel.answer("Ada", question, use = true)
+            assertFalse(viewModel.refused.value)
+            dogs.note.completeExceptionally(NotNotedException())
+            runCurrent()
+            assertTrue(viewModel.refused.value)
+            assertEquals(before, record())
+            assertEquals(question, viewModel.day().record.weightQuestion)
+            dogs.note = CompletableDeferred(Unit)
+            viewModel.answer("Ada", question, use = true)
+            assertFalse(viewModel.refused.value)
+            assertEquals(3_200, used())
+        }
+
+    @Test
+    fun `the same answer again after it was stored is not told as not saved, but another one is`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            repeat(2) { viewModel.answer("Ada", question, use = true) }
+            assertFalse(viewModel.refused.value)
+            assertEquals(1, dogs.changes.size)
+            viewModel.answer("Ada", question, use = false)
+            assertTrue(viewModel.refused.value)
+            assertEquals(3_200, used())
+        }
+
+    @Test
+    fun `the last of two answers right after each other counts`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            hold()
+            viewModel.answer("Ada", question, use = true)
+            viewModel.answer("Ada", question, use = false)
+            noted()
+            assertFalse(viewModel.refused.value)
+            assertEquals(3_470, used())
+            assertEquals(false, record().weights.last().use)
+        }
+
+    @Test
+    fun `the next question can be answered before the server has the first answer`() =
+        runTest {
+            val newer = low.copy(id = "lower", grams = 3_100, measuredAt = clock.now.plusSeconds(1))
+            val (viewModel, question) = openWithQuestion(newer)
+            assertEquals("lower", question.weightId)
+            dogs.server = CompletableDeferred()
+            viewModel.answer("Ada", question, use = false)
+            val next = assertNotNull(viewModel.day().record.weightQuestion)
+            assertEquals("low", next.weightId)
+            viewModel.answer("Ada", next, use = true)
+            assertFalse(viewModel.refused.value)
+            assertEquals(3_200, used())
+        }
+
+    private fun TestScope.log(
+        viewModel: TodayViewModel,
+        weight: Weight,
+    ) {
+        backgroundScope.launch {
+            dogs.change(session, "Ada", assertNotNull(viewModel.day().expected.changeWeight(weight)))
+        }
+        runCurrent()
+    }
+
+    @Test
+    fun `an answer right after a new weight builds on it, and counts only while the figures are the same`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            hold()
+            val older = low.measuredAt.minusSeconds(86_400)
+            log(viewModel, low.copy(id = "late", grams = 3_300, measuredAt = older, createdAt = clock.now))
+            viewModel.answer("Ada", question, use = true)
+            assertFalse(viewModel.refused.value)
+            noted()
+            assertEquals(3_200, used())
+            assertEquals(3, record().weights.size)
+        }
+
+    @Test
+    fun `an answer about figures that a new weight on its way has replaced is not stored`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            hold()
+            log(viewModel, low.copy(id = "new", grams = 3_600, measuredAt = clock.now, createdAt = clock.now))
+            viewModel.answer("Ada", question, use = true)
+            assertTrue(viewModel.refused.value)
+            noted()
+            assertEquals(3_600, used())
+            assertNull(record().weights.first { it.id == "low" }.decision)
+            assertNull(viewModel.day().record.weightQuestion)
+        }
+
+    @Test
+    fun `what somebody else did meanwhile is shown before an answer is stored`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+
+            fun byBo(change: (Weight) -> Weight) {
+                clock.now = clock.now.plusSeconds(1)
+                dogs.edit("Ada") { record ->
+                    val changed = change(record.weights.first { it.id == "low" })
+                    record.with(assertNotNull(record.changeWeight(changed)).stored("bo", clock.now))
+                }
+                runCurrent()
+            }
+            byBo { it.copy(grams = 3_250) }
+            viewModel.answer("Ada", question, use = true)
+            assertTrue(viewModel.refused.value)
+            assertEquals(3_470, used())
+            val corrected = assertNotNull(viewModel.day().record.weightQuestion)
+            assertEquals(3_250, corrected.grams)
+            byBo { it.decided(false) }
+            viewModel.answer("Ada", corrected, use = true)
+            assertTrue(viewModel.refused.value)
+            assertEquals(3_470, used())
+            assertEquals(emptyList(), dogs.changes)
+        }
+
+    @Test
+    fun `an answer about another dog than the one that is shown is not stored`() =
+        runTest {
+            val (viewModel, question) = openWithQuestion()
+            viewModel.answer("Bea", question, use = true)
+            assertTrue(viewModel.refused.value)
+            assertEquals(emptyList(), dogs.changes)
         }
 
     private fun TestScope.leaveATenthForThreeDays() {

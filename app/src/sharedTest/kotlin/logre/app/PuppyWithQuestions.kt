@@ -27,3 +27,9 @@ fun puppyWithQuestions(
         foods = puppy.foods.map { it.copy(bag = bag, createdAt = then, updatedAt = then) },
     )
 }
+
+/** The newest weight is lower than the one in use, so the app asks about it. */
+fun DogRecord.withLowerWeight(now: Instant): DogRecord {
+    val at = now.minusSeconds(2 * 86_400L)
+    return copy(weights = weights + Weight("low", 3_500, at, at, usedBefore = emptyList()))
+}
