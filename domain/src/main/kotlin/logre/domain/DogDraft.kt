@@ -42,7 +42,7 @@ fun parseAdultWeight(
     return if (lowGrams <= highGrams) AdultWeight(lowGrams, highGrams) else null
 }
 
-private fun parseAdultGrams(text: String) = parseKilos(text)?.takeIf { it in 500..120_000 }
+internal fun parseAdultGrams(text: String) = parseKilos(text)?.takeIf { it in 500..120_000 }
 
 /** What a person has typed about a dog, before any of it is checked. */
 data class DogDraft(
@@ -54,6 +54,7 @@ data class DogDraft(
     val high: String = "",
     val target: String = "",
     val activity: Activity? = null,
+    val confirmed: TargetConfirmation? = null,
 ) : Serializable
 
 data class CheckedDog(
@@ -65,7 +66,7 @@ data class CheckedDog(
     val lifeStage: LifeStage,
 )
 
-enum class DogField { NAME, BIRTH_DATE, SEX, BREED, ADULT_WEIGHT, TARGET, ACTIVITY }
+enum class DogField { NAME, BIRTH_DATE, SEX, BREED, ADULT_WEIGHT, TARGET, TARGET_UNEXPECTED, ACTIVITY }
 
 /** An adult's food follows a target weight and activity, so those have to be entered. */
 fun DogDraft.needsAdultFields(
@@ -90,9 +91,20 @@ fun DogDraft.problems(
         if (parseAdultWeight(low, high) == null) add(DogField.ADULT_WEIGHT)
         if (needsAdultFields(today, before)) {
             if (parseAdultGrams(target) == null) add(DogField.TARGET)
+            val toConfirm = targetToConfirm(before)
+            if (toConfirm != null && confirmed != toConfirm) add(DogField.TARGET_UNEXPECTED)
             if (activity == null) add(DogField.ACTIVITY)
         }
     }
+
+/** Null for figures that were there already. */
+fun DogDraft.targetToConfirm(before: DogRecord?): TargetConfirmation? {
+    val new = targetToConfirm(target, parseAdultWeight(low, high)) ?: return null
+    val isStored = before != null && before.adultWeight == new.expected && before.targetGrams == new.targetGrams
+    return new.takeUnless { isStored }
+}
+
+private val DogRecord.targetGrams get() = (lifeStage as? LifeStage.Adult)?.targetGrams
 
 fun DogDraft.check(
     today: LocalDate,

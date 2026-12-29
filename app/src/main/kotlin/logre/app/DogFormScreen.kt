@@ -32,6 +32,7 @@ import logre.domain.changesAdultWeight
 import logre.domain.changesLifeStage
 import logre.domain.needsAdultFields
 import logre.domain.problems
+import logre.domain.targetToConfirm
 import logre.domain.toDraft
 import java.time.LocalDate
 
@@ -135,6 +136,7 @@ fun DogFormScreen(
                     problem = problem(DogField.TARGET, R.string.target_weight_problem),
                     keyboard = KeyboardType.Decimal,
                 )
+                TargetQuestion(draft.targetToConfirm(before), draft.confirmed) { draft = draft.copy(confirmed = it) }
                 Choice(
                     label = stringResource(R.string.activity),
                     options = Activity.entries.map { it to stringResource(it.label()) },
@@ -174,7 +176,7 @@ private fun Changed(
 }
 
 @Composable
-private fun stage(stage: LifeStage?): String =
+internal fun stage(stage: LifeStage?): String =
     when (stage) {
         null -> stringResource(R.string.not_set)
         LifeStage.Puppy -> stringResource(R.string.fed_as_puppy)

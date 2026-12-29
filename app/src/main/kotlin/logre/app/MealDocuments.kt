@@ -5,24 +5,52 @@ import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
 import logre.domain.PlannedServing
+import logre.domain.Resolution
 import logre.domain.ServedFood
 import java.time.LocalDate
 
 internal fun mealFrom(stored: Map<String, Any?>): Meal? =
     readable {
-        mealFrom(MealKey(LocalDate.parse(stored["date"] as String), stored["slotId"] as String), stored["entries"])
+        val key = MealKey(LocalDate.parse(stored["date"] as String), stored["slotId"] as String)
+        mealFrom(key, stored["entries"], stored["resolution"])
     }
 
 internal fun mealFrom(
     key: MealKey,
     stored: Any?,
+    resolution: Any? = null,
 ): Meal {
     val entries =
         (stored as? Map<*, *>).orEmpty().map { (entryKey, entry) ->
             readable { entryFrom(entryKey as String, entry as Map<*, *>) }
         }
-    return Meal(key, entries.filterNotNull(), hasUnreadable = null in entries)
+    return Meal(key, entries.filterNotNull(), hasUnreadable = null in entries, answerFrom(resolution))
 }
+
+/** An answer this version can't read counts as no answer, and the question is asked again. */
+private fun answerFrom(stored: Any?): Resolution? =
+    readable {
+        val answer = stored as Map<*, *>
+        Resolution(
+            answer = answers.entries.first { it.value == answer["answer"] }.key,
+            covers =
+                (answer["covers"] as List<*>)
+                    .map {
+                        val log = it as Map<*, *>
+                        Resolution.Covered(log["by"] as String, log.time("loggedAt"))
+                    }.toSet(),
+            by = answer["by"] as String,
+            at = answer.time("at"),
+        )
+    }
+
+internal fun Resolution.fields(): Map<String, Any> =
+    mapOf(
+        "answer" to answers.getValue(answer),
+        "covers" to covers.map { mapOf("by" to it.key, "loggedAt" to Timestamp(it.loggedAt)) },
+        "by" to by,
+        "at" to Timestamp(at),
+    )
 
 private fun entryFrom(
     key: String,
@@ -40,6 +68,7 @@ private fun entryFrom(
         foods = servedFrom(stored["foods"]),
         planned = readable { (stored["planned"] as Map<*, *>?)?.let(::plannedFrom) },
         key = key,
+        eatenPercent = stored["eatenPercent"]?.let { stored.whole("eatenPercent") },
     )
 }
 
@@ -68,6 +97,7 @@ internal fun MealEntry.fields(now: Timestamp): Map<String, Any?> =
         "loggedAt" to Timestamp(loggedAt),
         "foods" to foods.map { it.fields() }.ifEmpty { null },
         "planned" to planned?.fields(),
+        "eatenPercent" to eatenPercent,
         "deletedAt" to if (deleted) now else null,
     )
 
@@ -84,3 +114,5 @@ private fun PlannedServing.fields() =
     ).filterValues { it != null }
 
 private val states = mapOf(MealEntry.State.GIVEN to "given", MealEntry.State.SKIPPED to "skipped")
+
+private val answers = mapOf(Resolution.Answer.SAME to "same", Resolution.Answer.TWICE to "twice")

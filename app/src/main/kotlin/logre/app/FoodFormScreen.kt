@@ -89,7 +89,7 @@ fun FoodFormScreen(
 }
 
 /** What a form shows as "now" comes from here, never from when the form was opened. */
-private class Now(
+internal class Now(
     val record: DogRecord,
     val today: LocalDate,
 )
@@ -132,7 +132,7 @@ internal fun ChangedMeanwhile(value: String) =
     Text(stringResource(R.string.changed_meanwhile, value), color = MaterialTheme.colorScheme.error)
 
 @Composable
-private fun Form(
+internal fun Form(
     title: String,
     onClose: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
@@ -154,7 +154,7 @@ private fun Form(
 
 /** What the day's food is now, and what it becomes. Nothing is said about what can't be calculated. */
 @Composable
-private fun Preview(
+internal fun Preview(
     now: Now?,
     changed: (DogRecord) -> DogRecord?,
 ) {
@@ -490,7 +490,9 @@ private fun AmountFields(
                 ),
                 color = MaterialTheme.colorScheme.error,
             )
-            Confirmation(isConfirmed) { draft = draft.copy(confirmation = confirmation.takeIf { _ -> it }) }
+            Confirmation(stringResource(R.string.amount_is_meant), isConfirmed) {
+                draft = draft.copy(confirmation = confirmation.takeIf { _ -> it })
+            }
         }
         SaveButton(form, now, onTryAgain) {
             isChecked = true
@@ -500,7 +502,8 @@ private fun AmountFields(
 }
 
 @Composable
-private fun Confirmation(
+internal fun Confirmation(
+    text: String,
     isConfirmed: Boolean,
     onChange: (Boolean) -> Unit,
 ) = Row(
@@ -512,7 +515,7 @@ private fun Confirmation(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Checkbox(isConfirmed, onCheckedChange = null)
-    Text(stringResource(R.string.amount_is_meant))
+    Text(text)
 }
 
 @Composable

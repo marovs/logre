@@ -16,11 +16,16 @@ import logre.domain.FoodPart
 import logre.domain.Meal
 import logre.domain.MealSlots
 import logre.domain.MealStatus
+import logre.domain.PlanChange
+import logre.domain.Resolution
 import logre.domain.ShownMeal
+import logre.domain.answered
 import logre.domain.givenAsPlanned
 import logre.domain.mealSlotsWaitUntilTomorrow
 import logre.domain.mealsOn
+import logre.domain.recentChanges
 import logre.domain.savedMealSlots
+import logre.domain.undone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -97,8 +102,9 @@ class TwoPhonesFeedingTest {
     fun everythingAboutTheFoodIsStoredAndReadBackOnTheOtherPhone() =
         test { ann, bo ->
             val puppy = Samples.puppy(ann.today, ann.session.timeZone)
+            val byAnn = puppy.copy(weights = puppy.weights.map { it.copy(changedBy = ann.session.uid) })
             val seen = bo.fed()
-            assertEquals(puppy.plan(ann.today), seen.plan(ann.today))
+            assertEquals(byAnn.plan(ann.today), seen.plan(ann.today))
             assertEquals(Samples.threeMeals, seen.savedMealSlots)
         }
 
@@ -200,5 +206,130 @@ class TwoPhonesFeedingTest {
             val after = bo.synced { _, meals -> meals.any { meal -> meal.entries.any { it.deleted } } }.second.single()
             assertEquals(anns.copy(deleted = true), after.entries.first { it.by == ann.session.uid })
             assertEquals(bo.session.uid, (after.status as MealStatus.Logged).entry.by)
+        }
+
+    private suspend fun bothGive(
+        ann: Side,
+        bo: Side,
+    ): Meal {
+        val dinner = ann.dinner(ann.fed())
+        ann.give(dinner)
+        bo.give(dinner)
+        return ann.synced { _, meals -> meals.any { it.entries.size == 2 } }.second.single()
+    }
+
+    private suspend fun Side.answer(
+        meal: Meal,
+        answer: Resolution.Answer,
+    ) {
+        val question = meal.status as MealStatus.LoggedBySeveral
+        meals.answer(session, "Test", meal.key, question.answered(answer, session.uid, clock.instant()))
+    }
+
+    @Test
+    fun conflict6_aLogThatTheAnswerDidNotCoverBringsTheQuestionBack() =
+        test { ann, bo ->
+            val meal = bothGive(ann, bo)
+            bo.synced { _, meals -> meals.any { it.entries.size == 2 } }
+            bo.offline()
+            val again =
+                async {
+                    val late = clock.instant().plusSeconds(1)
+                    val shown = ShownMeal(meal, Samples.threeMeals.slots.last(), planned = null)
+                    bo.meals.log(bo.session, "Test", meal.key, shown.givenAsPlanned(bo.session.uid, late))
+                }
+            bo.seen { _, meals -> meals.single().entries.any { it.by == bo.session.uid && it.planned == null } }
+            ann.answer(meal, Resolution.Answer.SAME)
+            assertTrue(
+                ann
+                    .synced {
+                        _,
+                        meals,
+                        ->
+                        meals.single().resolution != null
+                    }.second
+                    .single()
+                    .status is MealStatus.Logged,
+            )
+            bo.online()
+            again.await()
+            for (side in listOf(ann, bo)) {
+                val both =
+                    side.synced { _, meals ->
+                        meals.single().resolution != null && meals.single().entries.any { it.planned == null }
+                    }
+                assertTrue(both.second.single().status is MealStatus.LoggedBySeveral)
+            }
+        }
+
+    @Test
+    fun anAnswerIsSeenOnTheOtherPhoneAndCanBeTakenBack() =
+        test { ann, bo ->
+            val meal = bothGive(ann, bo)
+            ann.answer(meal, Resolution.Answer.TWICE)
+            val answered = bo.synced { _, meals -> meals.any { it.resolution != null } }.second.single()
+            assertTrue(answered.status is MealStatus.GivenTwice)
+            bo.meals.answer(bo.session, "Test", meal.key, null)
+            val open = ann.synced { _, meals -> meals.any { it.resolution == null } }.second.single()
+            assertTrue(open.status is MealStatus.LoggedBySeveral)
+        }
+
+    @Test
+    fun aCorrectionAndANoteOnTheSameLogBothSurvive() =
+        test { ann, bo ->
+            val dinner = ann.dinner(ann.fed())
+            ann.give(dinner)
+            val meal = bo.synced { _, meals -> meals.isNotEmpty() }.second.single()
+            val entry = meal.entries.single()
+            bo.offline()
+            val note =
+                async { bo.meals.correct(bo.session, "Test", meal.key, entry, entry.copy(eatenPercent = 50)) }
+            bo.seen { _, meals ->
+                meals
+                    .single()
+                    .entries
+                    .single()
+                    .eatenPercent == 50
+            }
+            val fewer = entry.foods.map { it.copy(grams = 10) }
+            ann.meals.correct(ann.session, "Test", meal.key, entry, entry.copy(foods = fewer, doneBy = bo.session.uid))
+            bo.online()
+            note.await()
+            for (side in listOf(ann, bo)) {
+                val after =
+                    side.synced { _, meals ->
+                        meals
+                            .single()
+                            .entries
+                            .single()
+                            .run { eatenPercent != null && foods == fewer }
+                    }
+                val expected = entry.copy(foods = fewer, doneBy = bo.session.uid, eatenPercent = 50)
+                assertEquals(
+                    expected,
+                    after.second
+                        .single()
+                        .entries
+                        .single(),
+                )
+            }
+        }
+
+    @Test
+    fun aChangedAmountIsToldAboutOnTheOtherPhoneAndUndoneFromThere() =
+        test { ann, bo ->
+            val before = bo.fed().plan(bo.today)
+            ann.fed()
+            ann.dogs.addSetting(ann.session, "Test", Amount.Calculated(-10))
+            val changed = bo.synced { record, _ -> record.amount != Amount.Calculated(0) }.first
+            val change = changed.recentChanges(bo.today, clock.instant()).filterIsInstance<PlanChange.BySetting>()
+            val setting = change.single { it.setting.value is Amount }.setting
+            assertEquals(ann.session.uid, setting.updatedBy)
+            bo.dogs.change(bo.session, "Test", setting, setting.undone(clock.instant()))
+            val undone = ann.synced { record, _ -> record.settings.any { it.deletedAt != null } }.first
+            assertEquals(before, undone.plan(ann.today))
+            val deleted = undone.settings.single { it.deletedAt != null }
+            ann.dogs.change(ann.session, "Test", deleted, deleted.undone(clock.instant()))
+            assertEquals(Amount.Calculated(-10), bo.synced { it, _ -> it.amount != Amount.Calculated(0) }.first.amount)
         }
 }

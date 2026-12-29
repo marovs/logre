@@ -3,12 +3,11 @@ package logre.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -20,20 +19,19 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.domain.DayPlan
-import logre.domain.MealEntry
+import logre.domain.Dog
 import logre.domain.MealStatus
-import logre.domain.NotCalculatedReason
-import logre.domain.ServedFood
 import logre.domain.ShownMeal
-import logre.domain.question
+import logre.domain.canBecomeAdult
 
 @Composable
 fun TodayScreen(
@@ -43,7 +41,24 @@ fun TodayScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refused by viewModel.refused.collectAsStateWithLifecycle()
-    TodayContent(state, refused, viewModel, onDogs, onFood)
+    val question by viewModel.question.collectAsStateWithLifecycle()
+    val meal = viewModel.mealForm.collectAsStateWithLifecycle().value
+    val adult = viewModel.adultForm.collectAsStateWithLifecycle().value
+    when {
+        state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood)
+        meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayState.Ready, viewModel) }
+        adult != null ->
+            key(adult.id) {
+                AdultFormScreen(
+                    adult,
+                    state as? TodayState.Ready,
+                    viewModel::save,
+                    viewModel::tryAgain,
+                    viewModel::closeAdult,
+                )
+            }
+        else -> TodayContent(state, refused, viewModel, onDogs, onFood, question)
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,8 +69,10 @@ fun TodayContent(
     actions: TodayActions,
     onDogs: (String?) -> Unit,
     onFood: (String) -> Unit,
+    question: DayQuestion? = null,
 ) {
     val shown = (state as? TodayState.Ready)?.shown
+    if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
     val dogId = shown?.record?.dog?.id
     Scaffold(
         topBar = {
@@ -124,85 +141,91 @@ private fun Day(
         style = MaterialTheme.typography.titleMedium,
     )
     if (!state.current) Small(stringResource(R.string.not_current))
+    Changes(state, shown, actions, onDogs)
+    if (state.current) {
+        if (shown.record.canBecomeAdult(shown.date)) TurnedOne(dog) { actions.openAdultForm(dog.id) }
+        shown.appetite?.let { EatsLess(shown, it, actions) }
+    }
     val plan = shown.plan
     val reasons = (plan as? DayPlan.NotCalculated)?.reasons.orEmpty()
     if (reasons.isNotEmpty()) NotCalculated(reasons, state.current)
-    val weightWaits = shown.record.review?.question != null
-    if (weightWaits && NotCalculatedReason.WEIGHT_NEEDS_DECISION !in reasons) {
-        Text(stringResource(R.string.stopped_weight_question), color = MaterialTheme.colorScheme.error)
+    Questions(shown, reasons, onDogs)
+    MealsByDay(state, shown, shown.unanswered, actions)
+    if (shown.unanswered.isNotEmpty()) {
+        Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
     }
-    if (reasons.isNotEmpty() || weightWaits) {
-        OutlinedButton(onClick = { onDogs(dog.id) }) { Text(stringResource(R.string.open_dog, dog.name)) }
+    if (shown.isNight) {
+        val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }
+        if (missing.isNotEmpty()) {
+            Text(stringResource(R.string.yesterday), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.yesterday_not_logged))
+            Meals(state, dog.id, missing, actions)
+            Text(stringResource(R.string.today), style = MaterialTheme.typography.titleMedium)
+        }
     }
-    for (meal in shown.meals) {
-        key(meal.meal.key.slotId) { MealCard(state, dog.id, meal, actions) }
-    }
+    Meals(state, dog.id, shown.meals, actions)
     if (plan is DayPlan.Calculated) WhyThisMuch(shown.record, plan)
     OutlinedButton(onClick = { onFood(dog.id) }) { Text(stringResource(R.string.food_and_meals)) }
-}
-
-@Composable
-private fun MealCard(
-    state: TodayState.Ready,
-    dogId: String,
-    shown: ShownMeal,
-    actions: TodayActions,
-) {
-    val status = shown.meal.status
-    val name = mealName(shown.name)
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val slot = shown.slot
-            Text(
-                if (slot == null) name else stringResource(R.string.name_and_time, name, time(slot.time)),
-                style = MaterialTheme.typography.titleLarge,
-            )
-            if (slot == null) Small(stringResource(R.string.meal_not_in_plan))
-            when (status) {
-                MealStatus.NotLogged -> {
-                    Foods(shown.planned?.foods.orEmpty())
-                    Text(stringResource(R.string.not_given_yet))
-                    val given = stringResource(R.string.mark_given)
-                    val description = stringResource(R.string.label_and_value, name, given)
-                    Button(
-                        onClick = { actions.given(dogId, shown) },
-                        modifier = Modifier.semantics { contentDescription = description },
-                    ) { Text(given) }
-                }
-                MealStatus.Unreadable ->
-                    Text(stringResource(R.string.unreadable), color = MaterialTheme.colorScheme.error)
-                is MealStatus.Logged -> Entry(state, dogId, shown, status.entry, actions)
-                is MealStatus.LoggedBySeveral -> {
-                    Text(stringResource(R.string.logged_by_several), color = MaterialTheme.colorScheme.error)
-                    for (entry in status.entries) key(entry.key) { Entry(state, dogId, shown, entry, actions) }
-                }
+    val yesterday =
+        shown.yesterday.filterNot {
+            (shown.isNight && it.meal.status == MealStatus.NotLogged) || it.meal.status is MealStatus.LoggedBySeveral
+        }
+    val earlier = yesterday + shown.answered
+    if (earlier.isNotEmpty()) {
+        key(shown.date) {
+            var isOpen by rememberSaveable { mutableStateOf(false) }
+            TextButton(onClick = { isOpen = !isOpen }) {
+                Text(stringResource(if (isOpen) R.string.hide_earlier else R.string.show_earlier))
             }
+            if (isOpen) MealsByDay(state, shown, earlier, actions)
         }
     }
 }
 
+/** Meals from earlier days, under their dates. */
 @Composable
-private fun Foods(foods: List<ServedFood>) {
-    for (food in foods) Text(grams(food), style = MaterialTheme.typography.headlineSmall)
-}
-
-@Composable
-private fun Entry(
+private fun MealsByDay(
     state: TodayState.Ready,
-    dogId: String,
-    shown: ShownMeal,
-    entry: MealEntry,
+    shown: ShownDay,
+    meals: List<ShownMeal>,
     actions: TodayActions,
 ) {
-    Foods(entry.foods)
-    val who =
-        when (entry.doneBy) {
-            state.session.uid -> stringResource(R.string.you)
-            else -> state.names[entry.doneBy] ?: stringResource(R.string.someone_else)
-        }
-    val text = if (entry.state == MealEntry.State.GIVEN) R.string.given_at_by else R.string.skipped_at_by
-    Text(stringResource(text, time(entry.at.atZone(state.session.timeZone).toLocalTime()), who))
-    if (entry.by == state.session.uid) {
-        TextButton(onClick = { actions.undo(dogId, shown, entry) }) { Text(stringResource(R.string.undo)) }
+    val yesterday = shown.date.minusDays(1)
+    for ((date, onDate) in meals.groupBy { it.meal.key.date }) {
+        val title = if (date == yesterday) stringResource(R.string.yesterday) else day(date)
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Meals(state, shown.record.dog.id, onDate, actions, canLogNow = shown.isNight && date == yesterday)
     }
 }
+
+@Composable
+private fun Meals(
+    state: TodayState.Ready,
+    dogId: String,
+    meals: List<ShownMeal>,
+    actions: TodayActions,
+    canLogNow: Boolean = true,
+) {
+    for (meal in meals) key(meal.meal.key) { MealCard(state, dogId, meal, actions, canLogNow) }
+}
+
+@Composable
+internal fun OpenDog(
+    dog: Dog,
+    onDogs: (String?) -> Unit,
+) = OutlinedButton(onClick = { onDogs(dog.id) }) { Text(stringResource(R.string.open_dog, dog.name)) }
+
+@Composable
+private fun WhichDay(
+    question: DayQuestion,
+    onChoose: (ShownMeal?) -> Unit,
+) = AlertDialog(
+    onDismissRequest = { onChoose(null) },
+    title = { Text(stringResource(R.string.which_day)) },
+    text = { Text(stringResource(R.string.which_day_help, mealName(question.yesterday.name))) },
+    confirmButton = {
+        TextButton(onClick = { onChoose(question.yesterday) }) { Text(stringResource(R.string.meal_yesterday)) }
+        TextButton(onClick = { onChoose(question.today) }) { Text(stringResource(R.string.meal_today)) }
+    },
+    dismissButton = { TextButton(onClick = { onChoose(null) }) { Text(stringResource(R.string.cancel)) } },
+)

@@ -43,8 +43,16 @@ class TodayFlowTest {
     private fun waitFor(text: String) =
         compose.waitUntilAtLeastOneExists(hasText(text, substring = true), TIMEOUT_MILLIS)
 
+    /** These lines move everything below them when the server answers, so a tap on its way misses. */
+    private fun waitUntilNothingMoves() {
+        for (line in listOf(R.string.not_synced, R.string.not_current, R.string.dog_not_current)) {
+            compose.waitUntilDoesNotExist(hasText(text(line)), TIMEOUT_MILLIS)
+        }
+    }
+
     private fun tap(text: String) {
         compose.waitUntilAtLeastOneExists(hasText(text) and isEnabled(), TIMEOUT_MILLIS)
+        waitUntilNothingMoves()
         compose.onNodeWithText(text).performScrollTo().performClick()
     }
 
@@ -60,6 +68,11 @@ class TodayFlowTest {
             val bare = puppy.copy(foods = emptyList(), settings = puppy.settings.take(2))
             FirebaseFirestore.getInstance().store(session, bare)
         }
+
+    @Test
+    fun theClockIsNoFinerThanWhatFirestoreStores() {
+        repeat(100) { assertEquals(0, app.clock.instant().nano % 1_000) }
+    }
 
     @Test
     fun aDogWithoutFoodGetsAPlanAndItsBreakfastIsLoggedAndStillThereLater() {
@@ -84,6 +97,7 @@ class TodayFlowTest {
             waitFor(text(R.string.change_meals))
             compose.onNodeWithContentDescription(text(R.string.back)).performClick()
             waitFor("Test food")
+            waitUntilNothingMoves()
             compose.onNodeWithContentDescription(breakfast).performScrollTo().performClick()
             waitFor(text(R.string.you))
             compose.waitUntilDoesNotExist(hasText(text(R.string.not_synced)), TIMEOUT_MILLIS)

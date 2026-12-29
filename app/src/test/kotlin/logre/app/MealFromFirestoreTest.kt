@@ -14,6 +14,7 @@ import logre.domain.MealSlot
 import logre.domain.MealSlots
 import logre.domain.MealStatus
 import logre.domain.PlannedServing
+import logre.domain.Resolution
 import logre.domain.ServedFood
 import logre.domain.TreatShare
 import logre.domain.UsualMeal
@@ -72,10 +73,27 @@ class MealFromFirestoreTest {
                         loggedAt = now.plusSeconds(60),
                         foods = listOf(served, served.copy(foodId = "wet")),
                         planned = planned,
+                        eatenPercent = 0,
                     )
                 val stored = full.fields(Timestamp(now)).stored()
                 assertEquals(full, mealFrom(key, mapOf("ann" to stored)).entries.single())
             }
+        }
+    }
+
+    @Test
+    fun `an answer is read back the same, and one this version can't read is no answer`() {
+        val now = Instant.parse("2026-12-28T17:00:00Z")
+        val meal = mapOf("date" to "2026-12-28", "slotId" to "dinner", "entries" to mapOf("ann" to entry))
+        for (answer in Resolution.Answer.entries) {
+            val covers = setOf(Resolution.Covered("ann", now), Resolution.Covered("bo", now.plusSeconds(1)))
+            val resolution = Resolution(answer, covers, "bo", now)
+            assertEquals(resolution, mealFrom(meal + ("resolution" to resolution.fields()))?.resolution)
+        }
+        for (bad in listOf("same", mapOf("answer" to "maybe"), mapOf("answer" to "same", "covers" to "ann"))) {
+            val read = mealFrom(meal + ("resolution" to bad))
+            assertNull(read?.resolution)
+            assertIs<MealStatus.Logged>(read?.status)
         }
     }
 

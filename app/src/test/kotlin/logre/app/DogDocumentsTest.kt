@@ -35,7 +35,7 @@ class DogDocumentsTest {
     private val stamps = mapOf("createdBy" to "ann", "createdAt" to now, "updatedBy" to "ann", "updatedAt" to now)
     private val dog = Dog("dog", "Test", LocalDate.of(2026, 10, 1), Sex.MALE, "Mixed", instant)
     private val weight =
-        Weight("w", 4_200, instant, instant, WeightDecision(use = false, grams = 4_200), deleted = true)
+        Weight("w", 4_200, instant, instant, WeightDecision(use = false, grams = 4_200), true, instant, "ann", instant)
 
     private fun Map<String, Any?>.stamped() = stored() + stamps
 

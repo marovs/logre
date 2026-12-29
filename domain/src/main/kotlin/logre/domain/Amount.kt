@@ -85,7 +85,7 @@ fun DogRecord.with(value: SettingValue): DogRecord {
 
 private const val PREVIEW_ID = "preview"
 
-private val SettingValue.kind
+internal val SettingValue.kind
     get() =
         when (this) {
             is AdultWeight -> 0

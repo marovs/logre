@@ -2,6 +2,7 @@ package logre.domain
 
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -24,12 +25,21 @@ data class Growth(
 
 /** Null for a dog that is too young for the growth curve. */
 fun DogRecord.growthAt(weight: Weight): Growth? {
-    val adultWeight = adultWeight ?: return null
-    val age = ageInWeeks(dog.birthDate, weight.measuredAt.atZone(householdZone).toLocalDate())
-    if (age < CURVE_STARTS_WEEK) return null
-    val area = growthArea(adultWeight, age)
-    return Growth(weight, age, floor(area.start / 10).toInt() * 10..ceil(area.endInclusive / 10).toInt() * 10)
+    val date = weight.measuredAt.atZone(householdZone).toLocalDate()
+    return Growth(weight, ageInWeeks(dog.birthDate, date), expectedOn(date) ?: return null)
 }
+
+/** What a puppy of this age is expected to weigh. */
+fun DogRecord.expectedOn(date: LocalDate): IntRange? {
+    val age = ageInWeeks(dog.birthDate, date)
+    if (age < CURVE_STARTS_WEEK) return null
+    val area = growthArea(adultWeight ?: return null, age)
+    return floor(area.start / 10).toInt() * 10..ceil(area.endInclusive / 10).toInt() * 10
+}
+
+/** The newest that nobody has refused, also while it isn't used. */
+val DogRecord.newestWeight: Weight? get() =
+    review?.weights?.lastOrNull { it.outcome != WeightOutcome.REFUSED }?.weight
 
 enum class AdultWeightQuestion { A_MONTH_HAS_PASSED, OUTSIDE_THE_GROWTH_AREA, NEAR_THE_ADULT_WEIGHT }
 

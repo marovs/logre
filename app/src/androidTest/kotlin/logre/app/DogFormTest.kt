@@ -40,6 +40,7 @@ class DogFormTest {
     private val adult = Samples.puppy(today, ZoneOffset.UTC).with(LifeStage.Adult(8_000, Activity.MODERATE))
     private var now by mutableStateOf<DogRecord?>(adult)
     private var tries = 0
+    private var saves = 0
 
     private fun text(
         @StringRes id: Int,
@@ -53,7 +54,7 @@ class DogFormTest {
     @Before
     fun setUp() {
         val form = DogForm(Session("ann", "home", ZoneOffset.UTC), today, adult)
-        compose.setContent { DogFormScreen(form, now, today, { _, _ -> }, { tries++ }, {}) }
+        compose.setContent { DogFormScreen(form, now, today, { _, _ -> saves++ }, { tries++ }, {}) }
     }
 
     @Test
@@ -73,6 +74,20 @@ class DogFormTest {
         compose.onNode(highest).performScrollTo().performTextReplacement("9.5")
         assertShown(R.string.only_yours_saved, 0)
         assertShown(R.string.save_again, 1)
+    }
+
+    @Test
+    fun aTargetFarFromTheExpectedWeightIsAskedAboutBeforeItIsSaved() {
+        assertShown(R.string.target_is_meant, 0)
+        val target = hasSetTextAction() and hasText(text(R.string.target_weight))
+        compose.onNode(target).performScrollTo().performTextReplacement("80")
+        compose.onNodeWithText(text(R.string.save)).performScrollTo().performClick()
+        assertEquals(0, saves)
+        compose.onNodeWithText(text(R.string.target_is_meant)).performScrollTo().performClick()
+        compose.onNodeWithText(text(R.string.save)).performScrollTo().performClick()
+        assertEquals(1, saves)
+        compose.onNode(target).performScrollTo().performTextReplacement("8.5")
+        assertShown(R.string.target_is_meant, 0)
     }
 
     @Test

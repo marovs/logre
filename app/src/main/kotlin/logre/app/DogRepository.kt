@@ -6,6 +6,7 @@ import logre.domain.DogChange
 import logre.domain.DogRecord
 import logre.domain.Food
 import logre.domain.FoodMix
+import logre.domain.Setting
 import logre.domain.SettingValue
 import logre.domain.Weight
 import logre.domain.WeightChange
@@ -55,5 +56,13 @@ interface DogRepository {
         before: Food?,
         after: Food,
         mix: FoodMix? = null,
+    )
+
+    /** Takes a setting back, or brings it back. That is all that is ever changed about one. */
+    suspend fun change(
+        session: Session,
+        dogId: String,
+        before: Setting,
+        after: Setting,
     )
 }

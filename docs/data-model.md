@@ -100,7 +100,7 @@ A `change` is `toFoodId`, `startsOn`, `days` and `fromPercent`. Pausing saves a 
 |---|---|---|
 | `date`, `slotId` | | Must match the ID |
 | `entries` | one per person | See below |
-| `resolution`? | `answer` (`same` or `twice`), `covers`, `by`, `at` | Counts only while `covers` lists exactly the current entries |
+| `resolution`? | `answer` (`same` or `twice`), `covers`, `by`, `at` | `covers` lists each entry that was given, as its key (`by`) and `loggedAt`. The answer counts only while it lists exactly those that are current |
 | `updatedBy`, `updatedAt` | | |
 
 Each entry holds:
@@ -112,9 +112,12 @@ Each entry holds:
 | `state`, `at` | `given` or `skipped`, and when |
 | `foods` | List of `foodId`, `name`, `grams` and `kcalPerKg`, as given. Missing when nobody knows how much, as in the first version's entries |
 | `planned`? | `foods` in the same shape, `slot` (`usual` or `name`), `dailyKcal`, `weightGrams`?, `settings` (each `kind` and `value`) and `calculator` at that moment. Missing when nothing was calculated |
+| `eatenPercent`? | 0 to 100. How much of `foods` the dog ate. Anyone may note it on any entry. Missing means that nobody noted anything, and then all of it counts as eaten |
 | `note`?, `deletedAt`? | |
 
-*Same meal* counts the earliest entry. More food at the same meal by the same person is logged as an extra.
+The app asks *same meal* or *fed twice* when two or more current entries are given. A skipped entry beside one that was given asks nothing, because the dog was fed. Logging again changes `loggedAt`, so the question comes back. A correction doesn't.
+
+*Same meal* counts the earliest entry. The card shows the time and amounts of the other one too, because a later correction can contradict the answer. A note about leftovers counts whichever entry it is on. If two notes differ, the higher one counts. Unanswered questions from earlier days stay openly on Today, with their date, as long as Today reads that day. So do answered ones, behind *Show earlier meals*, so that the answer can be changed. More food at the same meal by the same person is logged as an extra.
 
 ### `events/{id}`
 
@@ -140,7 +143,7 @@ Each entry holds:
 
 ### Only on the phone
 
-Household ID, reminder choices, quiet hours, scheduled alarms and the list of unconfirmed logs.
+Household ID, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, and which notices about changed food have been closed.
 
 ## How a phone works out the plan
 
@@ -183,11 +186,33 @@ Three limits are accepted for v1:
 
 Ties go to the newest `createdAt`, then the ID.
 
+**4. When the dog eats less than planned.** `poorAppetite` in `:domain` compares what was eaten with what was planned over the last five days before today. Nothing is stored until a person confirms, and then it is an ordinary `amount`.
+- What was left is measured against all the food planned for that day. A meal that is unlogged, skipped, without a note, without amounts, or with a plan more than 10% from today's kcal counts as eaten.
+- When less than planned was given, only what stayed in the bowl counts, not what was never served. When more was given, what the dog ate beyond the plan makes up for leftovers of the same meal.
+- A whole day counts as eaten when a meal is logged by several without an answer, was answered as *fed twice*, or can't be read. Leaving it out would make the poor days weigh too much. A day is left out only when nothing usable is logged.
+- A day is poor when at least 10% was left. The app proposes the matching amount after three poor days, if at least 10% was left of all counted days together. 50 of 500 kcal left gives 10% less than now.
+- Only days after the amount, food mix, life stage, treat share or a food in use was last changed count. Otherwise the same leftovers would lower the food twice. Declining saves the same amount again, which starts the count over.
+- No smaller amount is offered in the cases below. The app then gives each reason that applies (`NoLessFood`) and says to talk to a vet.
+  - More than 30% was left on average on the poor days alone. Days when the dog ate well must not hide that it suddenly leaves half. The size of a suggestion still uses all counted days.
+  - The result would be more than 30% from the estimate, there is no estimate, or a meal would be 0 g.
+  - A weight waits for an answer.
+  - A puppy's newest weight that nobody has refused is lower than an earlier accepted one, also when the difference is too small to ask about.
+  - The weight in use is below what a puppy is expected to weigh *today*, not on the day it was weighed. Before week 8 there is no curve, so nothing is offered.
+  - An adult dog's newest weight is below its target.
+  - The newest weight is more than 30 days old.
+  - The amount in force is lower than calculated or than an earlier amount, and the dog hasn't been weighed since it was set.
+
+**5. What changed.** For two days, Today shows each setting or weight that gives other grams than without it, and who did it. `recentChanges` works this out by taking that one change back and calculating again, so nothing extra is stored. With several changes at once the dog may never have got those grams, so the label is *without this change*. `foodsBefore` then adds one line with what it got before the first of them. That line is left out when a food or an old weight has been corrected since, because the old figure isn't stored. A yes stored together with a change of another weight only keeps the food as it is, and gives no notice. Undo sets or removes `deletedAt`. Which notices a person has closed is kept on the phone.
+
+**6. Around midnight.** Until 04:00 on the household's clock, Today also shows yesterday's meals that nobody has logged. *Given* on a meal that is also missing from yesterday asks which day is meant. The answer keeps the time of the tap, and the question is dropped when the date changes. A time typed before 04:00 belongs to the night after, for meals from noon on.
+
+**7. The first birthday.** From that day the app suggests feeding the dog as an adult, with the middle of the adult range as target weight. The dog is fed as a puppy until a person has confirmed the target and chosen the activity. A target outside the adult range must be confirmed once more, here and in the dog form.
+
 ## What each screen reads
 
 | Screen | Reads | Roughly |
 |---|---|---|
-| Today | Household, members, dog, settings, weights, foods, meals since yesterday, events from three days | 150 documents |
+| Today | Household, members, dog, settings, weights, foods, meals from the last week, events from three days | 170 documents |
 | Growth | Same weights and settings, body checks | A few more |
 | Weekly overview | Four weeks of events and meals | 1,000 |
 | Alarm | Today's meal, or the newest events | 1 to 5 |
@@ -204,7 +229,9 @@ Ties go to the newest `createdAt`, then the ID.
 | Start a household | Household and first member, together | No. Anonymous sign-in needs a connection the first time |
 | Add a dog | Dog, first settings and weight, together | Yes |
 | Add the first food | Food and food mix, together | Yes |
-| Log or correct a meal | Your entry only, replaced as a whole | Yes |
+| Log a meal | Your entry only, replaced as a whole | Yes |
+| Correct a meal, undo it, or note how much was eaten | The changed fields of one entry | Yes |
+| Answer *same meal* or *fed twice* | `resolution` | Yes |
 | Log a weight, event or setting | One new document. For a weight, also the yes described in the next row if it is needed | Yes |
 | Correct, delete, restore or refuse a weight | The changed fields. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
 | Correct an event or food | The changed fields | Yes |
@@ -278,7 +305,7 @@ An offline phone can't know that someone else fed the dog. Today says so wheneve
 <details>
 <summary>Full rules</summary>
 
-This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in three places: a decision about a weight carries the name of the person who writes it, `deletedAt` is a time, and a meal entry and a bag reading hold only known fields.
+This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in three places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt` is a time, and a meal entry, its answer and a bag reading hold only known fields.
 
 ```
 rules_version = '2';
@@ -446,16 +473,6 @@ service cloud.firestore {
             && new().entries is map && entriesOk(before)
             && optional('resolution', new().resolution.answer in ['same', 'twice']
                  && new().resolution.covers is list && new().resolution.by is string);
-        }
-
-        match /meals/{id} {
-          function mealOk(before) {
-            return id == new().date + '_' + new().slotId && day(new().date)
-              && sharedOk(['date', 'slotId'], before);
-          }
-          allow read: if active(h);
-          allow create: if active(h) && mealOk({});
-          allow update: if active(h) && mealOk(old().entries);
         }
 
         match /doses/{id} {

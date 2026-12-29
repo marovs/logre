@@ -21,17 +21,44 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import logre.domain.APPETITE_DAYS
+import logre.domain.AdultDraft
 import logre.domain.DayPlan
 import logre.domain.Dog
 import logre.domain.DogRecord
+import logre.domain.LifeStage
 import logre.domain.Meal
+import logre.domain.MealDraft
 import logre.domain.MealEntry
+import logre.domain.MealKey
 import logre.domain.MealStatus
+import logre.domain.MealToLog
+import logre.domain.PlanChange
+import logre.domain.PoorAppetite
+import logre.domain.Resolution
+import logre.domain.ServedFood
+import logre.domain.Setting
 import logre.domain.ShownMeal
+import logre.domain.adultWeightQuestions
+import logre.domain.answered
+import logre.domain.answeredBefore
+import logre.domain.check
+import logre.domain.foodsBefore
 import logre.domain.givenAsPlanned
+import logre.domain.mayBeYesterday
+import logre.domain.mealToLog
 import logre.domain.mealsOn
+import logre.domain.poorAppetite
+import logre.domain.recentChanges
+import logre.domain.unansweredBefore
+import logre.domain.undo
+import logre.domain.undone
+import logre.domain.yesterdaysMeals
+import java.io.Serializable
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 
 /** One dog's day. */
 data class ShownDay(
@@ -39,7 +66,63 @@ data class ShownDay(
     val date: LocalDate,
     val plan: DayPlan,
     val meals: List<ShownMeal>,
+    /** Everything logged in the last days. */
+    val logged: List<Meal> = emptyList(),
+    val yesterday: List<ShownMeal> = emptyList(),
+    /** Meals from earlier days where nobody has said whether the dog was fed twice. */
+    val unanswered: List<ShownMeal> = emptyList(),
+    /** Double logs from before yesterday that somebody has answered. */
+    val answered: List<ShownMeal> = emptyList(),
+    /** Yesterday's meals can still be given. */
+    val isNight: Boolean = false,
+    val changes: List<PlanChange> = emptyList(),
+    /** What the dog got before the first of several [changes], when that is known. */
+    val foodsBefore: List<ServedFood>? = null,
+    val appetite: PoorAppetite? = null,
+    val asksAboutAdultWeight: Boolean = false,
 )
+
+/** A log that somebody writes or corrects. */
+data class MealForm(
+    val session: Session,
+    val dogId: String,
+    val meal: MealToLog,
+    /** What others had logged, as far as this person has been told. */
+    val seen: Set<Resolution.Covered>,
+    /** The log being corrected, as far as this person has been told. */
+    val seenEntry: MealEntry? = meal.entry,
+    val id: String = UUID.randomUUID().toString(),
+) : Serializable {
+    /** The person has pressed save once, and been told what somebody else has made of the log being corrected. */
+    val isWarned: Boolean get() = !seenEntry.looksLike(meal.entry)
+}
+
+/** How much was eaten isn't in the form, so a note about it is no reason to ask. */
+internal fun MealEntry?.looksLike(other: MealEntry?) =
+    this?.copy(eatenPercent = null) == other?.copy(eatenPercent = null)
+
+/** The meal is missing both yesterday and today, and it is night. */
+data class DayQuestion(
+    val dogId: String,
+    val today: ShownMeal,
+    val yesterday: ShownMeal,
+    /** When the person tapped, which may be long before they answer. */
+    val at: Instant,
+) : Serializable {
+    val date get() = today.meal.key.date
+}
+
+data class AdultForm(
+    val session: Session,
+    /** What the person was shown when they opened the form. */
+    val before: DogRecord,
+    /** The newest that the person has been told about. */
+    val seen: LifeStage? = before.lifeStage,
+    val id: String = UUID.randomUUID().toString(),
+) : Serializable {
+    /** The person has pressed save once, and been told what somebody else has changed. */
+    val isWarned: Boolean get() = seen != before.lifeStage
+}
 
 sealed interface TodayState {
     data object Loading : TodayState
@@ -55,6 +138,8 @@ sealed interface TodayState {
         val shown: ShownDay?,
         /** By user ID. Also those who were removed, because the history mentions them. */
         val names: Map<String, String>,
+        /** By user ID. Those who can feed the dog now. */
+        val active: List<String>,
         val sent: Boolean,
         /** Everything was read from the server. Otherwise something may be missing or out of date. */
         val current: Boolean,
@@ -78,6 +163,53 @@ interface TodayActions {
         shown: ShownMeal,
         entry: MealEntry,
     )
+
+    fun restore(
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry,
+    )
+
+    /** Without an [entry] it is a new log. */
+    fun open(
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry? = null,
+    )
+
+    /** The answer to a [DayQuestion]. Null closes it. */
+    fun chooseDay(meal: ShownMeal?)
+
+    /** Null means that all of it was eaten. */
+    fun eaten(
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry,
+        percent: Int?,
+    )
+
+    /** Null takes the answer back. */
+    fun answer(
+        dogId: String,
+        shown: ShownMeal,
+        answer: Resolution.Answer?,
+    )
+
+    fun undo(
+        dogId: String,
+        change: PlanChange,
+    )
+
+    fun close(change: PlanChange)
+
+    /** Feeds the dog the proposed amount, or keeps the one it gets if [accept] is false. */
+    fun answer(
+        dogId: String,
+        appetite: PoorAppetite,
+        accept: Boolean,
+    )
+
+    fun openAdultForm(dogId: String)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,6 +218,7 @@ class TodayViewModel(
     private val dogs: DogRepository,
     private val meals: MealRepository,
     private val members: MemberRepository,
+    private val closedNotices: ClosedNotices,
     private val clock: Clock,
     saved: SavedStateHandle,
 ) : ViewModel(),
@@ -94,7 +227,14 @@ class TodayViewModel(
     private val selected = saved.getMutableStateFlow<String?>("dog", null)
     private val lastLogRefused = MutableStateFlow(false)
 
+    private val openMeal = saved.savedValue<MealForm>("meal")
+    private val openQuestion = saved.savedValue<DayQuestion>("question")
+    private val openAdult = saved.savedValue<AdultForm>("adult")
+
     val refused: StateFlow<Boolean> = lastLogRefused.asStateFlow()
+    val mealForm: StateFlow<MealForm?> = openMeal.flow
+    val question: StateFlow<DayQuestion?> = openQuestion.flow
+    val adultForm: StateFlow<AdultForm?> = openAdult.flow
 
     val state: StateFlow<TodayState> =
         attempts
@@ -114,9 +254,35 @@ class TodayViewModel(
         shown: ShownMeal,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
-        val now = ready.latest(dogId, shown) ?: shown
-        if (now.meal.status != MealStatus.NotLogged) return
-        val entry = shown.givenAsPlanned(ready.session.uid, clock.instant())
+        val now = clock.instant()
+        val day = ready.shown?.takeIf { it.record.dog.id == dogId }
+        val yesterday = day?.run { record.mayBeYesterday(shown, now, record.yesterdaysMeals(now, logged)) }
+        if (yesterday == null) {
+            log(ready, dogId, shown, now)
+        } else {
+            openQuestion.value = DayQuestion(dogId, shown, yesterday, now)
+        }
+    }
+
+    override fun chooseDay(meal: ShownMeal?) {
+        val question = openQuestion.value ?: return
+        val ready = state.value as? TodayState.Ready ?: return
+        openQuestion.value = null
+        if (question.date != clock.today(ready.session)) return
+        if (meal != null) log(ready, question.dogId, meal, question.at)
+    }
+
+    /** Somebody may have logged the meal since it was shown. Then the person is told before anything is stored. */
+    private fun log(
+        ready: TodayState.Ready,
+        dogId: String,
+        shown: ShownMeal,
+        at: Instant,
+    ) {
+        val latest = ready.latest(dogId, shown.meal.key) ?: shown.meal
+        if (latest.current.any { it.by == ready.session.uid }) return
+        if (latest.status != MealStatus.NotLogged) return open(ready, dogId, shown.copy(meal = latest), null, at)
+        val entry = shown.givenAsPlanned(ready.session.uid, at).copy(loggedAt = clock.instant())
         store { meals.log(ready.session, dogId, shown.meal.key, entry) }
     }
 
@@ -124,20 +290,166 @@ class TodayViewModel(
         dogId: String,
         shown: ShownMeal,
         entry: MealEntry,
+    ) = correct(dogId, shown, entry, entry.copy(deleted = true))
+
+    override fun restore(
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry,
+    ) = correct(dogId, shown, entry, entry.copy(deleted = false))
+
+    override fun eaten(
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry,
+        percent: Int?,
+    ) = correct(dogId, shown, entry, entry.copy(eatenPercent = percent))
+
+    private fun correct(
+        dogId: String,
+        shown: ShownMeal,
+        before: MealEntry,
+        after: MealEntry,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
-        store { meals.correct(ready.session, dogId, shown.meal.key, entry, entry.copy(deleted = true)) }
+        store { meals.correct(ready.session, dogId, shown.meal.key, before, after) }
     }
 
-    /** The same meal as it is now. Null if the day or the dog on the screen has changed. */
-    private fun TodayState.Ready.latest(
+    override fun answer(
         dogId: String,
-        meal: ShownMeal,
-    ): ShownMeal? =
-        shown
-            ?.takeIf { it.record.dog.id == dogId }
-            ?.meals
-            ?.find { it.meal.key == meal.meal.key }
+        shown: ShownMeal,
+        answer: Resolution.Answer?,
+    ) {
+        val ready = state.value as? TodayState.Ready ?: return
+        val question = shown.meal.status as? MealStatus.LoggedBySeveral
+        if (answer != null && question == null) return
+        val resolution = answer?.let { question?.answered(it, ready.session.uid, clock.instant()) }
+        store { meals.answer(ready.session, dogId, shown.meal.key, resolution) }
+    }
+
+    override fun open(
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry?,
+    ) {
+        val ready = state.value as? TodayState.Ready ?: return
+        open(ready, dogId, shown, entry, clock.instant())
+    }
+
+    private fun open(
+        ready: TodayState.Ready,
+        dogId: String,
+        shown: ShownMeal,
+        entry: MealEntry?,
+        at: Instant,
+    ) {
+        val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return
+        val meal = record.mealToLog(shown, entry, ready.session.uid, at)
+        openMeal.value = MealForm(ready.session, dogId, meal, shown.meal.current.covered())
+    }
+
+    fun now(): Instant = clock.instant()
+
+    fun closeMeal() {
+        openMeal.value = null
+    }
+
+    /** Stays open when somebody else has logged the meal, or changed the log, meanwhile. Saving once more stores it. */
+    fun save(draft: MealDraft) {
+        val form = openMeal.value ?: return
+        val ready = state.value as? TodayState.Ready ?: return
+        val key = form.meal.shown.meal.key
+        val latest = ready.latest(form.dogId, key) ?: return
+        val entry = form.meal.check(draft, clock.instant()) ?: return
+        val before = form.meal.entry
+        val now = latest.entries.find { it.key == before?.key }
+        val logged = latest.current.covered()
+        when {
+            before != null && now == null -> tellNotSaved()
+            before != null && !now.looksLike(form.seenEntry) -> {
+                openMeal.value = form.copy(seenEntry = now)
+                return
+            }
+            before != null -> {
+                val shown = before.copy(deleted = now?.deleted == true)
+                store { meals.correct(form.session, form.dogId, key, shown, entry) }
+            }
+            !form.seen.containsAll(logged) -> {
+                openMeal.value = form.copy(seen = form.seen + logged)
+                return
+            }
+            else -> store { meals.log(form.session, form.dogId, key, entry) }
+        }
+        closeMeal()
+    }
+
+    override fun undo(
+        dogId: String,
+        change: PlanChange,
+    ) {
+        val ready = state.value as? TodayState.Ready ?: return
+        val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        when (change) {
+            is PlanChange.BySetting -> undo(ready.session, dogId, change.setting)
+            is PlanChange.MealsTomorrow -> undo(ready.session, dogId, change.setting)
+            is PlanChange.ByWeight -> {
+                val undone = record.undo(change) ?: return tellNotSaved()
+                store { dogs.change(ready.session, dogId, undone) }
+            }
+            is PlanChange.FoodCorrected -> Unit
+        }
+    }
+
+    private fun undo(
+        session: Session,
+        dogId: String,
+        setting: Setting,
+    ) = store { dogs.change(session, dogId, setting, setting.undone(clock.instant())) }
+
+    override fun close(change: PlanChange) {
+        viewModelScope.launch { closedNotices.close(change.id) }
+    }
+
+    /** Storing the same amount again starts a new count, so that nobody is asked about the same days twice. */
+    override fun answer(
+        dogId: String,
+        appetite: PoorAppetite,
+        accept: Boolean,
+    ) {
+        val ready = state.value as? TodayState.Ready ?: return
+        val record = ready.shown?.record?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
+        val amount = if (accept) appetite.proposed ?: return else appetite.amount
+        if (record.amount != appetite.amount) return tellNotSaved()
+        store { dogs.addSetting(ready.session, dogId, amount) }
+    }
+
+    override fun openAdultForm(dogId: String) {
+        val ready = state.value as? TodayState.Ready ?: return
+        val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return
+        openAdult.value = AdultForm(ready.session, day.record)
+    }
+
+    fun closeAdult() {
+        openAdult.value = null
+    }
+
+    /** Stays open when somebody else has confirmed another target in the meantime. Saving once more replaces it. */
+    fun save(draft: AdultDraft) {
+        val form = openAdult.value ?: return
+        val dogId = form.before.dog.id
+        val latest = (state.value as? TodayState.Ready)?.shown?.record?.takeIf { it.dog.id == dogId } ?: return
+        val adult = draft.check(latest.adultWeight) ?: return
+        if (latest.lifeStage != form.seen) {
+            openAdult.value = form.copy(seen = latest.lifeStage)
+            return
+        }
+        if (adult != latest.lifeStage) store { dogs.addSetting(form.session, dogId, adult) }
+        closeAdult()
+    }
+
+    private fun tellNotSaved() {
+        lastLogRefused.value = true
+    }
 
     /** Never waits for the server, which may be out of reach. What was stored shows in [state] at once. */
     private fun store(write: suspend () -> Unit) {
@@ -146,7 +458,7 @@ class TodayViewModel(
             try {
                 write()
             } catch (_: RefusedException) {
-                lastLogRefused.value = true
+                tellNotSaved()
             }
         }
     }
@@ -167,6 +479,7 @@ class TodayViewModel(
                         dogs = read.value,
                         shown = shown?.value,
                         names = everyone.associate { it.uid to it.name },
+                        active = everyone.filter { it.isActive }.map { it.uid },
                         sent = read.sent && shown?.sent != false,
                         current = read.current && shown?.current != false,
                         incomplete = read.incomplete || shown?.incomplete == true,
@@ -186,9 +499,14 @@ class TodayViewModel(
         dog: Dog,
         date: LocalDate,
     ): Flow<Observed<ShownDay>> =
-        combine(dogs.observeRecord(session, dog), meals.observe(session, dog.id, date)) { record, logged ->
+        combine(
+            dogs.observeRecord(session, dog),
+            meals.observe(session, dog.id, date.minusDays(DAYS_BACK)),
+            clock.nights(session),
+            closedNotices.observe(),
+        ) { record, logged, isNight, closed ->
             Observed(
-                value = shownDay(record.value, date, logged.value),
+                value = shownDay(record.value, date, logged.value, isNight, closed),
                 sent = record.sent && logged.sent,
                 current = record.current && logged.current,
                 incomplete = record.incomplete || logged.incomplete,
@@ -199,12 +517,33 @@ class TodayViewModel(
         record: DogRecord,
         date: LocalDate,
         logged: List<Meal>,
+        isNight: Boolean,
+        closed: Set<String>,
     ): ShownDay {
         val plan = record.plan(date)
-        return ShownDay(record, date, plan, record.mealsOn(date, logged, plan))
+        val now = clock.instant()
+        val changes = record.recentChanges(date, now).filter { it.id !in closed }
+        return ShownDay(
+            record = record,
+            date = date,
+            plan = plan,
+            meals = record.mealsOn(date, logged, plan),
+            logged = logged,
+            yesterday = record.yesterdaysMeals(now, logged),
+            isNight = isNight,
+            unanswered = record.unansweredBefore(date, logged),
+            answered = record.answeredBefore(date.minusDays(1), logged),
+            changes = changes,
+            foodsBefore = record.foodsBefore(changes, date),
+            appetite = record.poorAppetite(logged, date),
+            asksAboutAdultWeight = record.adultWeightQuestions(clock).isNotEmpty(),
+        )
     }
 
     companion object {
+        /** As many as [poorAppetite] looks at. */
+        private const val DAYS_BACK = APPETITE_DAYS
+
         val Factory =
             viewModelFactory {
                 initializer {
@@ -214,6 +553,7 @@ class TodayViewModel(
                         app.dogs,
                         app.meals,
                         app.members,
+                        app.closedNotices,
                         app.clock,
                         createSavedStateHandle(),
                     )
@@ -221,3 +561,11 @@ class TodayViewModel(
             }
     }
 }
+
+/** The meal as it is now. Null if another dog is shown, or while the dog is being read. */
+internal fun TodayState.Ready.latest(
+    dogId: String,
+    key: MealKey,
+): Meal? = shown?.takeIf { it.record.dog.id == dogId }?.run { logged.find { it.key == key } ?: Meal(key) }
+
+private fun List<MealEntry>.covered() = map { it.covered }.toSet()
