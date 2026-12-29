@@ -63,7 +63,7 @@ class TodayFlowTest {
 
     private fun addDogWithoutFood() =
         runBlocking {
-            val session = app.sessions.open()
+            val session = app.households.found("Test")
             val puppy = Samples.puppy(app.clock.today(session), session.timeZone, name)
             val bare = puppy.copy(foods = emptyList(), settings = puppy.settings.take(2))
             FirebaseFirestore.getInstance().store(session, bare)

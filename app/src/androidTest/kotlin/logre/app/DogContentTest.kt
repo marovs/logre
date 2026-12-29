@@ -126,7 +126,16 @@ class DogContentTest {
     @Before
     fun setUp() =
         compose.setContent {
-            DogContent(state, refused, notice, kept, actions, onFood = { calls += "food $it" }, onBack = {})
+            DogContent(
+                state = state,
+                refused = refused,
+                notice = notice,
+                kept = kept,
+                actions = actions,
+                onFood = { calls += "food $it" },
+                onJoin = { calls += "join" },
+                onBack = {},
+            )
         }
 
     private fun text(
@@ -156,6 +165,7 @@ class DogContentTest {
                 R.string.dog_not_here,
                 R.string.cannot_start,
                 R.string.access_lost,
+                R.string.no_storage,
             )
         for (warning in warnings) assertShown(text(warning), if (warning == expected) 1 else 0)
     }
@@ -178,6 +188,10 @@ class DogContentTest {
         assertOnlyWarning(R.string.cannot_start)
         state = DogState.AccessLost
         assertOnlyWarning(R.string.access_lost)
+        tap(R.string.have_invite)
+        assertEquals(listOf("join"), calls)
+        state = DogState.NoStorage
+        assertOnlyWarning(R.string.no_storage)
         state = ready
         refused = true
         assertOnlyWarning(R.string.dog_not_saved)

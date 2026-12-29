@@ -131,6 +131,8 @@ sealed interface TodayState {
 
     data object AccessLost : TodayState
 
+    data object NoStorage : TodayState
+
     data class Ready(
         val session: Session,
         val dogs: List<Dog>,
@@ -478,8 +480,8 @@ class TodayViewModel(
                         session = session,
                         dogs = read.value,
                         shown = shown?.value,
-                        names = everyone.associate { it.uid to it.name },
-                        active = everyone.filter { it.isActive }.map { it.uid },
+                        names = everyone.value.associate { it.uid to it.name },
+                        active = everyone.value.filter { it.isActive }.map { it.uid },
                         sent = read.sent && shown?.sent != false,
                         current = read.current && shown?.current != false,
                         incomplete = read.incomplete || shown?.incomplete == true,
@@ -490,6 +492,7 @@ class TodayViewModel(
             when (it) {
                 is NoConnectionException -> emit(TodayState.CannotStart)
                 is AccessLostException -> emit(TodayState.AccessLost)
+                is StorageException -> emit(TodayState.NoStorage)
                 else -> throw it
             }
         }

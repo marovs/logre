@@ -23,13 +23,14 @@ class SharedRunTest {
     private val answer = CompletableDeferred<String>()
     private var runs = 0
 
-    private fun TestScope.shared() = SharedRun<String>(backgroundScope + SupervisorJob())
-
-    private suspend fun SharedRun<String>.start() =
-        join {
+    /** Finds out what was asked for, and waits with the answer only when that is "slow". */
+    private fun TestScope.shared() =
+        SharedRun<String, String>(backgroundScope + SupervisorJob()) { request ->
             runs++
-            answer.await()
+            if (request == "slow") answer.await() else request
         }
+
+    private suspend fun SharedRun<String, String>.start() = join("slow")
 
     @Test
     fun `a caller that goes away leaves the run for the next one`() =
@@ -69,6 +70,48 @@ class SharedRunTest {
             waiting.forEach { assertTrue(it.await() is IOException) }
             assertEquals(1, runs)
 
-            assertEquals("better", shared.join { "better" })
+            assertEquals("better", shared.join("better"))
+        }
+
+    @Test
+    fun `a caller that asks for something else gets its own answer, once the run is over`() =
+        runTest {
+            val shared = shared()
+            val first = async { shared.start() }
+            runCurrent()
+            val other = async { shared.join("other") }
+            runCurrent()
+            assertEquals(1, runs)
+            answer.complete("done")
+            assertEquals("done", first.await())
+            assertEquals("other", other.await())
+            assertEquals(2, runs)
+        }
+
+    @Test
+    fun `a caller that gave up before its turn starts nothing`() =
+        runTest {
+            val shared = shared()
+            val first = async { shared.start() }
+            runCurrent()
+            val other = launch { shared.join("other") }
+            runCurrent()
+            other.cancelAndJoin()
+            answer.complete("done")
+            first.await()
+            runCurrent()
+            assertEquals(1, runs)
+        }
+
+    @Test
+    fun `a failed run doesn't stop the next in line`() =
+        runTest {
+            val shared = shared()
+            val first = async { runCatching { shared.start() } }
+            val other = async { shared.join("other") }
+            runCurrent()
+            answer.completeExceptionally(IOException())
+            assertTrue(first.await().isFailure)
+            assertEquals("other", other.await())
         }
 }

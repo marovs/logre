@@ -45,6 +45,8 @@ sealed interface FoodState {
 
     data object AccessLost : FoodState
 
+    data object NoStorage : FoodState
+
     data class Ready(
         val session: Session,
         /** Null while it is being read. */
@@ -149,6 +151,7 @@ class FoodViewModel(
             when (it) {
                 is NoConnectionException -> emit(FoodState.CannotStart)
                 is AccessLostException -> emit(FoodState.AccessLost)
+                is StorageException -> emit(FoodState.NoStorage)
                 else -> throw it
             }
         }

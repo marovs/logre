@@ -13,6 +13,8 @@ private val Application.settings by preferencesDataStore("settings")
 class LogreApplication : Application() {
     lateinit var sessions: Sessions
         private set
+    lateinit var households: Households
+        private set
     lateinit var meals: MealRepository
         private set
     lateinit var dogs: DogRepository
@@ -30,9 +32,11 @@ class LogreApplication : Application() {
         installedAt = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
         val firebase = Backend.connect(this)
         val firestore = FirebaseFirestore.getInstance(firebase)
-        sessions = FirestoreSessions(FirebaseAuth.getInstance(firebase), firestore, settings, clock)
+        val saved = FirestoreSessions(FirebaseAuth.getInstance(firebase), firestore, settings, clock)
+        sessions = saved
+        households = saved
         meals = FirestoreMealRepository(firestore, clock)
-        members = FirestoreMemberRepository(firestore)
+        members = FirestoreMemberRepository(firestore, clock)
         dogs = FirestoreDogRepository(firestore, clock)
         closedNotices = SavedClosedNotices(settings)
     }

@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import logre.domain.AdultWeight
 import logre.domain.Dog
@@ -15,6 +14,7 @@ import logre.domain.Food
 import logre.domain.FoodKind
 import logre.domain.FoodMix
 import logre.domain.FoodPart
+import logre.domain.InviteCode
 import logre.domain.LifeStage
 import logre.domain.Meal
 import logre.domain.MealEntry
@@ -250,9 +250,52 @@ class FakeClosedNotices : ClosedNotices {
 }
 
 class FakeMembers(
-    private val members: List<Member> = listOf(Member("ann", "Ann", true), Member("bo", "Bo", true)),
+    members: List<Member> = listOf(Member("ann", "Ann", true), Member("bo", "Bo", true)),
 ) : MemberRepository {
-    override fun observe(session: Session) = flowOf(members)
+    val stored = MutableStateFlow(members)
+    var invites = 0
+        private set
+    var fails: Exception? = null
+    var server = CompletableDeferred(Unit)
+
+    override fun observe(session: Session) =
+        stored.map { Observed(it, sent = true, current = true, incomplete = false) }
+
+    override suspend fun rename(
+        session: Session,
+        name: String,
+    ) {
+        change(session.uid) { it.copy(name = name) }
+        server.await()
+        fails?.let { throw it }
+    }
+
+    override suspend fun remove(
+        session: Session,
+        uid: String,
+    ) {
+        server.await()
+        fails?.let { throw it }
+        change(uid) { it.copy(isActive = false) }
+    }
+
+    override suspend fun invite(
+        session: Session,
+        replacing: String?,
+    ): NewInvite {
+        invites++
+        server.await()
+        fails?.let { throw it }
+        if (replacing != null) change(replacing) { it.copy(isActive = false) }
+        return NewInvite(InviteCode.new(), Instant.parse("2026-12-29T00:00:00Z"))
+    }
+
+    fun change(
+        uid: String,
+        change: (Member) -> Member,
+    ) {
+        stored.value = stored.value.map { if (it.uid == uid) change(it) else it }
+    }
 }
 
 /** A made-up puppy of 14 weeks with dry and wet food and three meals. */
