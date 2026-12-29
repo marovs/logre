@@ -73,7 +73,7 @@ class TodayRecreationTest {
             sessions = sessions,
             dogs = FirestoreDogRepository(phone.firestore, clock),
             meals = meals(),
-            members = FirestoreMemberRepository(phone.firestore),
+            members = FirestoreMemberRepository(phone.firestore, clock),
             closedNotices = noNotices,
             clock = clock,
             saved = saved,
@@ -89,7 +89,7 @@ class TodayRecreationTest {
     fun setUp() {
         waiting {
             phone = phones.start()
-            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).open()
+            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).found("Test")
             today = Clock.systemUTC().today(session)
             phone.firestore.store(session, Samples.puppy(today.minusDays(3), session.timeZone))
         }
@@ -99,7 +99,7 @@ class TodayRecreationTest {
         clock = Clock.fixed(today.atTime(time).atZone(session.timeZone).toInstant(), session.timeZone)
         saved = SavedStateHandle()
         viewModel = newViewModel()
-        screen.setContent { TodayScreen(onDogs = {}, onFood = {}, viewModel) }
+        screen.setContent { TodayScreen({}, {}, onHousehold = {}, onJoin = {}, viewModel) }
         waitFor(text(R.string.not_given_yet))
     }
 

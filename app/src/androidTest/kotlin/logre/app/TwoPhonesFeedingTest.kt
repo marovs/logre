@@ -91,7 +91,7 @@ class TwoPhonesFeedingTest {
             withTimeout(60.seconds) {
                 val ann = phones.start()
                 val bo = phones.start()
-                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), clock).open()
+                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), clock).found("Test")
                 Admin.setMember(session.householdId, bo.uid, "active")
                 ann.firestore.store(session, Samples.puppy(clock.today(session), session.timeZone))
                 block(Side(ann, session), Side(bo, session.copy(uid = bo.uid)))

@@ -100,14 +100,14 @@ class DogRecreationTest {
     fun setUp() {
         waiting {
             phone = phones.start()
-            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).open()
+            session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).found("Test")
         }
         saved = SavedStateHandle()
     }
 
     private fun open() {
         viewModel = newViewModel()
-        screen.setContent { DogScreen(onBack = {}, onFood = {}, viewModel) }
+        screen.setContent { DogScreen(onBack = {}, onFood = {}, onJoin = {}, viewModel) }
     }
 
     /** The view model is lost, and what was saved has been written out and read back. */

@@ -37,6 +37,8 @@ import logre.domain.canBecomeAdult
 fun TodayScreen(
     onDogs: (String?) -> Unit,
     onFood: (String) -> Unit,
+    onHousehold: () -> Unit,
+    onJoin: () -> Unit,
     viewModel: TodayViewModel,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -45,7 +47,7 @@ fun TodayScreen(
     val meal = viewModel.mealForm.collectAsStateWithLifecycle().value
     val adult = viewModel.adultForm.collectAsStateWithLifecycle().value
     when {
-        state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood)
+        state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onHousehold, onJoin)
         meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayState.Ready, viewModel) }
         adult != null ->
             key(adult.id) {
@@ -57,7 +59,7 @@ fun TodayScreen(
                     viewModel::closeAdult,
                 )
             }
-        else -> TodayContent(state, refused, viewModel, onDogs, onFood, question)
+        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onHousehold, onJoin, question)
     }
 }
 
@@ -69,6 +71,8 @@ fun TodayContent(
     actions: TodayActions,
     onDogs: (String?) -> Unit,
     onFood: (String) -> Unit,
+    onHousehold: () -> Unit,
+    onJoin: () -> Unit,
     question: DayQuestion? = null,
 ) {
     val shown = (state as? TodayState.Ready)?.shown
@@ -78,7 +82,10 @@ fun TodayContent(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.today)) },
-                actions = { TextButton(onClick = { onDogs(dogId) }) { Text(stringResource(R.string.dogs)) } },
+                actions = {
+                    TextButton(onClick = onHousehold) { Text(stringResource(R.string.household)) }
+                    TextButton(onClick = { onDogs(dogId) }) { Text(stringResource(R.string.dogs)) }
+                },
             )
         },
     ) { padding ->
@@ -94,7 +101,8 @@ fun TodayContent(
             when (state) {
                 TodayState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 TodayState.CannotStart -> Problem(stringResource(R.string.cannot_start), actions::tryAgain)
-                TodayState.AccessLost -> Problem(stringResource(R.string.access_lost), actions::tryAgain)
+                TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
+                TodayState.NoStorage -> Problem(stringResource(R.string.no_storage), actions::tryAgain)
                 is TodayState.Ready -> {
                     if (state.incomplete) {
                         Text(stringResource(R.string.dog_incomplete), color = MaterialTheme.colorScheme.error)

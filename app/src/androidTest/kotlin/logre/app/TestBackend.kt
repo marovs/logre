@@ -8,6 +8,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import logre.domain.InviteCode
 import org.junit.Assert.assertEquals
 import org.junit.rules.ExternalResource
 import java.io.Closeable
@@ -16,8 +17,12 @@ import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /** A separate Firebase client with its own identity and cache, like a second phone. */
@@ -43,6 +48,16 @@ class Phones : ExternalResource() {
     override fun after() = runBlocking { for (phone in open) phone.firestore.terminate().await() }
 }
 
+/** A phone that is full. What it has can still be read. */
+class FullDisk(
+    private val settings: DataStore<Preferences>,
+) : DataStore<Preferences> by settings {
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+        throw IOException("No space left")
+}
+
+fun deadPort(): Int = ServerSocket(0).use { it.localPort }
+
 fun newSettings(): DataStore<Preferences> {
     val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
     return PreferenceDataStoreFactory.create { folder.resolve("${UUID.randomUUID()}.preferences_pb") }
@@ -50,17 +65,23 @@ fun newSettings(): DataStore<Preferences> {
 
 /**
  * Makes a port that was dead come alive, like a phone that gets its connection back. Held, it lets nothing through yet.
- * [beforeFounding] runs when a household has been asked for, but before the server hears of it.
+ * [beforeFounding] runs when a household has been asked for, but before the server hears of it. If it fails, [close]
+ * tells, because an error on the relay's own thread would stop the whole test run. With [losesAnswerToJoin], the server
+ * hears of the first person who joins, but the connection breaks before the answer.
  */
 class Relay(
     port: Int,
     private val target: Int,
     held: Boolean = false,
+    losesAnswerToJoin: Boolean = false,
     private val beforeFounding: () -> Unit = {},
 ) : Closeable {
     private val server = ServerSocket(port)
     private val gate = CountDownLatch(if (held) 1 else 0)
     val reached = CountDownLatch(1)
+    private val failure = AtomicReference<Throwable>()
+    private val hasAnswerToLose = AtomicBoolean(losesAnswerToJoin)
+    val answersLost = AtomicInteger()
 
     init {
         thread(isDaemon = true) {
@@ -70,8 +91,16 @@ class Relay(
                     reached.countDown()
                     gate.await()
                     val upstream = Socket(Backend.HOST, target)
-                    copy(client, upstream) { if ("minAppVersion" in it) beforeFounding() }
-                    copy(upstream, client) {}
+                    val isBroken = AtomicBoolean()
+                    copy(client, upstream) { sent ->
+                        if ("minAppVersion" in sent) runCatching(beforeFounding).onFailure(failure::set)
+                        if ("usedAt" in sent && hasAnswerToLose.getAndSet(false)) isBroken.set(true)
+                        true
+                    }
+                    copy(upstream, client) {
+                        if (isBroken.get()) answersLost.incrementAndGet()
+                        !isBroken.get()
+                    }
                 }
             }
         }
@@ -80,14 +109,14 @@ class Relay(
     private fun copy(
         from: Socket,
         to: Socket,
-        before: (String) -> Unit,
+        passes: (String) -> Boolean,
     ) = thread(isDaemon = true) {
         ignoringIoErrors {
             val bytes = ByteArray(64 * 1024)
             while (true) {
                 val count = from.getInputStream().read(bytes)
                 if (count < 0) break
-                before(String(bytes, 0, count, Charsets.ISO_8859_1))
+                if (!passes(String(bytes, 0, count, Charsets.ISO_8859_1))) break
                 to.getOutputStream().write(bytes, 0, count)
             }
         }
@@ -107,6 +136,7 @@ class Relay(
     override fun close() {
         release()
         server.close()
+        failure.get()?.let { throw it }
     }
 }
 
@@ -126,6 +156,18 @@ object Admin {
             """{"fields":{"name":{"stringValue":"Test"},"status":{"stringValue":"$status"},""" +
                 """"joinedAt":{"timestampValue":"2026-12-28T12:00:00Z"}}}"""
         send("PATCH", "/households/$householdId/members/$uid", fields)
+    }
+
+    fun setInvite(
+        code: InviteCode,
+        householdId: String,
+        createdBy: String,
+        expiresAt: Instant,
+    ) {
+        val fields =
+            """{"fields":{"householdId":{"stringValue":"$householdId"},"householdName":{"stringValue":"Test"},""" +
+                """"createdBy":{"stringValue":"$createdBy"},"expiresAt":{"timestampValue":"$expiresAt"}}}"""
+        send("PATCH", "/invites/${code.secret}", fields)
     }
 
     fun countHouseholdsFoundedBy(uid: String): Int {

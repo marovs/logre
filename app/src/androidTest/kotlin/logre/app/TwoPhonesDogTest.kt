@@ -103,7 +103,7 @@ class TwoPhonesDogTest {
             withTimeout(60.seconds) {
                 val ann = phones.start()
                 val bo = phones.start()
-                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), Clock.systemUTC()).open()
+                val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), Clock.systemUTC()).found("Test")
                 Admin.setMember(session.householdId, bo.uid, "active")
                 block(Side(ann, session), Side(bo, session.copy(uid = bo.uid)))
             }

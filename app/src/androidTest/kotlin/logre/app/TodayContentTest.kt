@@ -147,6 +147,8 @@ class TodayContentTest {
                 actions = actions,
                 onDogs = { calls += "dogs $it" },
                 onFood = { calls += "food $it" },
+                onHousehold = { calls += "household" },
+                onJoin = { calls += "join" },
                 question = question,
             )
         }
@@ -174,12 +176,20 @@ class TodayContentTest {
                 R.string.dog_incomplete,
                 R.string.cannot_start,
                 R.string.access_lost,
+                R.string.no_storage,
             )
         for (warning in warnings) assertShown(text(warning), if (warning == expected) 1 else 0)
     }
 
     private fun logged(vararg people: String) =
         Meal(MealKey(today, "c"), people.mapIndexed { index, uid -> Samples.given(uid, 60 + index) })
+
+    @Test
+    fun aLogCarriesTheNameOfSomeoneWhoHasBeenRemoved() {
+        val ready = ready(meals = listOf(logged("rae")))
+        state = ready.copy(names = ready.names + ("rae" to "Rae"))
+        compose.onNodeWithText("Rae", substring = true).assertExists()
+    }
 
     @Test
     fun eachProblemHasItsOwnWarning() {
@@ -194,6 +204,10 @@ class TodayContentTest {
         assertOnlyWarning(R.string.cannot_start)
         state = TodayState.AccessLost
         assertOnlyWarning(R.string.access_lost)
+        compose.onNodeWithText(text(R.string.have_invite)).performClick()
+        assertEquals(listOf("join"), calls)
+        state = TodayState.NoStorage
+        assertOnlyWarning(R.string.no_storage)
         state = ready()
         refused = true
         assertOnlyWarning(R.string.not_saved)
