@@ -17,7 +17,6 @@
     <string name="back">Tilbake</string>
     <string name="kilos">%1$s\u00A0kg</string>
     <string name="dog_not_saved">Den siste endringen ble ikke lagret. Se over og prøv igjen.</string>
-    <string name="dog_not_current">Ikke sjekket mot serveren. Noen andre kan ha endret noe.</string>
     <string name="dog_incomplete">Denne versjonen av Logre kan ikke lese alt som er lagret om hunden. Oppdater appen før dere stoler på det den viser.</string>
     <string name="no_dogs_here">Denne telefonen kjenner ingen hunder ennå, men listen kan være gammel. Koble til nett først hvis noen andre kan ha lagt til hunden.</string>
     <string name="no_dog_yet">Ingen hund her ennå</string>
@@ -124,6 +123,7 @@
     <string name="other_meal">Annet</string>
     <string name="name_and_time">%1$s, %2$s</string>
     <string name="name_and_share">%1$s: %2$d %%</string>
+    <string name="share_in_percent">%1$d %%</string>
     <string name="given_at_by">Gitt %1$s av %2$s</string>
     <string name="skipped_at_by">Droppet %1$s av %2$s</string>
     <string name="you">deg</string>
@@ -167,7 +167,7 @@
     <string name="foods">Fôr</string>
     <string name="add_food">Legg til fôr</string>
     <string name="add_another_food">Legg til et fôr til</string>
-    <string name="edit_food">Rediger fôr</string>
+    <string name="change_food">Endre fôr</string>
     <string name="delete_food">Slett dette fôret</string>
     <string name="food_in_use">Dette fôret er med i planen og kan ikke slettes. Endre andelene først.</string>
     <string name="food_is_deleted">Slettet</string>
@@ -328,7 +328,7 @@
     <string name="weight_removed">Slettet vekt: %1$s</string>
     <string name="weight_marked_wrong">Markert som feil: %1$s</string>
     <string name="weight_approved">Godkjent vekt: %1$s</string>
-    <string name="food_corrected">%1$s er rettet. Sjekk at mengdene ser riktige ut.</string>
+    <string name="one_food_changed">%1$s er endret. Sjekk at mengdene ser riktige ut.</string>
     <string name="food_before_all">Per dag før alle disse endringene: %1$s. Nå: %2$s.</string>
     <string name="eats_less_target">Målvekten er %1$s.</string>
     <string name="eats_less_expected">Forventet vekt nå: %1$s</string>
@@ -376,7 +376,7 @@
     <string name="meal_given_at">%1$s, gitt %2$s</string>
     <string name="meal_skipped_at">%1$s, droppet %2$s</string>
     <string name="restored">Gjenopprettet: %1$s</string>
-    <string name="corrected">Rettet: %1$s</string>
+    <string name="log_changed">Endret: %1$s</string>
     <string name="weight_restored">Gjenopprettet vekt: %1$s</string>
     <string name="food_new">Nytt fôr: %1$s</string>
     <string name="food_edited">Endret fôr: %1$s</string>

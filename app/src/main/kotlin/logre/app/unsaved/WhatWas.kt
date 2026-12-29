@@ -78,7 +78,7 @@ private fun meal(
             entry.deleted -> stringResource(if (entry.deleted) R.string.undone_change else R.string.restored, text)
         write.changes("eatenPercent") && !write.changes("state") ->
             stringResource(R.string.label_and_value, title, eaten(entry.eatenPercent))
-        else -> stringResource(R.string.corrected, text)
+        else -> stringResource(R.string.log_changed, text)
     }
 }
 
