@@ -6,11 +6,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
-import logre.app.ui.ButtonRow
 import logre.app.ui.CardTextButton
 import logre.app.ui.ContactLine
 import logre.app.ui.DogChips
@@ -21,16 +19,16 @@ import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard
 import logre.app.ui.LostAccess
-import logre.app.ui.Message
 import logre.app.ui.MessageKind
 import logre.app.ui.NoDogYet
 import logre.app.ui.Page
 import logre.app.ui.PageScroll
+import logre.app.ui.QuestionMessage
 import logre.app.ui.RowCard
 import logre.app.ui.Small
+import logre.app.ui.WeightQuestionMessage
 import logre.app.ui.age
 import logre.app.ui.day
-import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.kilos
 import logre.app.ui.rememberPageScroll
 import logre.domain.contact.Contact
@@ -39,12 +37,11 @@ import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Growth
 import logre.domain.dog.LifeStage
-import logre.domain.dog.ReviewedWeight
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.adultWeightSavedAt
 import logre.domain.dog.growthAt
-import logre.domain.dog.question
+import logre.domain.dog.weightQuestion
 
 @Composable
 fun DogScreen(
@@ -158,7 +155,7 @@ private fun rememberDogScroll(
 ): PageScroll {
     val ready = state as? DogState.Ready
     val asks =
-        ready?.shown?.review?.question != null || news.kept != null || !ready?.adultWeightQuestions.isNullOrEmpty()
+        ready?.shown?.weightQuestion != null || news.kept != null || !ready?.adultWeightQuestions.isNullOrEmpty()
     val isUnsure = ready?.incomplete == true || ready?.contact is Contact.NotUpToDate
     return rememberPageScroll(warns = refused || isUnsure || ready?.missingSettings != null || asks)
 }
@@ -238,7 +235,7 @@ private fun WeightNews(
         ?.takeIf { it.dogId == dogId }
         ?.takeIf { it.weight.id == review.inUse?.id && it.weight.grams == review.inUse?.grams }
         ?.let { KeptCard(it, actions) }
-    review.question?.let { WeightQuestionCard(dogId, it, review.inUse, actions) }
+    record.weightQuestion?.let { asked -> WeightQuestionMessage(asked, { actions.answer(dogId, asked, it) }) }
     if (state.adultWeightQuestions.isNotEmpty()) {
         AdultWeightCard(state.adultWeightQuestions, record, adultWeight, actions)
     }
@@ -284,63 +281,16 @@ private fun Rows(
 private fun AddAnother(actions: DogActions) =
     LogreButton(stringResource(R.string.add_another_dog), actions::startAdding)
 
-/** [asked] is what the answer is about, so that a tap meant for something else doesn't answer it. */
-@Composable
-private fun Question(
-    kind: MessageKind,
-    title: String,
-    asked: Any,
-    yes: String,
-    no: String,
-    onYes: () -> Unit,
-    onNo: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit,
-) = Message(kind, title, Modifier.ignoresTapsForOthers(asked)) {
-    content()
-    ButtonRow {
-        LogreButton(yes, onYes)
-        LogreButton(no, onNo)
-    }
-}
-
-@Composable
-private fun WeightQuestionCard(
-    dogId: String,
-    asked: ReviewedWeight,
-    inUse: Weight?,
-    actions: DogActions,
-) = Question(
-    MessageKind.RED,
-    stringResource(R.string.weight_needs_answer),
-    asked.weight,
-    yes = stringResource(R.string.yes_use_it),
-    no = stringResource(R.string.no_it_is_wrong),
-    onYes = { actions.decide(dogId, asked.weight, use = true) },
-    onNo = { actions.decide(dogId, asked.weight, use = false) },
-) {
-    val grams = kilos(asked.weight.grams)
-    Text(
-        when {
-            inUse == null -> stringResource(R.string.question_first, grams)
-            asked.outcome == WeightOutcome.HELD_LOWER ->
-                stringResource(R.string.question_lower, grams, kilos(inUse.grams))
-            else -> stringResource(R.string.question_gain, grams, kilos(inUse.grams))
-        },
-    )
-}
-
 @Composable
 private fun KeptCard(
     kept: KeptWeight,
     actions: DogActions,
-) = Question(
+) = QuestionMessage(
     MessageKind.RED,
     stringResource(R.string.weight_needs_answer),
-    kept.weight,
-    yes = stringResource(R.string.yes_it_is_right),
-    no = stringResource(R.string.no_it_is_wrong),
-    onYes = actions::closeKept,
-    onNo = { actions.decide(kept.dogId, kept.weight, use = false) },
+    asked = kept,
+    yes = stringResource(R.string.yes_it_is_right) to actions::closeKept,
+    no = stringResource(R.string.no_it_is_wrong) to { actions.decide(kept.dogId, kept.weight, use = false) },
 ) {
     val text = if (kept.outcome == WeightOutcome.HELD_UNUSUAL_GAIN) R.string.kept_gain else R.string.kept_other
     Text(stringResource(text, kilos(kept.weight.grams)))
@@ -352,14 +302,12 @@ private fun AdultWeightCard(
     record: DogRecord,
     adultWeight: AdultWeight,
     actions: DogActions,
-) = Question(
+) = QuestionMessage(
     MessageKind.NEWS,
     stringResource(R.string.adult_weight_question),
-    adultWeight,
-    yes = stringResource(R.string.still_right),
-    no = stringResource(R.string.change),
-    onYes = { actions.keepAdultWeight(record.dog.id) },
-    onNo = { actions.startEditing(record.dog.id, reviewsAdultWeight = true) },
+    asked = listOf(questions, adultWeight, record.adultWeightSavedAt),
+    yes = stringResource(R.string.still_right) to { actions.keepAdultWeight(record.dog.id) },
+    no = stringResource(R.string.change) to { actions.startEditing(record.dog.id, reviewsAdultWeight = true) },
 ) {
     val savedOn = record.adultWeightSavedAt?.atZone(record.householdZone)?.toLocalDate()
     if (savedOn != null) Text(stringResource(R.string.adult_weight_now, kilos(adultWeight), day(savedOn)))

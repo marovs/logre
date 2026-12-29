@@ -191,13 +191,13 @@ private fun Cards() =
 @Composable
 private fun MessagesSheet() =
     Samples {
-        Message(MessageKind.RED, stringResource(R.string.asks_fed_twice)) {
-            Text(stringResource(R.string.sample_fed_twice_text))
-            ButtonRow {
-                LogreButton(stringResource(R.string.same_meal), {})
-                LogreButton(stringResource(R.string.fed_twice), {})
-            }
-        }
+        QuestionMessage(
+            MessageKind.RED,
+            stringResource(R.string.asks_fed_twice),
+            asked = Unit,
+            yes = stringResource(R.string.same_meal) to {},
+            no = stringResource(R.string.fed_twice) to {},
+        ) { Text(stringResource(R.string.sample_fed_twice_text)) }
         Message(MessageKind.YELLOW, stringResource(R.string.sample_bag)) {
             Text(stringResource(R.string.sample_bag_text))
             ButtonRow {

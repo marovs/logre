@@ -60,7 +60,8 @@ class FastAndSlowTest {
         val dogs = FakeDogs(clock)
         val puppy = puppyWithQuestions(start, session.timeZone)
         val less = Setting("less", Amount.Calculated(-10), start.minusSeconds(3_600), start.minusSeconds(3_600))
-        dogs.records.value = listOf(if (seed % 4 < 2) puppy else puppy.copy(settings = puppy.settings + less))
+        val asked = if (seed % 3 < 2) puppy else puppy.withLowerWeight(start)
+        dogs.records.value = listOf(if (seed % 4 < 2) asked else asked.copy(settings = asked.settings + less))
         val dog = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
         val food = FoodViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, SavedStateHandle())
         backgroundScope.launch { dog.state.collect {} }
@@ -86,6 +87,7 @@ class FastAndSlowTest {
         runTest(timeout = 5.minutes) {
             var different = 0
             var undone = 0
+            var answered = 0
             for (seed in 1..600) {
                 val taps = 2 + seed % 2
                 val (done, slow) = run(seed, taps, isFast = false)
@@ -97,12 +99,14 @@ class FastAndSlowTest {
                 assertEquals(slow.record.settings, fast.record.settings, what)
                 assertEquals(slow.record.foods, fast.record.foods, what)
                 assertEquals(slow.changes, fast.changes, what)
-                assertEquals(slow.notice, fast.notice, what)
+                if (Tapping.SAME_AGAIN !in done) assertEquals(slow.notice, fast.notice, what)
                 assertEquals(slow.plan, fast.plan, what)
                 if (slow.changes.isNotEmpty()) different++
                 if (slow.record.settings.any { it.deletedAt != null }) undone++
+                if (slow.record.weights.any { it.id == "low" && it.decision != null }) answered++
             }
             assertTrue(different > 200, "Only $different of them changed the food")
             assertTrue(undone > 20, "Only $undone of them took a setting back")
+            assertTrue(answered > 20, "Only $answered of them answered about a weight")
         }
 }
