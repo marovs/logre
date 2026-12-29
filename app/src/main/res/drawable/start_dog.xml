@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/dog_light"
+    android:insetLeft="12.22%"
+    android:insetTop="12.71%"
+    android:insetRight="21.44%"
+    android:insetBottom="20.95%" />
