@@ -65,6 +65,13 @@ interface LogKeeper {
  * The only way to write what a person has logged or changed. Each write is noted on the phone first, and the note stays
  * until the document has been read back from the server.
  */
+internal data class Unsettled(
+    /** From the tap until Firestore has answered, in the order they were made. */
+    val coming: List<NotedWrite>,
+    /** From when the phone has noted them until they have been read back. */
+    val noted: List<NotedWrite>,
+)
+
 class NotedWrites(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
@@ -86,7 +93,20 @@ class NotedWrites(
     private val unanswered = MutableStateFlow(emptyList<Batch>())
 
     /** From the tap until Firestore has answered, in the order they were made. */
-    internal val coming: Flow<List<NotedWrite>> = unanswered.map { all -> all.flatMap { it.writes } }
+    private val coming: Flow<List<NotedWrite>> = unanswered.map { all -> all.flatMap { it.writes } }
+
+    /** What may still not be stored. */
+    internal val unsettled: Flow<Unsettled> =
+        combine(coming, saved.observe()) { coming, logs ->
+            Unsettled(
+                coming,
+                logs
+                    ?.logs
+                    .orEmpty()
+                    .filter { it.isWaiting }
+                    .flatMap { it.writes },
+            )
+        }.distinctUntilChanged()
 
     private class Batch(
         val writes: List<NotedWrite>,

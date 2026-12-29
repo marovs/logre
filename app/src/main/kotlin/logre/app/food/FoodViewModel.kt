@@ -36,6 +36,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
+import logre.domain.dog.Version
 import logre.domain.dog.asItCame
 import logre.domain.dog.foodChangedBy
 import logre.domain.dog.settingChangedBy
@@ -72,6 +73,7 @@ sealed interface FoodState {
         val current: Boolean,
         /** With what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = record,
+        val under: Set<Version> = emptySet(),
     ) : FoodState {
         /** Foods and meals that aren't on this phone may still be on the server, and must not be entered twice. */
         val isMissingHere: Boolean
@@ -89,8 +91,8 @@ data class FoodForm(
     val before: DogRecord,
     /** Null for a new food, and when the form is about something else. */
     val food: Food? = null,
-    /** The food as it was stored then. Differs from [food] when a change was still on its way. */
-    val storedFood: Food? = food,
+    /** What this person's own changes were built on, and are back at if they are never stored. */
+    val under: Set<Version> = emptySet(),
     /** The newest that the person has been told about. */
     val seen: DogRecord = before,
     val id: String = UUID.randomUUID().toString(),
@@ -113,10 +115,10 @@ data class FoodForm(
     fun changedBy(now: DogRecord): ChangedBy? {
         if (edited(now) == edited(before)) return null
         return when (kind) {
-            Kind.FOOD -> food?.let { now.foodChangedBy(before, session.uid, it.id) }
-            Kind.SHARES -> now.settingChangedBy(before, session.uid) { it is FoodMix }
-            Kind.MEALS -> now.settingChangedBy(before, session.uid) { it is MealSlots }
-            Kind.AMOUNT -> now.settingChangedBy(before, session.uid) { it is Amount }
+            Kind.FOOD -> food?.let { now.foodChangedBy(before, under, session.uid, it.id) }
+            Kind.SHARES -> now.settingChangedBy(before, under, session.uid) { it is FoodMix }
+            Kind.MEALS -> now.settingChangedBy(before, under, session.uid) { it is MealSlots }
+            Kind.AMOUNT -> now.settingChangedBy(before, under, session.uid) { it is Amount }
         }
     }
 
@@ -126,7 +128,7 @@ data class FoodForm(
     /** The food that what was typed is compared with. */
     fun foodBefore(now: DogRecord): Food? {
         val latest = now.foods.find { it.id == food?.id }
-        return if (latest == null || storedFood == null) food else food?.asItCame(storedFood, latest, session.uid)
+        return if (latest == null) food else food?.asItCame(latest, under)
     }
 }
 
@@ -191,6 +193,7 @@ class FoodViewModel(
                         sent = read?.sent != false,
                         current = read?.current != false,
                         expected = read?.expected,
+                        under = read?.under.orEmpty(),
                     )
                 },
             )
@@ -231,7 +234,7 @@ class FoodViewModel(
                 ready.session,
                 record,
                 food?.let { record.latest(it) },
-                food?.let { ready.record?.latest(it) },
+                ready.under,
             )
     }
 

@@ -9,9 +9,13 @@ import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import logre.domain.dog.Version
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.onTopOf
+import logre.domain.unsaved.under
+import java.time.Instant
 
 /** Something read from Firestore, and how far to trust it. */
 data class Observed<out T>(
@@ -27,25 +31,41 @@ data class Observed<out T>(
      * stored, because that may still fail.
      */
     val expected: T = value,
+    /** The versions that documents go back to if a change that was made on this phone is never stored. */
+    val under: Set<Version> = emptySet(),
 )
 
 internal fun <T : Any> Query.observe(read: (String, Map<String, Any?>) -> T?): Flow<Observed<List<T>>> =
     read().map { it.read({ true }, read) }
 
-/** With what [coming] makes of the documents as [Observed.expected]. */
+/** With what the [unsettled] writes make of the documents as [Observed.expected]. */
 internal fun <T : Any> CollectionReference.observe(
-    coming: Flow<List<NotedWrite>>,
+    unsettled: Flow<Unsettled>,
     isUsed: (Map<String, Any?>) -> Boolean = { true },
     read: (String, Map<String, Any?>) -> T?,
 ): Flow<Observed<List<T>>> =
-    combine(read(), coming.map { all -> all.filter { it.path.substringBeforeLast('/') == path } }) { stored, writes ->
+    combine(read(), unsettled.map { it.of(path) }.distinctUntilChanged()) { stored, writes ->
         val observed = stored.read(isUsed, read)
-        if (writes.isEmpty()) return@combine observed
+        if (writes == NOTHING) return@combine observed
         val documents = stored.documents.associate { it.id to it.plain().orEmpty() }
-        val expected = writes.onTopOf(path, documents).mapValues { it.value.documentForFirestore() }
+        val expected = writes.coming.onTopOf(path, documents).mapValues { it.value.documentForFirestore() }
         val used = expected.filterValues(isUsed).toSortedMap()
-        observed.copy(expected = used.mapNotNull { (id, fields) -> read(id, fields) })
+        val under = writes.coming.under(path, documents, writes.noted)
+        observed.copy(
+            expected = used.mapNotNull { (id, fields) -> read(id, fields) },
+            under = under.flatMap { (id, states) -> states.mapNotNull { it.version(id) } }.toSet(),
+        )
     }
+
+private val NOTHING = Unsettled(emptyList(), emptyList())
+
+private fun Unsettled.of(collection: String): Unsettled {
+    fun List<NotedWrite>.inHere() = filter { it.path.substringBeforeLast('/') == collection }
+    return Unsettled(coming.inHere(), noted.inHere())
+}
+
+private fun Map<String, Any?>.version(id: String): Version? =
+    (this["updatedAt"] as? Instant)?.let { Version(id, it, this["updatedBy"] as? String) }
 
 /** The error is unwrapped here, because [combine] takes a cancelled flow for one that has nothing more to say. */
 private fun Query.read(): Flow<QuerySnapshot> =

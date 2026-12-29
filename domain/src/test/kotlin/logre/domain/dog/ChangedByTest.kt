@@ -32,7 +32,11 @@ class ChangedByTest {
                 },
         )
 
-    private fun DogRecord.amountChangedBy(before: DogRecord) = settingChangedBy(before, "ann") { it is Amount }
+    private val nothing = emptySet<Version>()
+
+    private fun DogRecord.amountChangedBy(before: DogRecord) = settingChangedBy(before, nothing, "ann") { it is Amount }
+
+    private fun DogRecord.dry() = foods.first { it.id == "dry" }
 
     @Test
     fun `a setting is changed by whoever stored the new one`() {
@@ -82,28 +86,42 @@ class ChangedByTest {
         )
 
     @Test
-    fun `a food that is back at an older version lost the change`() {
-        val theirs = stored.food { copy(name = "Theirs", updatedAt = at(-9), updatedBy = "bo") }
-        val mine = theirs.food { copy(name = "Mine", updatedAt = at(-1), updatedBy = "ann") }
-        assertEquals(ChangedBy.NOBODY, theirs.foodChangedBy(mine, "ann", "dry"))
+    fun `an own setting that is back at what it was built on was lost, and one with any other version was changed`() {
+        val theirs = stored.amount(5, "bo", at(-9))
+        val old = theirs.settings.last()
+
+        fun back(
+            at: Instant,
+            by: String,
+        ) = theirs.copy(settings = stored.settings + old.copy(deletedAt = at, updatedAt = at, updatedBy = by))
+        val undone = back(at(-1), "ann")
+        val under = setOf(old.version)
+        assertEquals(ChangedBy.NOBODY, theirs.settingChangedBy(undone, under, "ann") { it is Amount })
         assertEquals(
             ChangedBy.SOMEBODY_ELSE,
-            mine
-                .food {
-                    copy(updatedAt = at(1), updatedBy = "bo")
-                }.foodChangedBy(mine, "ann", "dry"),
+            back(at(-5), "bo").settingChangedBy(undone, under, "ann") { it is Amount },
         )
     }
 
     @Test
-    fun `a change that never came is stored with the next one, also when somebody else changed another field`() {
-        val old = stored.foods.first { it.id == "dry" }.copy(updatedAt = at(-9), updatedBy = "bo")
-        val mine = old.copy(name = "Mine", updatedAt = at(-1), updatedBy = "ann")
-        assertEquals(old, mine.asItCame(old, old, "ann"))
-        val theirs = old.copy(kcalPerKg = 3_900, updatedAt = at(1), updatedBy = "bo")
-        assertEquals(old.name to old.kcalPerKg, mine.asItCame(old, theirs, "ann").run { name to kcalPerKg })
-        val both = theirs.copy(name = "Mine")
-        assertEquals("Mine", mine.asItCame(old, both, "ann").name)
+    fun `a food is lost when it is back at what it was built on, whoever made that`() {
+        val theirs = stored.food { copy(name = "Theirs", updatedAt = at(-9), updatedBy = "bo") }
+        val mine = theirs.food { copy(name = "Mine", updatedAt = at(-1), updatedBy = "ann") }
+        val under = setOf(theirs.dry().version)
+        assertEquals(ChangedBy.NOBODY, theirs.foodChangedBy(mine, under, "ann", "dry"))
+        assertEquals("Theirs", mine.dry().asItCame(theirs.dry(), under).name)
+    }
+
+    @Test
+    fun `a food that arrives with an older time than mine was changed by somebody else`() {
+        val old = stored.food { copy(updatedAt = at(-9), updatedBy = "bo") }
+        val mine = old.food { copy(name = "Mine", updatedAt = at(-1), updatedBy = "ann") }
+        val under = setOf(old.dry().version)
+        for (time in listOf(at(-5), at(1))) {
+            val late = mine.food { copy(kcalPerKg = 3_900, updatedAt = time, updatedBy = "bo") }
+            assertEquals(ChangedBy.SOMEBODY_ELSE, late.foodChangedBy(mine, under, "ann", "dry"))
+            assertEquals(mine.dry(), mine.dry().asItCame(late.dry(), under))
+        }
     }
 
     @Test
@@ -115,23 +133,28 @@ class ChangedByTest {
                         settings + Setting("range", AdultWeight(6_000, 9_000), at(-1), at(-1), updatedBy = "ann"),
                 )
             }
-        val lost = mine.asItCame(stored, stored, "ann")
-        assertEquals(stored.dog, lost.dog)
-        assertEquals(stored.adultWeight, lost.adultWeight)
-        val came = mine.asItCame(stored, mine, "ann")
-        assertEquals("Mine" to AdultWeight(6_000, 9_000), came.dog.name to came.adultWeight)
-        val theirs = stored.copy(dog = stored.dog.copy(breed = "Theirs", changedAt = at(1), changedBy = "bo"))
-        assertEquals(stored.dog.name, mine.asItCame(stored, theirs, "ann").dog.name)
-        assertEquals(ChangedBy.SOMEBODY_ELSE, theirs.dogChangedBy(mine, "ann"))
-        assertEquals(ChangedBy.NOBODY, stored.dogChangedBy(mine, "ann"))
+        val under = setOf(stored.dog.version)
+        val lost = mine.asItCame(stored, under, "ann")
+        assertEquals(stored.dog to stored.adultWeight, lost.dog to lost.adultWeight)
+        assertEquals(ChangedBy.NOBODY, stored.dogChangedBy(mine, under, "ann"))
+        val came = mine.asItCame(mine, under, "ann")
+        assertEquals(mine.dog to mine.adultWeight, came.dog to came.adultWeight)
+        for (time in listOf(at(-5), at(1))) {
+            val theirs = mine.copy(dog = mine.dog.copy(breed = "Theirs", changedAt = time, changedBy = "bo"))
+            assertEquals(mine.dog, mine.asItCame(theirs, under, "ann").dog)
+            assertEquals(ChangedBy.SOMEBODY_ELSE, theirs.dogChangedBy(mine, under, "ann"))
+        }
     }
 
     @Test
-    fun `everything shown in a correction is stored when the one before it was lost`() {
+    fun `everything shown in a correction is stored when the one before it was lost, and only then`() {
         val old = Weight("w", 3_470, at(-90), at(-90), changedBy = "bo")
         val shown = old.copy(grams = 3_600, changedAt = at(-1), changedBy = "ann")
-        assertEquals(3_600, old.corrected(shown, 3_600, at(-50), me = "ann").grams)
-        val theirs = old.copy(grams = 3_500, changedAt = at(1), changedBy = "bo")
-        assertEquals(3_500, theirs.corrected(shown, 3_600, at(-50), me = "ann").grams)
+        val under = setOf(old.version)
+        assertEquals(3_600, old.corrected(shown, 3_600, at(-50), under).grams)
+        for (time in listOf(at(-5), at(1))) {
+            val theirs = shown.copy(grams = 3_400, changedAt = time, changedBy = "bo")
+            assertEquals(3_400, theirs.corrected(shown, 3_600, at(-50), under).grams)
+        }
     }
 }

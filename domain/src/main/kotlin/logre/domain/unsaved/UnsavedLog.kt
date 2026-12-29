@@ -52,7 +52,7 @@ data class NotedWrite(
     private val stamp get() = STAMP.map { fields[listOf(it)] }
 
     /** Where the server may be if this write didn't arrive and nobody else has changed anything. */
-    private val bases get() = earlier + listOf(before)
+    internal val bases get() = earlier + listOf(before)
 
     /** Food depends on the weight, so these are only right for the weights they were chosen with. */
     val isJudgedWithWeights: Boolean get() = isIn("weights") || (settingKind in FOLLOW_THE_WEIGHT)
@@ -240,30 +240,39 @@ fun List<NotedWrite>.mayBuildOn(earlier: List<NotedWrite>): Boolean {
     return earlier.any { it.dog in dogs }
 }
 
-/**
- * The documents in [collection] by ID, once these writes have been stored. They are in the order they were made, and
- * those that show in [stored] already change nothing.
- */
+private fun List<NotedWrite>.byId(collection: String) =
+    filter { it.path.substringBeforeLast('/') == collection }.groupBy { it.path.substringAfterLast('/') }
+
+/** What is [stored], and then after each of these writes. Those that show already change nothing. */
+private fun List<NotedWrite>.layersOn(stored: Map<String, Any?>?): List<Map<String, Any?>?> =
+    drop(indexOfLast { it.isProvenBy(stored) } + 1).runningFold(stored) { document, write ->
+        if (document == null && write.kind == NotedWrite.Kind.CHANGE) {
+            null
+        } else {
+            write.copy(before = document).after
+        }
+    }
+
+/** The documents in [collection] by ID, once these writes have been stored. They are in the order they were made. */
 fun List<NotedWrite>.onTopOf(
     collection: String,
     stored: Map<String, Map<String, Any?>>,
 ): Map<String, Map<String, Any?>> =
-    filter { it.path.substringBeforeLast('/') == collection }
-        .groupBy { it.path.substringAfterLast('/') }
-        .entries
-        .fold(stored) { documents, (id, writes) ->
-            val known = documents[id]
-            val coming = writes.drop(writes.indexOfLast { it.isProvenBy(known) } + 1)
-            val document =
-                coming.fold(known) { document, write ->
-                    if (document == null && write.kind == NotedWrite.Kind.CHANGE) {
-                        null
-                    } else {
-                        write.copy(before = document).after
-                    }
-                }
-            if (document == null) documents else documents + (id to document)
-        }
+    stored + byId(collection).mapNotNull { (id, writes) -> writes.layersOn(stored[id]).last()?.let { id to it } }
+
+/**
+ * What the documents in [collection] may go back to, by ID, if these writes are never stored. The [noted] ones are in
+ * Firestore's hands, and the server may still refuse them.
+ */
+fun List<NotedWrite>.under(
+    collection: String,
+    stored: Map<String, Map<String, Any?>>,
+    noted: List<NotedWrite>,
+): Map<String, List<Map<String, Any?>>> {
+    val coming = byId(collection).mapValues { (id, writes) -> writes.layersOn(stored[id]).dropLast(1) }
+    val sent = noted.byId(collection).mapValues { (_, writes) -> writes.flatMap { it.bases } }
+    return (coming.keys + sent.keys).associateWith { (coming[it].orEmpty() + sent[it].orEmpty()).filterNotNull() }
+}
 
 /** Something a person did, stored together or not at all. */
 data class UnsavedLog(

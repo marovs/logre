@@ -3,10 +3,12 @@ package logre.app.food
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
@@ -23,6 +25,7 @@ import logre.app.SlowDisk
 import logre.app.Tapping
 import logre.app.data.AppClock
 import logre.app.data.FirestoreSessions
+import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.plain
@@ -316,6 +319,92 @@ class SavedTwiceTest {
                 ),
             ),
         )
+    }
+
+    private fun openFood(until: (FoodState.Ready) -> Boolean = { true }): FoodDraft {
+        waitingFor("the food to open") { ready(until) }
+        return runBlocking(Dispatchers.Main) {
+            viewModel.open("Test", FoodForm.Kind.FOOD, ready { true }.record?.foods?.first { it.id == "dry" })
+            checkNotNull(viewModel.form.value?.food).toDraft('.')
+        }
+    }
+
+    private fun saveAnyway(draft: FoodDraft) =
+        runBlocking(Dispatchers.Main) {
+            viewModel.save(draft)
+            assertEquals(true, viewModel.form.value?.isWarned)
+            viewModel.save(draft)
+            assertEquals(null, viewModel.form.value)
+        }
+
+    private fun openedChangedBy() =
+        checkNotNull(viewModel.form.value).let { form ->
+            form.changedBy(checkNotNull(waitingFor("the dog") { ready { true } }.expected))
+        }
+
+    private fun DogRecord.dry() = foods.first { it.id == "dry" }
+
+    private fun storedNow() = phone.stored(session, phone.dogs(clock).observeRecord(session, puppy().dog))
+
+    @Test
+    fun aChangeMadeOfflineBeforeMineIsKeptWhenItArrivesAfter() {
+        open()
+        val other = waitingFor("another phone") { phones.start() }
+        val theirs = session.copy(uid = other.uid)
+        Admin.setMember(session.householdId, other.uid, "active")
+        val theirDogs = other.dogs(SetClock(clock.instant().minusSeconds(3_600)))
+        val dry =
+            waitingFor("their dog") {
+                val read = theirDogs.observeRecord(theirs, puppy().dog).first { it.current && it.value.foods.size == 2 }
+                other.firestore.disableNetwork().await()
+                read.value.dry()
+            }
+        val saving = scope.launch { theirDogs.saveFood(theirs, "Test", dry, dry.copy(kcalPerKg = 4_200)) }
+        waitingFor("their change to be noted") { other.saved.observe().first { it?.logs.orEmpty().isNotEmpty() } }
+        save(FoodForm.Kind.FOOD, "dry") { save(checkNotNull(it.food).toDraft('.').copy(name = "First")) }
+        assertEquals("First", storedNow().dry().name)
+        val draft = openFood { it.sent && it.record?.dry()?.name == "First" }
+        waitingFor("their change to arrive") {
+            other.firestore.enableNetwork().await()
+            saving.join()
+            ready { it.record?.dry()?.kcalPerKg == 4_200 }
+        }
+        assertEquals(ChangedBy.SOMEBODY_ELSE, openedChangedBy())
+        saveAnyway(draft.copy(name = "Second"))
+        assertEquals("Second" to 4_200, storedNow().dry().run { name to kcalPerKg })
+    }
+
+    @Test
+    fun aNotedChangeThatTheServerRefusesIsStoredByTheFormThatStillShowsIt() {
+        open()
+        waitingFor("no network") { phone.firestore.disableNetwork().await() }
+        val dry = Samples.dry
+        val document = phone.firestore.document("households/${session.householdId}/dogs/Test/foods/dry")
+        val change =
+            mapOf(
+                "name" to "First",
+                "notInTheRules" to true,
+                "updatedBy" to session.uid,
+                "updatedAt" to Timestamp(clock.instant()),
+            )
+        val refused =
+            scope.async {
+                try {
+                    phone.writes.write(session) { change(document, change) }
+                    false
+                } catch (_: RefusedException) {
+                    true
+                }
+            }
+        val draft = openFood { it.record?.dry()?.name == "First" && it.under.isNotEmpty() }
+        waitingFor("the refusal") {
+            phone.firestore.enableNetwork().await()
+            assertEquals(true, refused.await())
+            ready { it.sent && it.record?.dry()?.name == dry.name }
+        }
+        assertEquals(ChangedBy.NOBODY, openedChangedBy())
+        saveAnyway(draft.copy(energy = "4100"))
+        assertEquals("First" to 4_100, storedNow().dry().run { name to kcalPerKg })
     }
 
     /** Everything stored about the dog, without the random IDs. */

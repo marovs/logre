@@ -12,6 +12,7 @@ import logre.app.data.MealRepository
 import logre.app.data.Member
 import logre.app.data.MemberRepository
 import logre.app.data.NewInvite
+import logre.app.data.NotNotedException
 import logre.app.data.Observed
 import logre.app.data.Session
 import logre.app.data.Sessions
@@ -29,9 +30,11 @@ import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
 import logre.domain.dog.Sex
 import logre.domain.dog.UsualMeal
+import logre.domain.dog.Version
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
 import logre.domain.dog.stored
+import logre.domain.dog.version
 import logre.domain.dog.with
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
@@ -79,6 +82,7 @@ class FakeDogs(
     /** Held, the phone has not noted what is written. If it fails, nothing is stored. */
     var note = CompletableDeferred(Unit)
     private val coming = MutableStateFlow(emptyList<Pair<String, (DogRecord) -> DogRecord>>())
+    private val under = MutableStateFlow(emptyList<Set<Version>>())
     private var ids = 0
 
     override fun observeDogs(session: Session) =
@@ -89,16 +93,23 @@ class FakeDogs(
     override fun observeRecord(
         session: Session,
         dog: Dog,
-    ) = combine(records, isCurrent, coming) { all, isCurrent, coming ->
+    ) = combine(records, isCurrent, coming, under) { all, isCurrent, coming, under ->
         val record = all.first { it.dog.id == dog.id }
         Observed(
             value = record,
             sent = coming.isEmpty(),
             current = isCurrent,
             incomplete = record.hasUnreadable,
-            expected = coming.filter { it.first == dog.id }.fold(record) { expected, (_, change) -> change(expected) },
+            expected = record.with(coming),
+            under = under.flatten().toSet() + if (coming.isEmpty()) emptySet() else record.versions(),
         )
     }
+
+    private fun DogRecord.with(coming: List<Pair<String, (DogRecord) -> DogRecord>>) =
+        coming.filter { it.first == dog.id }.fold(this) { expected, (_, change) -> change(expected) }
+
+    private fun DogRecord.versions() =
+        (weights.map { it.version } + settings.map { it.version } + foods.map { it.version } + dog.version).toSet()
 
     override fun newId() = "id${ids++}"
 
@@ -121,14 +132,24 @@ class FakeDogs(
         change: (DogRecord) -> DogRecord,
     ) {
         val made = dogId to change
+        val before =
+            records.value
+                .first { it.dog.id == dogId }
+                .with(coming.value)
+                .versions()
+        under.value = under.value.plusElement(before)
         coming.value += made
         try {
             note.await()
             edit(dogId, change)
+        } catch (e: NotNotedException) {
+            under.value = under.value.minusElement(before)
+            throw e
         } finally {
             coming.value -= made
         }
         server.await()
+        under.value = under.value.minusElement(before)
     }
 
     override suspend fun change(
@@ -161,8 +182,27 @@ class FakeDogs(
         changes += change
         if (change.changesNothing) return
         val stored = change.stored(session.uid, clock.now)
-        write(dogId) { it.with(stored) }
+        write(dogId) { record ->
+            fun latest(
+                before: Weight?,
+                after: Weight,
+            ) = record.weights.find { it.id == after.id }?.withChanges(before ?: after, after) ?: after
+            val confirm = stored.confirm?.let { latest(change.confirm, it) }
+            record.with(stored.copy(after = latest(change.before, stored.after), confirm = confirm))
+        }
     }
+
+    private fun Weight.withChanges(
+        before: Weight,
+        after: Weight,
+    ) = after.copy(
+        grams = if (after.grams == before.grams) grams else after.grams,
+        measuredAt = if (after.measuredAt == before.measuredAt) measuredAt else after.measuredAt,
+        deleted = if (after.deleted == before.deleted) deleted else after.deleted,
+        decision = if (after.decision == before.decision) decision else after.decision,
+        decidedAt = if (after.decision == before.decision) decidedAt else after.decidedAt,
+        usedBefore = if (after.usedBefore == before.usedBefore) usedBefore else after.usedBefore,
+    )
 
     override suspend fun addSetting(
         session: Session,

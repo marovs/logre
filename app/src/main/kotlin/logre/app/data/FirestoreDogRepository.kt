@@ -56,12 +56,12 @@ class FirestoreDogRepository(
         dog: Dog,
     ): Flow<Observed<DogRecord>> {
         val settings =
-            settings(session, dog.id).observe(writes.coming, { it["kind"] in readKinds }, ::settingFrom)
+            settings(session, dog.id).observe(writes.unsettled, { it["kind"] in readKinds }, ::settingFrom)
         return combine(
-            weights(session, dog.id).observe(writes.coming, read = ::weightFrom),
+            weights(session, dog.id).observe(writes.unsettled, read = ::weightFrom),
             settings,
-            foods(session, dog.id).observe(writes.coming, read = ::foodFrom),
-            dogs(session).observe(writes.coming, read = ::dogFrom),
+            foods(session, dog.id).observe(writes.unsettled, read = ::foodFrom),
+            dogs(session).observe(writes.unsettled, read = ::dogFrom),
         ) { weights, setting, foods, dogs ->
             val all = listOf(weights, setting, foods)
             val incomplete = all.any { it.incomplete }
@@ -78,6 +78,7 @@ class FirestoreDogRepository(
                         settings = setting.expected,
                         foods = foods.expected,
                     ),
+                under = (all + dogs).flatMap { it.under }.toSet(),
             )
         }.untilConfirmed(session)
     }

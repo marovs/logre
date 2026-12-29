@@ -339,4 +339,55 @@ class FoodSavedTwiceTest {
             assertEquals(BagReading(120, 3_470, today), dry().bag)
             assertFalse(viewModel.refused.value)
         }
+
+    private fun TestScope.arrives(
+        at: Instant,
+        change: Food.() -> Food,
+    ) {
+        dogs.edit("Ada") { record ->
+            val foods =
+                record.foods.map {
+                    if (it.id ==
+                        "dry"
+                    ) {
+                        it.change().copy(updatedAt = at, updatedBy = "bo")
+                    } else {
+                        it
+                    }
+                }
+            record.copy(foods = foods)
+        }
+        runCurrent()
+    }
+
+    @Test
+    fun `figures that somebody changed before me and arrive late are theirs, and are kept`() =
+        runTest {
+            val viewModel = open()
+            dogs.server = CompletableDeferred()
+            viewModel.open("Ada", FoodForm.Kind.FOOD, dry())
+            viewModel.save(dry().toDraft('.').copy(name = "First"))
+            viewModel.open("Ada", FoodForm.Kind.FOOD, dry())
+            val draft = assertNotNull(viewModel.form.value?.food).toDraft('.').copy(name = "Second")
+            arrives(clock.now.minusSeconds(3_600)) { copy(kcalPerKg = 4_200) }
+            assertEquals(ChangedBy.SOMEBODY_ELSE, viewModel.by())
+            repeat(2) { viewModel.save(draft) }
+            assertEquals("Second" to 4_200, dry().name to dry().kcalPerKg)
+        }
+
+    @Test
+    fun `figures that somebody put back after mine were stored stay put back`() =
+        runTest {
+            val viewModel = open()
+            hold()
+            viewModel.open("Ada", FoodForm.Kind.FOOD, dry())
+            viewModel.save(dry().toDraft('.').copy(energy = "4200"))
+            viewModel.open("Ada", FoodForm.Kind.FOOD, dry())
+            val draft = assertNotNull(viewModel.form.value?.food).toDraft('.').copy(name = "Second")
+            noted()
+            arrives(clock.now.plusSeconds(60)) { copy(kcalPerKg = 3_800) }
+            assertEquals(ChangedBy.SOMEBODY_ELSE, viewModel.by())
+            repeat(2) { viewModel.save(draft) }
+            assertEquals("Second" to 3_800, dry().name to dry().kcalPerKg)
+        }
 }

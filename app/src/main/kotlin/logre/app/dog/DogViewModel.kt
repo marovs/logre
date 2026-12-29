@@ -35,6 +35,7 @@ import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
 import logre.domain.dog.DogDraft
 import logre.domain.dog.DogRecord
+import logre.domain.dog.Version
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
@@ -76,6 +77,7 @@ sealed interface DogState {
         val incomplete: Boolean,
         /** [shown] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
         val expected: DogRecord? = shown,
+        val under: Set<Version> = emptySet(),
     ) : DogState {
         /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
         val missingSettings: MissingSettings?
@@ -116,8 +118,8 @@ data class DogForm(
     val reviewsAdultWeight: Boolean = false,
     /** The newest that the person has been told about. */
     val seen: DogRecord? = before,
-    /** What was stored then. Differs from [before] when a change was still on its way. */
-    val stored: DogRecord? = before,
+    /** What this person's own changes were built on, and are back at if they are never stored. */
+    val under: Set<Version> = emptySet(),
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     /** The person has pressed save once, and been told what has changed. */
@@ -125,7 +127,7 @@ data class DogForm(
 
     /** What the typed values are compared with. */
     fun comparedWith(now: DogRecord?): DogRecord? =
-        if (now == null || stored == null) before else before?.asItCame(stored, now, session.uid)
+        if (now == null) before else before?.asItCame(now, under, session.uid)
 }
 
 /** A change names the dog it was made for, and is not saved if another dog is shown by then. */
@@ -149,6 +151,7 @@ interface DogActions {
     fun correct(
         dogId: String,
         shown: Weight,
+        under: Set<Version>,
         draft: WeightDraft,
     )
 
@@ -238,6 +241,7 @@ class DogViewModel(
         current = list.current && record?.current != false,
         incomplete = list.incomplete || record?.incomplete == true,
         expected = record?.expected,
+        under = record?.under.orEmpty(),
     )
 
     override fun tryAgain() {
@@ -268,7 +272,7 @@ class DogViewModel(
                 today = clock.today(ready.session),
                 before = record,
                 reviewsAdultWeight = reviewsAdultWeight,
-                stored = ready.shown,
+                under = ready.under,
             )
     }
 
@@ -342,12 +346,13 @@ class DogViewModel(
     override fun correct(
         dogId: String,
         shown: Weight,
+        under: Set<Version>,
         draft: WeightDraft,
     ) = changeWeight(dogId) { ready, record ->
         val grams = parseWeight(draft.kilos)
         if (grams == null || !draft.isValidFor(record, ready.session)) return@changeWeight null
         val measuredAt = measuredAt(draft.date, clock.instant(), ready.session.timeZone, shown.measuredAt)
-        record.latest(shown)?.corrected(shown, grams, measuredAt, ready.session.uid)
+        record.latest(shown)?.corrected(shown, grams, measuredAt, under)
     }
 
     override fun setDeleted(

@@ -109,7 +109,7 @@ fun DogFormScreen(
                 Changed(
                     day(now.dog.birthDate),
                     isReplaced = draft.birthDate != before.dog.birthDate,
-                    by = now.dogChangedBy(shown, me),
+                    by = now.dogChangedBy(shown, form.under, me),
                 )
             }
             Choice(
@@ -136,7 +136,7 @@ fun DogFormScreen(
                 Changed(
                     range,
                     isReplaced = draft.changesAdultWeight(before),
-                    by = now.settingChangedBy(shown, me) { it is AdultWeight },
+                    by = now.settingChangedBy(shown, form.under, me) { it is AdultWeight },
                 )
             }
             Field(
@@ -156,7 +156,7 @@ fun DogFormScreen(
                 Changed(
                     stage(now.lifeStage),
                     isReplaced = draft.changesLifeStage(today, before),
-                    by = now.settingChangedBy(shown, me) { it is LifeStage },
+                    by = now.settingChangedBy(shown, form.under, me) { it is LifeStage },
                 )
             }
             if (draft.needsAdultFields(today, before)) {

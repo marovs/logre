@@ -4,6 +4,7 @@ import logre.app.data.Session
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
+import logre.domain.dog.Version
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.ServedFood
@@ -41,6 +42,7 @@ data class ShownDay(
     val asksAboutAdultWeight: Boolean = false,
     /** [record] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
     val expected: DogRecord = record,
+    val under: Set<Version> = emptySet(),
 )
 
 /** A log that somebody writes or corrects. */
@@ -79,6 +81,8 @@ data class AdultForm(
     val before: DogRecord,
     /** The newest that the person has been told about. */
     val seen: LifeStage? = before.lifeStage,
+    /** What this person's own changes were built on, and are back at if they are never stored. */
+    val under: Set<Version> = emptySet(),
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     /** The person has pressed save once, and been told what has changed. */

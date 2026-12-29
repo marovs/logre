@@ -101,17 +101,17 @@ class TodaySavedTwiceTest {
     fun `the food does not change before the change has been noted, and never when it can't be`() =
         runTest {
             val viewModel = open()
-            val before = viewModel.day().copy(expected = record())
+            val before = viewModel.day().copy(expected = record(), under = emptySet())
             hold()
             backgroundScope.launch {
                 assertFailsWith<NotNotedException> { dogs.addSetting(session, "Ada", Amount.Calculated(-10)) }
             }
             runCurrent()
-            assertEquals(before, viewModel.day().copy(expected = record()))
+            assertEquals(before, viewModel.day().copy(expected = record(), under = emptySet()))
             assertFalse(viewModel.ready().sent)
             dogs.note.completeExceptionally(NotNotedException())
             runCurrent()
-            assertEquals(before, viewModel.day())
+            assertEquals(before, viewModel.day().copy(under = emptySet()))
             assertTrue(viewModel.ready().sent)
             dogs.note = CompletableDeferred()
             change(Amount.Calculated(-10))

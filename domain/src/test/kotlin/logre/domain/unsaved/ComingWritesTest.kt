@@ -73,6 +73,19 @@ class ComingWritesTest {
         assertEquals(stored, listOf(write("gone", at(1), "name" to "Half")).onTopOf(foods, stored))
 
     @Test
+    fun `under a write is what is stored, what comes before it, and what the note says`() {
+        val coming = listOf(write("dry", at(2), "name" to "Second"), write("dry", at(3), "name" to "Third"))
+        val dry = stored.getValue("dry")
+        val second = document("ann", at(2), "name" to "Second", "kcal" to 3_800L)
+        assertEquals(mapOf("dry" to listOf(dry, second)), coming.under(foods, stored, emptyList()))
+        val shown = mapOf("dry" to document("ann", at(3), "name" to "Third", "kcal" to 3_800L))
+        assertEquals(mapOf("dry" to emptyList()), coming.under(foods, shown, emptyList()))
+        val noted = coming.last().copy(before = second, earlier = listOf(dry, null))
+        assertEquals(mapOf("dry" to listOf(dry, second)), emptyList<NotedWrite>().under(foods, shown, listOf(noted)))
+        assertEquals(emptyMap(), coming.under("households/home/dogs/dog/weights", emptyMap(), listOf(noted)))
+    }
+
+    @Test
     fun `only what may be worked out from the same dog builds on an earlier write`() {
         val food = listOf(write("dry", at(1), "name" to "First"))
         val dog = listOf(write("dog", at(2), "name" to "Dog", collection = "households/home/dogs"))

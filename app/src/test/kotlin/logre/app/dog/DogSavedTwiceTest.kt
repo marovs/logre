@@ -20,6 +20,8 @@ import logre.app.fedPuppy
 import logre.app.puppyWithQuestions
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.ChangedBy
+import logre.domain.dog.DogRecord
+import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.settingChangedBy
 import logre.domain.dog.toDraft
@@ -114,8 +116,9 @@ class DogSavedTwiceTest {
             assertEquals("Renamed", draft.name)
             notNoted()
             assertTrue(viewModel.refused.value)
-            val (before, now) = assertNotNull(viewModel.form.value?.before) to assertNotNull(viewModel.ready().expected)
-            assertEquals(ChangedBy.NOBODY, now.settingChangedBy(before, "ann") { it is AdultWeight })
+            val form = assertNotNull(viewModel.form.value)
+            val (before, now) = assertNotNull(form.before) to assertNotNull(viewModel.ready().expected)
+            assertEquals(ChangedBy.NOBODY, now.settingChangedBy(before, form.under, "ann") { it is AdultWeight })
             viewModel.save(draft, null)
             assertEquals("Ada", record().dog.name)
             assertTrue(assertNotNull(viewModel.form.value).isWarned)
@@ -158,10 +161,10 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
             hold()
-            viewModel.correct("Ada", first(), WeightDraft("3.6", day))
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day))
             val shown = assertNotNull(viewModel.ready().expected).weights.first()
             assertEquals(3_600, shown.grams)
-            viewModel.correct("Ada", shown, WeightDraft("3.47", day))
+            viewModel.correct("Ada", shown, viewModel.ready().under, WeightDraft("3.47", day))
             noted()
             assertEquals(3_470, first().grams)
         }
@@ -172,7 +175,12 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val shown = first()
             hold()
-            viewModel.correct("Ada", shown, WeightDraft("3.6", shown.measuredAt.atZone(session.timeZone).toLocalDate()))
+            viewModel.correct(
+                "Ada",
+                shown,
+                viewModel.ready().under,
+                WeightDraft("3.6", shown.measuredAt.atZone(session.timeZone).toLocalDate()),
+            )
             viewModel.decide("Ada", shown, use = false)
             noted()
             assertEquals(3_600, first().grams)
@@ -193,5 +201,58 @@ class DogSavedTwiceTest {
             assertEquals(AdultWeight(8_000, 10_000), record().adultWeight)
             assertTrue(viewModel.ready().adultWeightQuestions.isEmpty())
             assertEquals(5, record().settings.size)
+        }
+
+    private fun TestScope.arrives(change: DogRecord.(Instant) -> DogRecord) {
+        dogs.edit("Ada") { it.change(clock.now.minusSeconds(3_600)) }
+        runCurrent()
+    }
+
+    private fun DogRecord.firstWeight(change: Weight.() -> Weight) =
+        copy(weights = listOf(weights.first().change()) + weights.drop(1))
+
+    @Test
+    fun `a correction that somebody made before mine and arrives after it is kept`() =
+        runTest {
+            val viewModel = open()
+            val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
+            dogs.server = CompletableDeferred()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day))
+            val (shown, under) = first() to viewModel.ready().under
+            assertTrue(under.isNotEmpty())
+            arrives { at -> firstWeight { copy(grams = 3_400, changedAt = at, changedBy = "bo") } }
+            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(1)))
+            assertEquals(3_400, first().grams)
+            assertEquals(day.minusDays(1), first().measuredAt.atZone(session.timeZone).toLocalDate())
+        }
+
+    @Test
+    fun `everything shown in a correction is stored when the one before it was lost`() =
+        runTest {
+            val viewModel = open()
+            val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
+            hold()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day))
+            val (shown, under) = assertNotNull(viewModel.ready().expected).weights.first() to viewModel.ready().under
+            notNoted()
+            assertEquals(3_470, first().grams)
+            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(1)))
+            assertEquals(3_600, first().grams)
+        }
+
+    @Test
+    fun `a birth date that somebody changed before me and arrives late is kept when I change the breed`() =
+        runTest {
+            val viewModel = open()
+            dogs.server = CompletableDeferred()
+            viewModel.edit()
+            viewModel.save(viewModel.draft().copy(name = "Renamed"), null)
+            viewModel.edit()
+            val draft = viewModel.draft().copy(breed = "Mixed")
+            val theirs = record().dog.birthDate.minusDays(20)
+            arrives { at -> copy(dog = dog.copy(birthDate = theirs, changedAt = at, changedBy = "bo")) }
+            viewModel.save(draft, null)
+            if (viewModel.form.value != null) viewModel.save(draft, null)
+            assertEquals(theirs to "Mixed", record().dog.birthDate to record().dog.breed)
         }
 }

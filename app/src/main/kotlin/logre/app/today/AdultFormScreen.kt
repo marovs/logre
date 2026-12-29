@@ -52,7 +52,7 @@ internal fun AdultFormScreen(
         if (now != null && now.record.lifeStage != form.before.lifeStage) {
             ChangedMeanwhile(
                 stage(now.record.lifeStage),
-                now.record.settingChangedBy(form.before, form.session.uid) { it is LifeStage },
+                now.record.settingChangedBy(form.before, form.under, form.session.uid) { it is LifeStage },
             )
             Text(stringResource(R.string.save_again))
         }

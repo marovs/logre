@@ -61,7 +61,7 @@ class Tapping(
             2, 3 -> {
                 val grams = if (number % 2 == 0) 3_470 else 3_200 + number % 700
                 val day = weight.measuredAt.atZone(expected.householdZone).toLocalDate()
-                dogs.correct(id, weight, WeightDraft(kilosText(grams, '.'), day))
+                dogs.correct(id, weight, (dogs.state.value as DogState.Ready).under, WeightDraft(kilosText(grams, '.'), day))
                 "correct to $grams"
             }
             4 -> {

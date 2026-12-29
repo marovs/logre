@@ -17,6 +17,7 @@ import logre.app.ui.Now
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Setting
+import logre.domain.dog.version
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,7 +92,7 @@ class FoodFormTest {
             at: Instant,
         ) = copy(foods = listOf(old.copy(kcalPerKg = kcal, updatedAt = at, updatedBy = by)) + foods.drop(1))
         val mine = stored.dry(3_900, "ann", at)
-        val form = FoodForm(FoodForm.Kind.FOOD, session, mine, mine.foods.first(), storedFood = old)
+        val form = FoodForm(FoodForm.Kind.FOOD, session, mine, mine.foods.first(), under = setOf(old.version))
         now = mine
         compose.setContent { FoodFields(form, Now(now, today), {}, { _, _, _ -> }, {}, {}) }
         assertTold(null)
