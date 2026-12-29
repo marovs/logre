@@ -17,7 +17,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
@@ -144,10 +143,19 @@ class DogRecreationTest {
         @StringRes label: Int,
     ) = compose.onNode(hasSetTextAction() and hasText(text(label)))
 
+    /** Until the screen has been drawn, the keyboard has the old text, and may put it back. */
+    private fun type(
+        @StringRes label: Int,
+        text: String,
+    ) {
+        field(label).performTextReplacement(text)
+        compose.waitForIdle()
+    }
+
     private fun logFor(name: String) {
         waitFor(text(R.string.about_dog, name))
         tap(text(R.string.log_weight))
-        field(R.string.weight).performTextInput("4,2")
+        type(R.string.weight, "4,2")
     }
 
     private fun saveWeight() = compose.onNodeWithText(text(R.string.save)).performClick()
@@ -194,7 +202,7 @@ class DogRecreationTest {
         open()
         waitFor(text(R.string.about_dog, "Ada"))
         tap(text(R.string.about_dog, "Ada"))
-        field(R.string.name).performTextReplacement("Ada II")
+        type(R.string.name, "Ada II")
         waiting { dogs().addSetting(session, "Ada", AdultWeight(8_000, 10_000)) }
         endTheProcess()
         waitFor("Ada II")
