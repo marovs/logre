@@ -15,6 +15,17 @@ fun isNight(
     householdZone: ZoneId,
 ): Boolean = now.atZone(householdZone).toLocalTime() < NIGHT_ENDS
 
+/** When the night after [date] ends, and with it the time when that day's meals can be given. */
+internal fun nightAfter(
+    date: LocalDate,
+    householdZone: ZoneId,
+): Instant =
+    date
+        .plusDays(1)
+        .atTime(NIGHT_ENDS)
+        .atZone(householdZone)
+        .toInstant()
+
 /** Leaves out meals from before anybody had chosen the day's meals, because nobody could have logged those. */
 fun DogRecord.yesterdaysMeals(
     now: Instant,
