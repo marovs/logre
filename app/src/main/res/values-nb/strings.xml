@@ -168,6 +168,7 @@
     <string name="edit_food">Rediger fôr</string>
     <string name="delete_food">Slett dette fôret</string>
     <string name="food_in_use">Dette fôret er med i planen og kan ikke slettes. Endre andelene først.</string>
+    <string name="food_is_deleted">Slettet</string>
     <string name="show_deleted_foods">Vis slettet fôr</string>
     <string name="hide_deleted_foods">Skjul slettet fôr</string>
     <string name="food_name">Navn på fôret</string>
@@ -244,6 +245,9 @@
     <string name="bag_replaced">Begge tallene fra posen erstattes med dine.</string>
     <string name="cannot_save_yet">Du kan lagre når hunden er lest inn.</string>
     <string name="cannot_add_yet">Du kan lagre når hundelisten er lest inn.</string>
+    <string name="discard_question">Vil du forkaste det du har skrevet inn?</string>
+    <string name="keep_editing">Fortsett å redigere</string>
+    <string name="discard">Forkast</string>
     <string name="save_anyway">Lagre likevel</string>
     <string name="not_set">ikke satt</string>
     <string name="fed_as_puppy">får mat som valp</string>

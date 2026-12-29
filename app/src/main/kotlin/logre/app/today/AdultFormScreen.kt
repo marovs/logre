@@ -1,5 +1,6 @@
 package logre.app.today
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +23,7 @@ import logre.app.ui.Small
 import logre.app.ui.TargetQuestion
 import logre.app.ui.decimalSeparator
 import logre.app.ui.label
-import logre.app.ui.rememberSaved
+import logre.app.ui.rememberTyped
 import logre.app.ui.stage
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultDraft
@@ -43,19 +44,31 @@ internal fun AdultFormScreen(
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
 ) {
-    var draft by rememberSaved { form.before.adultDraft(decimalSeparator) }
+    val typed = rememberTyped { form.before.adultDraft(decimalSeparator) }
+    var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val now = state?.shown?.takeIf { it.record.dog.id == form.before.dog.id }?.let { Now(it.expected, it.date) }
     val expected = now?.record?.adultWeight
     val problems = draft.problems(expected)
-    Form(stringResource(R.string.feed_as_adult), onClose, Modifier.ignoresTapsForOthers(form to now?.record)) {
-        if (now != null && now.record.lifeStage != form.before.lifeStage) {
+    val isOther = now != null && now.record.lifeStage != form.before.lifeStage
+    val meanwhile: @Composable ColumnScope.() -> Unit = {
+        if (now != null && isOther) {
             ChangedMeanwhile(
                 stage(now.record.lifeStage),
                 now.record.settingChangedBy(form.before, form.under, form.session.uid) { it is LifeStage },
             )
-            Text(stringResource(R.string.save_again))
         }
+    }
+    Form(
+        stringResource(R.string.feed_as_adult),
+        onClose,
+        Modifier.ignoresTapsForOthers(form to now?.record),
+        isChanged = typed::isChanged,
+        question = { Modifier.ignoresTapsForOthers(now?.record) },
+        meanwhile = meanwhile,
+    ) {
+        meanwhile()
+        if (isOther) Text(stringResource(R.string.save_again))
         Text(stringResource(R.string.can_be_adult))
         Field(
             label = stringResource(R.string.target_weight),
