@@ -3,11 +3,7 @@ package logre.app.household
 import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -22,7 +18,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import logre.app.LogreApplication
 import logre.app.R
 import logre.app.data.AccessLostException
 import logre.app.data.Member
@@ -234,13 +229,5 @@ class HouseholdViewModel(
 
     companion object {
         private val TICK = 30.seconds
-
-        val Factory =
-            viewModelFactory {
-                initializer {
-                    val app = this[APPLICATION_KEY] as LogreApplication
-                    HouseholdViewModel(app.sessions, app.members, app.clock, createSavedStateHandle())
-                }
-            }
     }
 }

@@ -3,11 +3,7 @@ package logre.app.start
 import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -24,7 +20,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import logre.app.LogreApplication
 import logre.app.R
 import logre.app.data.AccessLostException
 import logre.app.data.Households
@@ -137,16 +132,6 @@ class StartViewModel(
         running.value = job
         job.invokeOnCompletion { running.compareAndSet(job, null) }
         job.start()
-    }
-
-    companion object {
-        val Factory =
-            viewModelFactory {
-                initializer {
-                    val app = this[APPLICATION_KEY] as LogreApplication
-                    StartViewModel(app.households, createSavedStateHandle())
-                }
-            }
     }
 }
 

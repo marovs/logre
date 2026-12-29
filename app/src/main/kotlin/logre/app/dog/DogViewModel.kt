@@ -2,11 +2,7 @@ package logre.app.dog
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +17,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import logre.app.LogreApplication
 import logre.app.data.AccessLostException
 import logre.app.data.DogRepository
 import logre.app.data.NoConnectionException
@@ -419,15 +414,5 @@ class DogViewModel(
     private fun closeNotices() {
         closeNotice()
         closeKept()
-    }
-
-    companion object {
-        val Factory =
-            viewModelFactory {
-                initializer {
-                    val app = this[APPLICATION_KEY] as LogreApplication
-                    DogViewModel(app.sessions, app.dogs, app.clock, createSavedStateHandle())
-                }
-            }
     }
 }

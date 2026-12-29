@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             LogreTheme {
                 WithUnsaved((application as LogreApplication).writes) {
-                    val start: StartViewModel = viewModel(factory = StartViewModel.Factory)
+                    val start: StartViewModel = viewModel(factory = ViewModels.start)
                     StartScreen(start) { household -> Logre(household, onJoin = { start.open(StartStep.JOIN) }) }
                 }
             }
@@ -77,10 +77,10 @@ private fun Logre(
     present: SavedHousehold.Present,
     onJoin: () -> Unit,
     id: String = "${present.session.householdId} ${present.joinedAt}",
-    today: TodayViewModel = viewModel(key = "today $id", factory = TodayViewModel.Factory),
-    dogs: DogViewModel = viewModel(key = "dogs $id", factory = DogViewModel.Factory),
-    food: FoodViewModel = viewModel(key = "food $id", factory = FoodViewModel.Factory),
-    household: HouseholdViewModel = viewModel(key = "household $id", factory = HouseholdViewModel.Factory),
+    today: TodayViewModel = viewModel(key = "today $id", factory = ViewModels.today),
+    dogs: DogViewModel = viewModel(key = "dogs $id", factory = ViewModels.dogs),
+    food: FoodViewModel = viewModel(key = "food $id", factory = ViewModels.food),
+    household: HouseholdViewModel = viewModel(key = "household $id", factory = ViewModels.household),
 ) {
     var screen by rememberSaved { Screen.TODAY }
     when (screen) {

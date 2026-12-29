@@ -2,11 +2,7 @@ package logre.app.today
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +17,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import logre.app.LogreApplication
 import logre.app.data.AccessLostException
 import logre.app.data.ClosedNotices
 import logre.app.data.DogRepository
@@ -565,22 +560,6 @@ class TodayViewModel(
     companion object {
         /** As many as [poorAppetite] looks at. */
         private const val DAYS_BACK = APPETITE_DAYS
-
-        val Factory =
-            viewModelFactory {
-                initializer {
-                    val app = this[APPLICATION_KEY] as LogreApplication
-                    TodayViewModel(
-                        app.sessions,
-                        app.dogs,
-                        app.meals,
-                        app.members,
-                        app.closedNotices,
-                        app.clock,
-                        createSavedStateHandle(),
-                    )
-                }
-            }
     }
 }
 

@@ -1,0 +1,49 @@
+package logre.app
+
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import logre.app.dog.DogViewModel
+import logre.app.food.FoodViewModel
+import logre.app.household.HouseholdViewModel
+import logre.app.start.StartViewModel
+import logre.app.today.TodayViewModel
+
+private val CreationExtras.app get() = this[APPLICATION_KEY] as LogreApplication
+
+/** Builds the view models, so that no part of the app has to know [LogreApplication]. */
+internal object ViewModels {
+    val start = viewModelFactory { initializer { StartViewModel(app.households, createSavedStateHandle()) } }
+
+    val today =
+        viewModelFactory {
+            initializer {
+                TodayViewModel(
+                    app.sessions,
+                    app.dogs,
+                    app.meals,
+                    app.members,
+                    app.closedNotices,
+                    app.clock,
+                    createSavedStateHandle(),
+                )
+            }
+        }
+
+    val dogs =
+        viewModelFactory {
+            initializer { DogViewModel(app.sessions, app.dogs, app.clock, createSavedStateHandle()) }
+        }
+
+    val food =
+        viewModelFactory {
+            initializer { FoodViewModel(app.sessions, app.dogs, app.clock, createSavedStateHandle()) }
+        }
+
+    val household =
+        viewModelFactory {
+            initializer { HouseholdViewModel(app.sessions, app.members, app.clock, createSavedStateHandle()) }
+        }
+}
