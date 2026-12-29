@@ -55,50 +55,81 @@ fun DogRecord.foodChangedBy(
     foodId: String,
 ): ChangedBy {
     fun DogRecord.food() = foods.find { it.id == foodId }
-    return changedBy(before.food(), food(), under, me)
+    val fields = listOf<(Food) -> Any?>({ it.name }, { it.kind }, { it.kcalPerKg }, { it.bag }, { it.deleted })
+    return changedBy(before.food(), food(), under.filterIsInstance<Food>(), me, fields)
 }
 
-/** Only for a dog that is no longer as it was in [before]. */
-fun DogRecord.dogChangedBy(
+/** Only for a birth date that is no longer as it was in [before]. */
+fun DogRecord.birthDateChangedBy(
     before: DogRecord,
     under: Set<Versioned>,
     me: String,
-): ChangedBy = changedBy(before.dog, dog, under, me)
-
-/** Firestore lays an own change that waits for an answer on what others have stored, so theirs can show with its stamp. */
-private fun changedBy(
-    shown: Versioned?,
-    now: Versioned?,
-    under: Set<Versioned>,
-    me: String,
-): ChangedBy =
-    when {
-        now != null && shown != null && now.isBackFrom(shown, under) -> ChangedBy.NOBODY
-        now == null || now.version == shown?.version -> ChangedBy.SOMEBODY_ELSE
-        now.version.by == me && under.none { it.version == now.version } -> ChangedBy.MYSELF
-        else -> ChangedBy.SOMEBODY_ELSE
-    }
+): ChangedBy = changedBy(before.dog, dog, under.filterIsInstance<Dog>(), me, listOf { it.birthDate })
 
 /**
- * This person's own change, as they were [shown] it, was never saved: it is back at exactly what that was built on. The
- * stamp isn't enough, because fields are stored one by one, so what somebody else changed can be under an own stamp.
+ * Looks only at the [fields] that differ from what was [shown]. Fields are stored one by one, so what somebody else
+ * changed can have this person's stamp, and so can what is left when an earlier own change was refused.
  */
-internal fun Versioned.isBackFrom(
-    shown: Versioned,
+private fun <T : Versioned> changedBy(
+    shown: T?,
+    now: T?,
+    under: List<T>,
+    me: String,
+    fields: List<(T) -> Any?>,
+): ChangedBy {
+    if (now == null) return ChangedBy.SOMEBODY_ELSE
+    val isKnown = now.version == shown?.version || under.any { it.version == now.version }
+    if (!isKnown) return if (now.version.by == me) ChangedBy.MYSELF else ChangedBy.SOMEBODY_ELSE
+    val old = under.filter { it.version.id == now.version.id }
+    val changed = fields.filter { shown == null || it(shown) != it(now) }
+    val isOwnLoss = changed.all { field -> old.any { field(it) == field(now) } }
+    return if (isOwnLoss) ChangedBy.NOBODY else ChangedBy.SOMEBODY_ELSE
+}
+
+/**
+ * This person's own change of a [field], as they were [shown] it, was never saved: the document is at a version that it
+ * was built on, and the field is as it was there. The version alone doesn't tell, because somebody else's change of one
+ * field can be under an own stamp.
+ */
+internal inline fun <reified T : Versioned> T.isBackFrom(
+    shown: T,
     under: Set<Versioned>,
+    field: (T) -> Any?,
 ): Boolean {
-    val known = under.filter { it.version == version }
-    return version != shown.version && known.isNotEmpty() && known.all { it == this }
+    val known = under.filterIsInstance<T>().filter { it.version == version }
+    return version != shown.version && known.isNotEmpty() && known.all { field(it) == field(this) }
 }
 
 /**
  * What the typed values are compared with, so that a change that only the form still has is stored with the rest. When
- * it can't be told whether it was lost, what is stored now is kept.
+ * it can't be told whether it was lost, what is stored now is kept. Each field is judged by itself.
  */
 fun Food.asItCame(
     now: Food,
     under: Set<Versioned>,
-): Food = if (now.isBackFrom(this, under)) now else this
+): Food {
+    fun <V> came(field: (Food) -> V) = field(if (now.isBackFrom(this, under, field)) now else this)
+    return copy(
+        name = came { it.name },
+        kind = came { it.kind },
+        kcalPerKg = came { it.kcalPerKg },
+        bag = came { it.bag },
+        deleted = came { it.deleted },
+    )
+}
+
+private fun Dog.asItCame(
+    now: Dog,
+    under: Set<Versioned>,
+): Dog {
+    fun <V> came(field: (Dog) -> V) = field(if (now.isBackFrom(this, under, field)) now else this)
+    return copy(
+        name = came { it.name },
+        birthDate = came { it.birthDate },
+        sex = came { it.sex },
+        breed = came { it.breed },
+    )
+}
 
 /** The same for the dog, its adult weight and its life stage. */
 fun DogRecord.asItCame(
@@ -113,7 +144,7 @@ fun DogRecord.asItCame(
             else -> false
         }
     return copy(
-        dog = if (now.dog.isBackFrom(dog, under)) now.dog else dog,
+        dog = dog.asItCame(now.dog, under),
         settings = settings.filterNot { isLost(it.value) } + now.settings.filter { isLost(it.value) },
     )
 }

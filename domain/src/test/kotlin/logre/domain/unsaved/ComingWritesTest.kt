@@ -86,8 +86,9 @@ class ComingWritesTest {
         assertEquals(emptyMap(), coming.under("households/home/dogs/dog/weights", emptyMap(), listOf(noted)))
     }
 
+    /** A lost field is recognised by its value in the documents under the writes that have the same version. */
     @Test
-    fun `whichever of three own writes are refused, the document ends at the last one or at a version under it`() {
+    fun `when the last of three own writes is refused, its field is as in every document under it with that version`() {
         fun Map<String, Any?>.version() = this["updatedBy"] to this["updatedAt"]
 
         fun List<NotedWrite>.on(document: Map<String, Any?>) =
@@ -101,11 +102,15 @@ class ComingWritesTest {
                     all.noted(UnsavedLog("$index", "ann", "home", at(index + 1L), ZoneOffset.UTC, listOf(known)))
                 }
             val shown = mapOf("dry" to writes.on(dry))
-            val states = emptyList<NotedWrite>().under(foods, shown, logs.logs.flatMap { it.writes }).getValue("dry")
-            val under = states.map { it.version() }
+            val under = emptyList<NotedWrite>().under(foods, shown, logs.logs.flatMap { it.writes }).getValue("dry")
             for (accepted in 0 until 8) {
-                val end = writes.filterIndexed { index, _ -> accepted shr index and 1 == 1 }.on(dry).version()
-                assertEquals(accepted < 4, end in under, "$fields, accepted $accepted")
+                val what = "$fields, accepted $accepted"
+                val end = writes.filterIndexed { index, _ -> accepted shr index and 1 == 1 }.on(dry)
+                val known = under.filter { it.version() == end.version() }
+                assertEquals(accepted < 4, known.isNotEmpty(), what)
+                assertTrue(known.all { it[fields.last()] == end[fields.last()] }, what)
+                val old = under + shown.getValue("dry")
+                for (field in fields) assertTrue(old.any { it[field] == end[field] }, "$what, $field")
             }
         }
     }

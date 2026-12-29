@@ -26,6 +26,7 @@ import logre.domain.dog.DogDraft
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Sex
 import logre.domain.dog.Weight
+import logre.domain.dog.WeightDecision
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.settingChangedBy
 import logre.domain.dog.toDraft
@@ -297,6 +298,24 @@ class DogSavedTwiceTest {
             arrivesUnderMine { firstWeight { copy(grams = 3_550) } }
             viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(2)))
             assertEquals(3_550, first().grams)
+            assertEquals(day.minusDays(2), first().measuredAt.atZone(session.timeZone).toLocalDate())
+        }
+
+    @Test
+    fun `a figure that was lost is stored when somebody else has only approved the weight`() =
+        runTest {
+            val viewModel = open()
+            val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
+            dogs.server = CompletableDeferred()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.47", day.minusDays(1)))
+            clock.now = clock.now.plusSeconds(1)
+            hold()
+            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day.minusDays(1)))
+            val (shown, under) = assertNotNull(viewModel.ready().expected).weights.first() to viewModel.ready().under
+            notNoted()
+            arrivesUnderMine { firstWeight { copy(decision = WeightDecision(true, grams), decidedAt = clock.now) } }
+            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(2)))
+            assertEquals(3_600, first().grams)
             assertEquals(day.minusDays(2), first().measuredAt.atZone(session.timeZone).toLocalDate())
         }
 

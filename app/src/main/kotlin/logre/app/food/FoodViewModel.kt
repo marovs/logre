@@ -122,7 +122,7 @@ data class FoodForm(
     /** What this form changes, as it is in [record]. */
     fun edited(record: DogRecord): Any? =
         when (kind) {
-            Kind.FOOD -> record.foods.find { it.id == food?.id }?.copy(updatedAt = Instant.EPOCH, updatedBy = null)
+            Kind.FOOD -> record.foods.find { it.id == food?.id }?.unstamped()
             Kind.SHARES -> record.foodMix
             Kind.MEALS -> record.savedMealSlots
             Kind.AMOUNT -> record.amount
@@ -139,8 +139,10 @@ data class FoodForm(
         }
     }
 
-    /** Only a food is stored field by field. */
-    fun keepsOthersChanges(by: ChangedBy): Boolean = kind == Kind.FOOD && by != ChangedBy.NOBODY
+    private fun Food.unstamped() = copy(updatedAt = Instant.EPOCH, updatedBy = null)
+
+    /** Only a food is stored field by field, and what the person sees of a lost change is stored too. */
+    fun keepsWhatIsStored(now: DogRecord): Boolean = kind == Kind.FOOD && foodBefore(now)?.unstamped() != edited(now)
 
     /** The food that what was typed is compared with. */
     fun foodBefore(now: DogRecord): Food? {
