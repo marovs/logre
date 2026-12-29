@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -22,10 +23,12 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.then
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -33,6 +36,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.Samples
 import logre.app.recordingActions
+import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.domain.dog.DogRecord
 import logre.domain.food.ServedFood
@@ -211,6 +215,69 @@ class MealsOnAPhoneTest {
         }
     }
 
+    /** Whoever sees only a part of what was given can't tell that it differs from the plan. */
+    @Test
+    fun whatWasGivenIsNeverSqueezedOutOfSight() {
+        show()
+        for (toScale in listOf(1f, 1.2f, 1.3f, 1.5f, 2f)) {
+            for (toWidth in listOf(360, 411)) {
+                fontScale = toScale
+                width = toWidth
+                for ((what, lunch) in lunches) {
+                    state = day(lunch)
+                    val how = "$what, text $toScale, $toWidth dp"
+                    val foods = lunch.entries.singleOrNull()?.foods ?: continue
+                    val texts = compose.onAllNodes(hasText("\u00A0g ", substring = true)).fetchSemanticsNodes()
+                    for (text in texts) {
+                        val lines = text.textLayout()
+                        assertTrue(how, lines.run { size.height >= multiParagraph.height.toInt() })
+                    }
+                    if (foods.size > 2) {
+                        val said =
+                            compose.onAllNodes(
+                                hasText(" til", substring = true) and hasText("+", substring = true),
+                            )
+                        assertTrue(how, texts.size >= foods.size + 4 || said.fetchSemanticsNodes().size == 1)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun logresDogMovesNothingAndCoversNoText() {
+        val all = listOf(log("a", "07:05", "bo"), log("b", "12:10", "bo"), log("c", "17:05", "kari"))
+        val short = all.dropLast(1) + log("c", "17:05", "bo")
+        show()
+        for (toScale in listOf(1f, 1.2f, 1.3f, 1.4f, 2f)) {
+            for (toWidth in listOf(360, 411)) {
+                for (meals in listOf(all, short)) {
+                    fontScale = toScale
+                    width = toWidth
+                    val how = "text $toScale, $toWidth dp"
+                    state = day(*meals.toTypedArray(), now = "18:00")
+                    val dogs = compose.onAllNodesWithTag(LOGRES_DOG).fetchSemanticsNodes()
+                    val expected = toScale <= 1.3f && meals == short
+                    if (expected) assertEquals(how, 1, dogs.size)
+                    if (toScale > 1.3f) assertEquals(how, 0, dogs.size)
+                    val title =
+                        checkNotNull(state.shown)
+                            .lastFed.entry
+                            ?.let { "17:05" }
+                            .orEmpty()
+                    val fed = compose.onAllNodes(hasText(title, substring = true)).fetchSemanticsNodes().first()
+                    val texts = fed.textLayout()
+                    val end = fed.positionInRoot.x + texts.getLineRight(0)
+                    for (dog in dogs) assertTrue(how, dog.positionInRoot.x >= end)
+                    val with = places()
+                    state = state.copy(sent = false)
+                    assertEquals(how, 0, compose.onAllNodesWithTag(LOGRES_DOG).fetchSemanticsNodes().size)
+                    assertEquals(how, with, places())
+                }
+            }
+        }
+    }
+
     private fun yesterdays(
         dog: DogRecord,
         vararg logged: String,
@@ -300,6 +367,12 @@ class MealsOnAPhoneTest {
     }
 
     private fun SemanticsNode.place() = Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat()))
+
+    private fun SemanticsNode.textLayout(): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        assertEquals(true, config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts))
+        return layouts.single()
+    }
 
     private fun isOnScreen(node: SemanticsNode): Boolean {
         val screen = compose.onRoot().fetchSemanticsNode().boundsInRoot

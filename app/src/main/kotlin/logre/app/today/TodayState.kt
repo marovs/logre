@@ -14,6 +14,7 @@ import logre.domain.meal.LastFed
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
+import logre.domain.meal.MealStatus
 import logre.domain.meal.MealToLog
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.Resolution
@@ -209,3 +210,8 @@ internal fun TodayState.Ready.latest(
     dogId: String,
     key: MealKey,
 ): Meal? = shown?.takeIf { it.record.dog.id == dogId }?.run { logged.find { it.key == key } ?: Meal(key) }
+
+/** Not when one was skipped, because then the dog hasn't had all its food. */
+internal fun ShownDay.isEveryMealGiven() =
+    meals.isNotEmpty() &&
+        meals.all { (it.meal.status as? MealStatus.Logged)?.entry?.state == MealEntry.State.GIVEN }

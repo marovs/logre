@@ -53,10 +53,13 @@ internal fun LogresDog(
     modifier = modifier.size(size),
 )
 
+@Composable
+internal fun isRoomForDog() = LocalDensity.current.fontScale <= LARGEST_TEXT
+
 /** Says hello when a page opens. Large text needs the room itself. */
 @Composable
 internal fun DogOnPage() {
-    if (LocalDensity.current.fontScale <= LARGEST_TEXT) LogresDog(Wag.WHEN_OPENED, 148.dp)
+    if (isRoomForDog()) LogresDog(Wag.WHEN_OPENED, 148.dp)
 }
 
 @Composable

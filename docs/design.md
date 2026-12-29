@@ -382,10 +382,10 @@ They belong to the drawing and are not in the theme. Nothing else uses them.
 - **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet. Also on the first page, with *Start* and *Join a household*, on the page for somebody who has just joined, and in the weekly overview (#15) before there is a week to show.
 - **Loading a page:** 120 dp, with the word *Loading* under it, so that it is understood when the dog stands still. Only when loading has lasted 0.3 seconds. Most of it is over before that, and to draw the dog made the app start 0.1 seconds slower. While the app starts, it is as large as in the start picture and in the same place. Beside something else on a page it is 40 dp, with the word after it.
 - **In a button** it is the whole dog in one colour, `onSurfaceVariant`, not only the tail. It is 24 dp.
-- **Elsewhere** it is 148 dp, above the title. When the text is larger than 1.3 times, the text gets the room instead.
+- **On a page of its own** it is 148 dp, above the title. When the text is larger than 1.3 times, the text gets the room instead.
 - **Somebody who has just joined** sees *You have joined* once, with the dog and a button to Today. Whoever starts a household goes straight to it.
 - **The wag** is a clear, happy swing, about three in two seconds. It runs for as long as something loads. Elsewhere it runs for about two seconds when the page opens, and then stops. Movement that isn't loading and lasts more than five seconds [must be possible to stop](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
-- **On Today** only when the phone is up to date and there are no messages. It stands in the space that the status line keeps anyway, so nothing moves.
+- **On Today** only when every meal is given, the phone is up to date and there are no messages. A skipped meal doesn't count. It is 48 dp, at the right end of the space that the status line keeps anyway, so nothing moves. When the text needs that room, the dog isn't shown.
 - **Never** beside a warning or a question, or where it could look like an answer to whether the dog has eaten.
 - It can't be tapped, and TalkBack doesn't read it. Loading is read as *Loading*. It stands still when animations are turned off.
 

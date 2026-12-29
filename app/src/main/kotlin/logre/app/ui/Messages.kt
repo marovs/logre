@@ -2,6 +2,7 @@ package logre.app.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -17,12 +18,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import logre.app.R
 
@@ -101,6 +104,7 @@ internal fun StatusLine(
     shown: Status,
     all: List<Status>,
     modifier: Modifier = Modifier,
+    hasLogresDog: Boolean = false,
 ) {
     val isOld = shown.kind == StatusKind.NOT_UP_TO_DATE
     val colors = MaterialTheme.colorScheme
@@ -117,9 +121,24 @@ internal fun StatusLine(
                 }
             },
             Modifier.padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.xs),
-        ) { StatusText(shown) }
+            isLimit = hasLogresDog,
+        ) {
+            StatusText(shown)
+            if (hasLogresDog && isRoomForDog()) DogAfter(shown)
+        }
     }
 }
+
+/** Only in room that nothing else needs, so that the text never wraps because of it. */
+@Composable
+private fun DogAfter(status: Status) =
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        val measurer = rememberTextMeasurer()
+        val title = measurer.measure(status.title, MaterialTheme.typography.titleLarge, maxLines = 1).size.width
+        val size = minOf(maxHeight, 48.dp)
+        val dog = with(LocalDensity.current) { (LogreTheme.spacing.s + size).roundToPx() }
+        if (title + dog <= constraints.maxWidth) LogresDog(Wag.WHEN_OPENED, size)
+    }
 
 @Composable
 private fun StatusText(status: Status) =

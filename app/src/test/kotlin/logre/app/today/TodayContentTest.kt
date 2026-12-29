@@ -11,6 +11,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.Samples
+import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.domain.dog.AdultWeight
@@ -686,6 +688,62 @@ class TodayContentTest {
                 compose.onNode(saysMeal and hasContentDescription(name, substring = true)).assertExists()
             }
         }
+    }
+
+    private fun allLogged(last: MealEntry.State = MealEntry.State.GIVEN) =
+        listOf("a", "b", "c").map { slot ->
+            val entry = Samples.given("bo", 60).copy(state = if (slot == "c") last else MealEntry.State.GIVEN)
+            Meal(MealKey(today, slot), listOf(entry))
+        }
+
+    private fun assertDogs(
+        why: String,
+        count: Int,
+    ) = assertEquals(why, count, compose.onAllNodesWithTag(LOGRES_DOG).fetchSemanticsNodes().size)
+
+    @Test
+    fun logresDogIsThereOnlyWhenEveryMealIsGivenAndNothingIsWrong() {
+        val happy = ready(meals = allLogged())
+        state = happy
+        assertDogs("every meal is given", 1)
+        for ((why, sad) in mapOf(
+            "one is missing" to ready(meals = allLogged().take(2)),
+            "one was skipped" to ready(meals = allLogged(MealEntry.State.SKIPPED)),
+            "one is logged by two" to ready(meals = allLogged().take(2) + logged("ann", "bo")),
+            "not sent" to happy.copy(sent = false),
+            "not checked" to happy.copy(current = false),
+            "something can't be read" to happy.copy(incomplete = true),
+            "a message" to
+                happy.copy(
+                    shown =
+                        happy.shown?.copy(
+                            appetite = PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10)),
+                        ),
+                ),
+        )) {
+            state = sad
+            assertDogs(why, 0)
+        }
+        state = happy
+        refused = true
+        assertDogs("refused", 0)
+    }
+
+    @Test
+    fun withoutADogTheAppAsksForOneOnlyWhenItKnows() {
+        val none = ready().copy(dogs = emptyList(), shown = null)
+        state = none.copy(current = false)
+        assertShown(text(R.string.no_dogs_here))
+        assertDogs("not checked", 0)
+        state = none
+        assertShown(text(R.string.no_dog_yet))
+        assertDogs("no dog yet", 1)
+        for (warning in listOf(none.copy(sent = false), none.copy(incomplete = true))) {
+            state = warning
+            assertDogs("a warning", 0)
+        }
+        tap(R.string.add_dog)
+        assertEquals(listOf("dogs null"), calls)
     }
 
     @Test

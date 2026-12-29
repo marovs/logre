@@ -482,8 +482,6 @@
     <string name="unreadable_meal">Et måltid kan ikke leses</string>
     <string name="unreadable_meal_help">Denne versjonen av Logre kan ikke lese det. Hunden kan ha fått mat senere enn det som står øverst. Se etter en oppdatering.</string>
     <string name="today_and_date">I dag, %1$s</string>
-    <string name="no_dog_here">Ingen hund her ennå</string>
-    <string name="no_dog_here_help">Legg til hunden, så kan alle i husstanden se og logge måltidene.</string>
     <string name="dog_incomplete_title">Alt kan ikke leses</string>
     <string name="change_log">Endre denne loggen</string>
 </resources>

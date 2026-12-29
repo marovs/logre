@@ -50,10 +50,10 @@ import logre.app.ui.LogreButton
 import logre.app.ui.LogreDialog
 import logre.app.ui.LogreTheme
 import logre.app.ui.LostAccess
+import logre.app.ui.NoDogYet
 import logre.app.ui.SectionHeading
 import logre.app.ui.StatusLine
 import logre.app.ui.TitleBar
-import logre.app.ui.WholePage
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.day
 import logre.app.ui.mealName
@@ -170,14 +170,13 @@ private fun ColumnScope.NoDay(
             Failed(stringResource(R.string.no_storage), stringResource(R.string.no_storage_help), actions::tryAgain)
         is TodayState.Ready ->
             if (state.dogs.isEmpty()) {
-                val help = if (state.current) R.string.no_dog_here_help else R.string.no_dogs_here
-                WholePage(stringResource(R.string.no_dog_here), stringResource(help)) {
-                    LogreButton(
-                        stringResource(R.string.dogs),
-                        { onDogs(null) },
-                        kind = ButtonKind.FILLED,
-                        isLarge = true,
-                    )
+                if (state.current) {
+                    NoDogYet(hasLogresDog = state.sent && !isIncomplete && !refused) { onDogs(null) }
+                } else {
+                    MealList {
+                        Text(stringResource(R.string.no_dogs_here))
+                        LogreButton(stringResource(R.string.dogs), { onDogs(null) }, isLarge = true)
+                    }
                 }
             } else {
                 LoadingPage()
@@ -205,7 +204,8 @@ private fun Day(
             DogChips(state.dogs, shown.record.dog.id, actions::select)
         }
     }
-    StatusLine(status(state, shown), allStatuses(state, shown), Modifier.readAs(0f))
+    val isHappy = state.sent && state.current && messages.isEmpty && shown.isEveryMealGiven()
+    StatusLine(status(state, shown), allStatuses(state, shown), Modifier.readAs(0f), hasLogresDog = isHappy)
     MessageSign(
         messages,
         onSee = {
@@ -266,7 +266,7 @@ private fun MissingYesterday(
     shown: ShownDay,
     actions: TodayActions,
 ) {
-    val kept = remember(shown.record.dog.id, shown.date) { mutableSetOf<MealKey>() }
+    val kept = remember(shown.date) { mutableSetOf<MealKey>() }
     if (!shown.isNight) return
     val missing = shown.yesterday.filter { it.meal.status == MealStatus.NotLogged }.map { it.meal.key }
     kept += missing

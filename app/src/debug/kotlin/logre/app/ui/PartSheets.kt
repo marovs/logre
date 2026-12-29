@@ -243,6 +243,7 @@ private fun Lines() =
         Column(verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s)) {
             val statuses = sampleStatuses()
             for (status in statuses) StatusLine(status, statuses)
+            StatusLine(statuses.first(), statuses, hasLogresDog = true)
             val messages = sampleLineMessages()
             for (message in listOf(null) + messages) {
                 MessageLine(
