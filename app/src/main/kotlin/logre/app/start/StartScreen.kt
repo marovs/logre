@@ -32,6 +32,7 @@ import logre.app.ui.Field
 import logre.app.ui.Form
 import logre.app.ui.HiddenAmongRecentApps
 import logre.app.ui.Loading
+import logre.app.ui.LoadingPage
 import logre.domain.household.InviteCode
 import logre.domain.household.personName
 
@@ -57,7 +58,7 @@ fun StartScreen(
                     viewModel::readAgain,
                 )
             }
-        household == null -> Plain { Loading() }
+        household == null -> Plain { LoadingPage() }
         step == StartStep.JOIN -> JoinScreen(name, problem, isWorking, viewModel::join, viewModel::close)
         present != null -> key(present) { content(present) }
         step == StartStep.FOUND -> FoundScreen(name, problem, isWorking, viewModel::found, viewModel::close)

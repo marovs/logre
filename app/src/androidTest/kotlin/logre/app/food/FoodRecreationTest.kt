@@ -38,6 +38,7 @@ import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.today
 import logre.app.newSettings
+import logre.app.ui.LogreTheme
 import logre.app.waitUntilConfirmed
 import logre.app.waitingFor
 import logre.app.writtenAndRead
@@ -99,7 +100,7 @@ class FoodRecreationTest {
         }
         saved = SavedStateHandle()
         viewModel = newViewModel()
-        screen.setContent { FoodScreen(onBack = {}, onJoin = {}, viewModel) }
+        screen.setContent { LogreTheme { FoodScreen(onBack = {}, onJoin = {}, viewModel) } }
         viewModel.select("Bob")
         waitFor("Bob")
         waitFor(text(R.string.change_amount))

@@ -25,12 +25,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import logre.app.R
-import logre.app.ui.CardKind
 import logre.app.ui.DogChips
 import logre.app.ui.Failed
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreCard
 import logre.app.ui.LostAccess
+import logre.app.ui.Message
+import logre.app.ui.MessageKind
 import logre.app.ui.SyncLines
 import logre.app.ui.TitleBar
 import logre.app.ui.age
@@ -184,12 +185,14 @@ private fun ShownDog(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Question(
+    kind: MessageKind,
+    title: String,
     yes: String,
     no: String,
     onYes: () -> Unit,
     onNo: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
-) = LogreCard(kind = CardKind.ASKS) {
+) = Message(kind, title) {
     content()
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -207,6 +210,8 @@ private fun WeightQuestionCard(
     inUse: Weight?,
     actions: DogActions,
 ) = Question(
+    MessageKind.RED,
+    stringResource(R.string.weight_needs_answer),
     yes = stringResource(R.string.yes_use_it),
     no = stringResource(R.string.no_it_is_wrong),
     onYes = { actions.decide(dogId, asked.weight, use = true) },
@@ -228,6 +233,8 @@ private fun KeptCard(
     kept: KeptWeight,
     actions: DogActions,
 ) = Question(
+    MessageKind.RED,
+    stringResource(R.string.weight_needs_answer),
     yes = stringResource(R.string.yes_it_is_right),
     no = stringResource(R.string.no_it_is_wrong),
     onYes = actions::closeKept,
@@ -244,12 +251,13 @@ private fun AdultWeightCard(
     adultWeight: AdultWeight,
     actions: DogActions,
 ) = Question(
+    MessageKind.NEWS,
+    stringResource(R.string.adult_weight_question),
     yes = stringResource(R.string.still_right),
     no = stringResource(R.string.change),
     onYes = { actions.keepAdultWeight(record.dog.id) },
     onNo = { actions.startEditing(record.dog.id, reviewsAdultWeight = true) },
 ) {
-    Text(stringResource(R.string.adult_weight_question), style = MaterialTheme.typography.titleMedium)
     val savedOn = record.adultWeightSavedAt?.atZone(record.householdZone)?.toLocalDate()
     if (savedOn != null) Text(stringResource(R.string.adult_weight_now, kilos(adultWeight), day(savedOn)))
     for (question in questions) {

@@ -76,6 +76,7 @@
     <string name="weight_used_none">Ingen vekt brukes nå. Før var det %1$s.</string>
     <string name="weight_logged_not_used">Vekten er lagret, men brukes ikke.</string>
     <string name="weight_deleted">Vekten er slettet.</string>
+    <string name="weight_needs_answer">En veiing trenger svar</string>
     <string name="question_lower">%1$s er lavere enn %2$s, som fortsatt brukes. Vei hunden på nytt, og kontakt veterinær hvis den faktisk har gått ned. Skal %1$s brukes?</string>
     <string name="question_gain">%1$s er en uvanlig stor økning fra %2$s. Stemmer det? Frem til noen svarer, brukes %2$s.</string>
     <string name="question_first">%1$s er langt fra det som er forventet ut fra alder og voksenvekt. Stemmer det? Sjekk også fødselsdatoen og voksenvekten.</string>

@@ -24,6 +24,7 @@ import logre.app.R
 import logre.app.data.Member
 import logre.app.data.NewInvite
 import logre.app.data.Session
+import logre.app.ui.LogreTheme
 import logre.domain.household.InviteCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,7 +90,9 @@ class HouseholdContentTest {
     @Before
     fun setUp() =
         screen.setContent {
-            HouseholdContent(state, null, isWorking, removal, actions, onJoin = { calls += "join" }, onBack = {})
+            LogreTheme {
+                HouseholdContent(state, null, isWorking, removal, actions, onJoin = { calls += "join" }, onBack = {})
+            }
         }
 
     private fun text(

@@ -127,8 +127,7 @@ private fun NotLogged(
     card: CardActions,
     canLogNow: Boolean,
 ) {
-    val planned = shown.planned
-    if (planned != null) Foods(planned.foods) else NoAmounts(card.state.shown)
+    Amounts(shown.planned?.foods, card.state.shown)
     Text(stringResource(R.string.not_given_yet))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canLogNow) {
@@ -185,32 +184,33 @@ private fun Foods(foods: List<ServedFood>) {
     for (food in foods) Text(grams(food), style = MaterialTheme.typography.headlineSmall)
 }
 
-/** As high as the amounts, so that the meals stay where they are when the amounts come or go. */
+/** Keeps its height, so that the meals stay where they are when the amounts come or go. */
 @Composable
-private fun NoAmounts(day: ShownDay?) =
-    KeepsHeight(
-        alternatives = {
-            val parts =
-                day
-                    ?.plan
-                    ?.settings
-                    ?.foodMix
-                    ?.parts
-                    .orEmpty()
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Foods(
-                    parts.filter { it.percent > 0 }.mapNotNull { part ->
-                        day
-                            ?.record
-                            ?.foods
-                            ?.find { it.id == part.foodId }
-                            ?.run { ServedFood(id, name, 100, kcalPerKg) }
-                    },
-                )
-            }
-        },
-        contentAlignment = Alignment.CenterStart,
-    ) { Text(stringResource(R.string.no_amounts)) }
+private fun Amounts(
+    planned: List<ServedFood>?,
+    day: ShownDay?,
+) = KeepsHeight(
+    alternatives = {
+        NoAmounts()
+        FoodLines(day?.usualFoods().orEmpty())
+    },
+    contentAlignment = Alignment.CenterStart,
+) { if (planned == null) NoAmounts() else FoodLines(planned) }
+
+@Composable
+private fun NoAmounts() = Text(stringResource(R.string.no_amounts))
+
+@Composable
+private fun FoodLines(foods: List<ServedFood>) =
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Foods(foods) }
+
+/** The foods in the mix, with an amount that is only for measuring. */
+private fun ShownDay.usualFoods(): List<ServedFood> =
+    plan.settings.foodMix
+        ?.parts
+        .orEmpty()
+        .filter { it.percent > 0 }
+        .mapNotNull { part -> record.foods.find { it.id == part.foodId }?.run { ServedFood(id, name, 100, kcalPerKg) } }
 
 @Composable
 internal fun person(

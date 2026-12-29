@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.data.Session
+import logre.app.ui.LogreTheme
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
@@ -130,16 +131,18 @@ class DogContentTest {
     @Before
     fun setUp() =
         compose.setContent {
-            DogContent(
-                state = state,
-                refused = refused,
-                notice = notice,
-                kept = kept,
-                actions = actions,
-                onFood = { calls += "food $it" },
-                onJoin = { calls += "join" },
-                onBack = {},
-            )
+            LogreTheme {
+                DogContent(
+                    state = state,
+                    refused = refused,
+                    notice = notice,
+                    kept = kept,
+                    actions = actions,
+                    onFood = { calls += "food $it" },
+                    onJoin = { calls += "join" },
+                    onBack = {},
+                )
+            }
         }
 
     private fun text(
@@ -204,6 +207,7 @@ class DogContentTest {
     @Test
     fun aPuppysLossAsksForANewWeighingAndAVet() {
         state = ready(first, used, weight("low", 4_000, 1))
+        assertShown(text(R.string.weight_needs_answer))
         assertShown(text(R.string.question_lower, text(R.string.kilos, "4.0"), text(R.string.kilos, "4.3")))
         tap(R.string.yes_use_it)
         tap(R.string.no_it_is_wrong)
@@ -221,6 +225,7 @@ class DogContentTest {
         val question = text(R.string.kept_gain, text(R.string.kilos, "4.3"))
         kept = KeptWeight("dog", used, WeightOutcome.HELD_UNUSUAL_GAIN)
         assertShown(question)
+        assertShown(text(R.string.weight_needs_answer))
         tap(R.string.no_it_is_wrong)
         tap(R.string.yes_it_is_right)
         assertEquals(listOf("decide used false", "close kept"), calls)

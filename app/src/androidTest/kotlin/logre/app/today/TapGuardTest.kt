@@ -30,6 +30,7 @@ import logre.app.R
 import logre.app.Samples
 import logre.app.data.Unsaved
 import logre.app.recordingActions
+import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
 import logre.domain.dog.Activity
 import logre.domain.dog.Amount
@@ -75,16 +76,18 @@ class TapGuardTest {
 
     private fun show() {
         compose.setContent {
-            val real = LocalWindowInfo.current
-            isInFront = real.isWindowFocused
-            val window =
-                object : WindowInfo by real {
-                    override val isWindowFocused get() = seemsInFront ?: real.isWindowFocused
-                }
-            CompositionLocalProvider(
-                LocalMillisToReact provides millisToReact,
-                LocalWindowInfo provides window,
-            ) { Screen() }
+            LogreTheme {
+                val real = LocalWindowInfo.current
+                isInFront = real.isWindowFocused
+                val window =
+                    object : WindowInfo by real {
+                        override val isWindowFocused get() = seemsInFront ?: real.isWindowFocused
+                    }
+                CompositionLocalProvider(
+                    LocalMillisToReact provides millisToReact,
+                    LocalWindowInfo provides window,
+                ) { Screen() }
+            }
         }
         compose.waitUntil(10_000) { isInFront }
     }
