@@ -242,9 +242,22 @@ Ties go to the newest `createdAt`, then the ID.
 
 ### Making sure a log arrived
 
-1. The phone notes each log in a small local list before writing.
-2. A background job waits for a connection and for Firestore to send its queue.
-3. It then reads the document from the server and compares. A match clears the note. Otherwise Today says "Dinner 17:02 was not saved", with a button to try again.
+1. The phone notes each write in a small local list before writing: which documents and fields, and what they were before. What is stored together is one log.
+2. A background job waits for a connection and for Firestore to send its queue. An open app does the same at once.
+3. It then reads the documents from the server and compares. A match clears the note. Otherwise a bar at the bottom of every screen says "Not saved: Dinner 28 Dec 2026, given 17:02", with a way to try again.
+
+**What counts as a match.** `NotedWrite.isIn` in `:domain` compares only the fields that were written and changed something.
+- A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
+- A field that somebody has given a newer value since has not been lost. A field that this phone has written again no longer counts for the first write.
+- When it can't be told whether a write was refused or changed back, the app says that it wasn't saved. Asking once too often is better than losing a log in silence.
+
+**Trying again** is a transaction, so it is stored once or not at all. It gives up, and says so, when
+- the document has been changed since, or your own entry for a log in a meal
+- somebody has changed another weight, for a weight, or a setting of the same kind, for a setting. The food depends on them, so the person has to look first
+
+Lost logs that it builds on go first, such as the meal behind a note about leftovers. Weights and settings are stamped with the new time, so that Today tells the others about changed food. When the dog was weighed or fed stays as it was.
+
+**When this phone was removed.** Only the server's own record of the member, with the status `removed`, counts as proof. A refusal, a full disk, no connection or a lost sign-in never does. The logs are then marked as lost, and Firestore's copy is cleared the next time the app starts, because Firestore can't clear it while in use. Nothing is cleared while a log is still waiting. The list of lost logs stays until the person removes them from it, and they can be sent if the phone is let back in.
 
 ### When the phone may be behind
 

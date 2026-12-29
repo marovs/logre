@@ -250,6 +250,14 @@ private enum class PartEaten(
     NOTHING(0, R.string.ate_nothing),
 }
 
+/** Null means all of it. */
+@Composable
+internal fun eaten(percent: Int?): String {
+    val part = PartEaten.entries.find { it.percent == percent }
+    val howMuch = if (part == null) stringResource(R.string.ate_percent, percent ?: 0) else stringResource(part.text)
+    return stringResource(R.string.eaten, howMuch)
+}
+
 @Composable
 private fun Eaten(
     entry: MealEntry,
@@ -257,13 +265,7 @@ private fun Eaten(
 ) = Box {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     val percent = entry.eatenPercent
-    val part = PartEaten.entries.find { it.percent == percent }
-    val text =
-        when {
-            percent == null -> stringResource(R.string.how_much_eaten)
-            part != null -> stringResource(R.string.eaten, stringResource(part.text))
-            else -> stringResource(R.string.eaten, stringResource(R.string.ate_percent, percent))
-        }
+    val text = if (percent == null) stringResource(R.string.how_much_eaten) else eaten(percent)
     TextButton(onClick = { isOpen = true }) { Text(text) }
     DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
         for (option in PartEaten.entries) {

@@ -64,8 +64,7 @@ class TwoPhonesDogTest {
         val session: Session,
     ) {
         /** Each change is stamped with the time it is about, so that the order does not depend on the test's speed. */
-        fun dogs(at: Instant = Instant.now()) =
-            FirestoreDogRepository(phone.firestore, Clock.fixed(at, session.timeZone))
+        fun dogs(at: Instant = Instant.now()) = phone.dogs(Clock.fixed(at, session.timeZone))
 
         @OptIn(ExperimentalCoroutinesApi::class)
         private fun records() =

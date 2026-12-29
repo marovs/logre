@@ -50,8 +50,8 @@ class TwoPhonesFeedingTest {
         val session: Session,
     ) {
         val today: LocalDate = clock.today(session)
-        val dogs = FirestoreDogRepository(phone.firestore, clock)
-        val meals = FirestoreMealRepository(phone.firestore, clock)
+        val dogs = phone.dogs(clock)
+        val meals = phone.meals(clock)
 
         private fun day() =
             combine(
@@ -93,7 +93,7 @@ class TwoPhonesFeedingTest {
                 val bo = phones.start()
                 val session = FirestoreSessions(ann.auth, ann.firestore, newSettings(), clock).open()
                 Admin.setMember(session.householdId, bo.uid, "active")
-                ann.firestore.store(session, Samples.puppy(clock.today(session), session.timeZone))
+                ann.store(session, Samples.puppy(clock.today(session), session.timeZone))
                 block(Side(ann, session), Side(bo, session.copy(uid = bo.uid)))
             }
         }

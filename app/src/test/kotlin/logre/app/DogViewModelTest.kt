@@ -193,19 +193,22 @@ class DogViewModelTest {
         }
 
     @Test
-    fun `a refused change is told and leaves no question behind`() =
+    fun `a change that failed leaves no question behind, and is told here only if it was never noted`() =
         runTest {
-            val viewModel = open()
-            viewModel.add()
-            pass(7)
-            dogs.server = CompletableDeferred()
-            viewModel.log(viewModel.id(), WeightDraft("3,8", date()))
-            runCurrent()
-            assertNotNull(viewModel.notice.value)
-            dogs.server.completeExceptionally(RefusedException())
-            runCurrent()
-            assertTrue(viewModel.refused.value)
-            assertNull(viewModel.notice.value)
+            for ((error, isTold) in listOf(RefusedException() to false, NotNotedException() to true)) {
+                val viewModel = open()
+                viewModel.add()
+                pass(7)
+                dogs.server = CompletableDeferred()
+                viewModel.log(viewModel.id(), WeightDraft("3,8", date()))
+                runCurrent()
+                assertNotNull(viewModel.notice.value)
+                dogs.server.completeExceptionally(error)
+                runCurrent()
+                assertEquals(isTold, viewModel.refused.value)
+                assertNull(viewModel.notice.value)
+                dogs.server = CompletableDeferred(Unit)
+            }
         }
 
     @Test

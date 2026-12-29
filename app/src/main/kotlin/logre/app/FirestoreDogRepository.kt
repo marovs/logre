@@ -1,14 +1,10 @@
 package logre.app
 
-import com.google.firebase.FirebaseException
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.tasks.await
 import logre.domain.Dog
 import logre.domain.DogChange
 import logre.domain.DogRecord
@@ -24,7 +20,10 @@ import java.time.Clock
 class FirestoreDogRepository(
     private val firestore: FirebaseFirestore,
     private val clock: Clock,
+    private val writes: NotedWrites,
 ) : DogRepository {
+    private fun <T> Flow<Observed<T>>.untilConfirmed(session: Session) = with(writes) { untilConfirmed(session) }
+
     private fun dogs(session: Session) = firestore.collection("households/${session.householdId}/dogs")
 
     private fun weights(
@@ -43,7 +42,7 @@ class FirestoreDogRepository(
     ) = dogs(session).document(dogId).collection("foods")
 
     override fun observeDogs(session: Session): Flow<Observed<List<Dog>>> =
-        dogs(session).observe(read = ::dogFrom).map { read ->
+        dogs(session).observe(read = ::dogFrom).untilConfirmed(session).map { read ->
             Observed(
                 value = read.value.filterNot { it.deleted }.sortedWith(compareBy({ it.createdAt }, { it.id })),
                 sent = read.sent,
@@ -81,13 +80,13 @@ class FirestoreDogRepository(
         dog: Dog,
         settings: List<SettingValue>,
         weight: Weight,
-    ) = write { now ->
+    ) = write(session) { now ->
         val stamps = stamps(session, now)
-        set(dogs(session).document(dog.id), (dog.fields() + stamps).withoutNulls())
+        create(dogs(session).document(dog.id), dog.fields() + stamps)
         settings.forEach { addSetting(session, dog.id, it, now) }
-        set(
+        create(
             weights(session, dog.id).document(weight.id),
-            (weight.fields(session.uid, now) + stamps).withoutNulls(),
+            weight.fields(session.uid, now) + stamps,
         )
     }
 
@@ -97,9 +96,9 @@ class FirestoreDogRepository(
     ) {
         val fields = changedFields(change.before.fields(), change.after.fields())
         if (fields.isEmpty() && change.settings.isEmpty()) return
-        write { now ->
+        write(session) { now ->
             val dog = dogs(session).document(change.after.id)
-            if (fields.isNotEmpty()) update(dog, fields + restamps(session, now))
+            if (fields.isNotEmpty()) change(dog, fields + restamps(session, now))
             change.settings.forEach { addSetting(session, change.after.id, it, now) }
         }
     }
@@ -110,10 +109,10 @@ class FirestoreDogRepository(
         change: WeightChange,
     ) {
         if (change.changesNothing) return
-        write { now -> put(session, dogId, change, now) }
+        write(session) { now -> put(session, dogId, change, now) }
     }
 
-    private fun WriteBatch.put(
+    private fun Writes.put(
         session: Session,
         dogId: String,
         change: WeightChange,
@@ -123,16 +122,16 @@ class FirestoreDogRepository(
         val after = change.after.fields(session.uid, now)
         val before = change.before
         if (before == null) {
-            set(weights.document(change.after.id), (after + stamps(session, now)).withoutNulls())
+            create(weights.document(change.after.id), after + stamps(session, now))
         } else {
-            update(
+            change(
                 weights.document(before.id),
                 changedFields(before.fields(session.uid, now), after) + restamps(session, now),
             )
         }
         change.confirm?.let { kept ->
             val yes = checkNotNull(kept.decided(true).decision).fields(session.uid, now)
-            update(weights.document(kept.id), mapOf("decision" to yes) + restamps(session, now))
+            change(weights.document(kept.id), mapOf("decision" to yes) + restamps(session, now))
         }
     }
 
@@ -140,7 +139,7 @@ class FirestoreDogRepository(
         session: Session,
         dogId: String,
         value: SettingValue,
-    ) = write { now -> addSetting(session, dogId, value, now) }
+    ) = write(session) { now -> addSetting(session, dogId, value, now) }
 
     override suspend fun change(
         session: Session,
@@ -149,9 +148,9 @@ class FirestoreDogRepository(
         after: Setting,
     ) {
         if (before.deletedAt == after.deletedAt) return
-        write { now ->
-            val deletedAt = if (after.deletedAt == null) FieldValue.delete() else now
-            update(
+        write(session) { now ->
+            val deletedAt = if (after.deletedAt == null) null else now
+            change(
                 settings(session, dogId).document(after.id),
                 mapOf("deletedAt" to deletedAt) + restamps(session, now),
             )
@@ -166,37 +165,32 @@ class FirestoreDogRepository(
         mix: FoodMix?,
     ) {
         val food = foods(session, dogId).document(after.id)
-        write { now ->
+        write(session) { now ->
             if (before == null) {
-                set(food, (after.fields(now) + stamps(session, now)).withoutNulls())
+                create(food, after.fields(now) + stamps(session, now))
             } else {
-                update(food, changedFields(before.fields(now), after.fields(now)) + restamps(session, now))
+                change(food, changedFields(before.fields(now), after.fields(now)) + restamps(session, now))
             }
             if (mix != null) addSetting(session, dogId, mix, now)
         }
     }
 
-    private fun WriteBatch.addSetting(
+    private fun Writes.addSetting(
         session: Session,
         dogId: String,
         value: SettingValue,
         now: Timestamp,
     ) {
-        set(
+        create(
             settings(session, dogId).document(),
             value.fields() + mapOf("effectiveFrom" to now) + stamps(session, now),
         )
     }
 
-    private suspend fun write(fill: WriteBatch.(Timestamp) -> Unit) {
-        val batch = firestore.batch()
-        batch.fill(Timestamp(clock.instant()))
-        try {
-            batch.commit().await()
-        } catch (e: FirebaseException) {
-            throw RefusedException(e)
-        }
-    }
+    private suspend fun write(
+        session: Session,
+        fill: Writes.(Timestamp) -> Unit,
+    ) = writes.write(session) { fill(Timestamp(clock.instant())) }
 
     private fun restamps(
         session: Session,
@@ -207,6 +201,4 @@ class FirestoreDogRepository(
         session: Session,
         now: Timestamp,
     ): Map<String, Any> = restamps(session, now) + mapOf("createdBy" to session.uid, "createdAt" to now)
-
-    private fun Map<String, Any?>.withoutNulls() = filterValues { it != null }
 }

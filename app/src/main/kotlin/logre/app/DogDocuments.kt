@@ -1,7 +1,6 @@
 package logre.app
 
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.FieldValue
 import logre.domain.Activity
 import logre.domain.AdultWeight
 import logre.domain.Amount
@@ -245,15 +244,11 @@ internal fun WeightDecision.fields(
     now: Timestamp,
 ) = mapOf("use" to use, "grams" to grams, "by" to uid, "at" to now)
 
-/** Only what differs, so that another person's change of something else survives. */
+/** Only what differs, so that another person's change of something else survives. Null removes a field. */
 internal fun changedFields(
     before: Map<String, Any?>,
     after: Map<String, Any?>,
-): Map<String, Any> =
-    after
-        .filter { (key, value) ->
-            value != before[key]
-        }.mapValues { it.value ?: FieldValue.delete() }
+): Map<String, Any?> = after.filter { (key, value) -> value != before[key] }
 
 private val sexes = mapOf(Sex.FEMALE to "female", Sex.MALE to "male")
 private val activities =

@@ -385,16 +385,22 @@ class DogViewModel(
         viewModelScope.launch {
             try {
                 write()
-            } catch (_: RefusedException) {
+            } catch (_: NotNotedException) {
                 tellNotSaved()
+            } catch (_: RefusedException) {
+                closeNotices()
             }
         }
     }
 
     private fun tellNotSaved() {
-        lastNotice.value = null
-        keptWeight.value = null
+        closeNotices()
         lastChangeRefused.value = true
+    }
+
+    private fun closeNotices() {
+        closeNotice()
+        closeKept()
     }
 
     companion object {

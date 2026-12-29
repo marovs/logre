@@ -8,24 +8,41 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
+import logre.domain.DogRecord
 import org.junit.Assert.assertEquals
 import org.junit.rules.ExternalResource
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
+import java.time.Clock
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
 
-/** A separate Firebase client with its own identity and cache, like a second phone. */
+/** A separate Firebase client with its own identity, cache and list of unsaved logs, like a second phone. */
 class Phone(
     val auth: FirebaseAuth,
     val firestore: FirebaseFirestore,
+    val saved: SavedLogs = SavedLogs(newSettings()),
+    val localCopy: LocalCopy = LocalCopy(newFile("marker")),
 ) {
     val uid: String get() = checkNotNull(auth.uid)
+    var timesAskedToConfirm = 0
+        private set
+    val writes = NotedWrites(auth, firestore, saved, localCopy, Clock.systemUTC()) { timesAskedToConfirm++ }
+
+    fun dogs(clock: Clock = Clock.systemUTC()) = FirestoreDogRepository(firestore, clock, writes)
+
+    fun meals(clock: Clock = Clock.systemUTC()) = FirestoreMealRepository(firestore, clock, writes)
+
+    suspend fun store(
+        session: Session,
+        record: DogRecord,
+    ) = firestore.store(session, record, writes)
 }
 
 /** Shuts the phones down after each test. Android allows an app 100 network callbacks, and every phone holds some. */
@@ -40,13 +57,25 @@ class Phones : ExternalResource() {
 
     suspend fun start(): Phone = create().also { it.auth.signInAnonymously().await() }
 
+    /** Like Android ending the app: what was waiting for an answer never gets one. */
+    suspend fun restart(phone: Phone): Phone {
+        phone.firestore.terminate().await()
+        val firestore = FirebaseFirestore.getInstance(phone.firestore.app)
+        firestore.useEmulator(Backend.HOST, Backend.FIRESTORE_PORT)
+        open -= phone
+        return Phone(phone.auth, firestore, phone.saved, phone.localCopy).also { open += it }
+    }
+
     override fun after() = runBlocking { for (phone in open) phone.firestore.terminate().await() }
 }
 
-fun newSettings(): DataStore<Preferences> {
-    val folder = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
-    return PreferenceDataStoreFactory.create { folder.resolve("${UUID.randomUUID()}.preferences_pb") }
-}
+fun newFile(type: String): File =
+    InstrumentationRegistry
+        .getInstrumentation()
+        .targetContext.cacheDir
+        .resolve("${UUID.randomUUID()}.$type")
+
+fun newSettings(): DataStore<Preferences> = PreferenceDataStoreFactory.create { newFile("preferences_pb") }
 
 /**
  * Makes a port that was dead come alive, like a phone that gets its connection back. Held, it lets nothing through yet.

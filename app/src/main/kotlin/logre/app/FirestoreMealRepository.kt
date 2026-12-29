@@ -1,14 +1,9 @@
 package logre.app
 
-import com.google.android.gms.tasks.Task
-import com.google.firebase.FirebaseException
 import com.google.firebase.Timestamp
-import com.google.firebase.firestore.FieldPath
-import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.tasks.await
+import logre.domain.FieldPath
 import logre.domain.Meal
 import logre.domain.MealEntry
 import logre.domain.MealKey
@@ -19,6 +14,7 @@ import java.time.LocalDate
 class FirestoreMealRepository(
     private val firestore: FirebaseFirestore,
     private val clock: Clock,
+    private val writes: NotedWrites,
 ) : MealRepository {
     private fun meals(
         session: Session,
@@ -30,8 +26,11 @@ class FirestoreMealRepository(
         dogId: String,
         from: LocalDate,
     ): Flow<Observed<List<Meal>>> =
-        meals(session, dogId).whereGreaterThanOrEqualTo("date", from.toString()).observe { _, stored ->
-            mealFrom(stored)
+        with(writes) {
+            meals(session, dogId)
+                .whereGreaterThanOrEqualTo("date", from.toString())
+                .observe { _, stored -> mealFrom(stored) }
+                .untilConfirmed(session)
         }
 
     override suspend fun log(
@@ -41,18 +40,18 @@ class FirestoreMealRepository(
         entry: MealEntry,
     ) {
         val now = Timestamp(clock.instant())
-        val data =
-            mapOf(
-                "date" to key.date.toString(),
-                "slotId" to key.slotId,
-                "updatedBy" to session.uid,
-                "updatedAt" to now,
-                "entries" to mapOf(session.uid to entry.fields(now).filterValues { it != null }),
+        writes.write(session) {
+            createOrReplace(
+                meals(session, dogId).document(key.id),
+                mapOf(
+                    listOf("date") to key.date.toString(),
+                    listOf("slotId") to key.slotId,
+                    listOf("updatedBy") to session.uid,
+                    listOf("updatedAt") to now,
+                    listOf("entries", session.uid) to entry.fields(now).filterValues { it != null },
+                ),
             )
-        val fields =
-            listOf("date", "slotId", "updatedBy", "updatedAt").map { FieldPath.of(it) } +
-                FieldPath.of("entries", session.uid)
-        meals(session, dogId).document(key.id).set(data, SetOptions.mergeFieldPaths(fields)).orRefused()
+        }
     }
 
     override suspend fun correct(
@@ -65,7 +64,7 @@ class FirestoreMealRepository(
         val now = Timestamp(clock.instant())
         val changes = changedFields(before.fields(now), after.fields(now))
         if (changes.isEmpty()) return
-        update(session, dogId, key, now, changes.mapKeys { (field, _) -> FieldPath.of("entries", before.key, field) })
+        update(session, dogId, key, now, changes.mapKeys { (field, _) -> listOf("entries", before.key, field) })
     }
 
     override suspend fun answer(
@@ -74,8 +73,8 @@ class FirestoreMealRepository(
         key: MealKey,
         resolution: Resolution?,
     ) {
-        val answer = resolution?.fields() ?: FieldValue.delete()
-        update(session, dogId, key, Timestamp(clock.instant()), mapOf(FieldPath.of("resolution") to answer))
+        val answer = mapOf(listOf("resolution") to resolution?.fields())
+        update(session, dogId, key, Timestamp(clock.instant()), answer)
     }
 
     private suspend fun update(
@@ -83,20 +82,9 @@ class FirestoreMealRepository(
         dogId: String,
         key: MealKey,
         now: Timestamp,
-        changes: Map<FieldPath, Any>,
-    ) {
-        val all = changes + (FieldPath.of("updatedAt") to now)
-        meals(session, dogId)
-            .document(key.id)
-            .update(FieldPath.of("updatedBy"), session.uid, *all.flatMap { it.toPair().toList() }.toTypedArray())
-            .orRefused()
-    }
-
-    private suspend fun Task<Void>.orRefused() {
-        try {
-            await()
-        } catch (e: FirebaseException) {
-            throw RefusedException(e)
-        }
+        changes: Map<FieldPath, Any?>,
+    ) = writes.write(session) {
+        val stamps = mapOf(listOf("updatedBy") to session.uid, listOf("updatedAt") to now)
+        changeWithin(meals(session, dogId).document(key.id), changes + stamps)
     }
 }

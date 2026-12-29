@@ -4,19 +4,45 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import logre.domain.UnsavedLogs
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            LogreTheme { Logre() }
+            LogreTheme { WithUnsaved((application as LogreApplication).writes) { Logre() } }
         }
     }
+
+    override fun onStart() {
+        super.onStart()
+        (application as LogreApplication).writes.resume()
+    }
+}
+
+/** Around every screen, so that nobody misses that a log was lost. */
+@Composable
+private fun WithUnsaved(
+    logs: LogKeeper,
+    screen: @Composable () -> Unit,
+) = Column {
+    val unsaved by remember(logs) { logs.observe() }.collectAsStateWithLifecycle(UnsavedLogs())
+    val taken = if (unsaved.told.isEmpty()) WindowInsets() else WindowInsets.navigationBars
+    Box(Modifier.weight(1f).consumeWindowInsets(taken)) { screen() }
+    UnsavedBar(unsaved, logs::tryAgain, logs::forget)
 }
 
 private enum class Screen { TODAY, DOGS, FOOD_FROM_TODAY, FOOD_FROM_DOGS }

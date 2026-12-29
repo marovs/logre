@@ -150,7 +150,7 @@ private fun BeforeAndAfter(
 private fun foods(foods: List<ServedFood>): String = foods.map { grams(it) }.joinToString()
 
 @Composable
-private fun described(setting: Setting): String {
+internal fun described(setting: Setting): String {
     val text =
         when (val value = setting.value) {
             is Amount -> amount(value)
@@ -159,7 +159,7 @@ private fun described(setting: Setting): String {
             is LifeStage.Adult -> stringResource(R.string.change_adult, kilos(value.targetGrams))
             is AdultWeight -> stringResource(R.string.change_adult_weight, kilos(value))
             is TreatShare -> stringResource(R.string.change_treats, value.percent)
-            is MealSlots -> stringResource(R.string.change_meals)
+            is MealSlots -> stringResource(R.string.meals)
         }
     return if (setting.deletedAt == null) text else stringResource(R.string.undone_change, text)
 }

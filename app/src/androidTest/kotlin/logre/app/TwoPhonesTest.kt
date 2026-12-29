@@ -34,8 +34,6 @@ class TwoPhonesTest {
     private suspend fun foundHousehold(phone: Phone) =
         FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).open()
 
-    private fun Phone.meals() = FirestoreMealRepository(firestore, clock)
-
     private suspend fun Phone.log(
         session: Session,
         grams: Int = 60,

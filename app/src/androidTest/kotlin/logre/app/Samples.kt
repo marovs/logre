@@ -80,8 +80,9 @@ object Samples {
 suspend fun FirebaseFirestore.store(
     session: Session,
     record: DogRecord,
+    writes: NotedWrites,
 ) {
-    val dogs = FirestoreDogRepository(this, Clock.fixed(record.dog.createdAt, session.timeZone))
+    val dogs = FirestoreDogRepository(this, Clock.fixed(record.dog.createdAt, session.timeZone), writes)
     dogs.add(session, record.dog, record.settings.map { it.value }, record.weights.single())
     for (food in record.foods) dogs.saveFood(session, record.dog.id, before = null, after = food)
 }

@@ -71,7 +71,7 @@ class TodayRecreationTest {
             }
         return TodayViewModel(
             sessions = sessions,
-            dogs = FirestoreDogRepository(phone.firestore, clock),
+            dogs = phone.dogs(clock),
             meals = meals(),
             members = FirestoreMemberRepository(phone.firestore),
             closedNotices = noNotices,
@@ -80,7 +80,7 @@ class TodayRecreationTest {
         )
     }
 
-    private fun meals() = FirestoreMealRepository(phone.firestore, clock)
+    private fun meals() = phone.meals(clock)
 
     private fun stored(date: LocalDate = today): List<Meal> =
         waiting { meals().observe(session, "Test", date).first { it.current && it.sent }.value }
@@ -91,7 +91,7 @@ class TodayRecreationTest {
             phone = phones.start()
             session = FirestoreSessions(phone.auth, phone.firestore, newSettings(), Clock.systemUTC()).open()
             today = Clock.systemUTC().today(session)
-            phone.firestore.store(session, Samples.puppy(today.minusDays(3), session.timeZone))
+            phone.store(session, Samples.puppy(today.minusDays(3), session.timeZone))
         }
     }
 
@@ -139,7 +139,7 @@ class TodayRecreationTest {
         waiting {
             Admin.setMember(session.householdId, bo.uid, "active")
             val entry = MealEntry(bo.uid, bo.uid, MealEntry.State.GIVEN, clock.instant())
-            FirestoreMealRepository(bo.firestore, clock).log(session.copy(uid = bo.uid), "Test", key, entry)
+            bo.meals(clock).log(session.copy(uid = bo.uid), "Test", key, entry)
         }
         endTheProcess()
         waitFor(text(R.string.already_logged))
