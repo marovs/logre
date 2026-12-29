@@ -17,6 +17,9 @@ if [[ -n ${ANDROID_SHARD:-} ]]; then
   limit=8m
   runner=android.testInstrumentationRunnerArguments
   args=("-P$runner.numShards=$parts" "-P$runner.shardIndex=$((part - 1))")
+  # Otherwise the emulator's own apps can put "isn't responding" in front of every test.
+  adb shell settings put global hide_error_dialogs 1
+  adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null
   results=app/build/shard
   rm -rf "$results" app/build/outputs/androidTest-results/connected
   mkdir -p "$results"

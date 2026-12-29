@@ -498,7 +498,8 @@ class UnsavedLogsTest {
         test { _, bo ->
             bo.become("removed")
             val folder = newFile("folder")
-            val full = Phone(bo.phone.auth, bo.phone.firestore, bo.phone.saved, LocalCopy(folder.resolve("marker")))
+            val copy = LocalCopy(folder.resolve("marker"), bo.phone.contacts)
+            val full = Phone(bo.phone.auth, bo.phone.firestore, bo.phone.saved, localCopy = copy)
             assertFalse(full.writes.isRemoved(bo.session))
             assertTrue(bo.all().removedFrom.isEmpty())
             assertTrue(folder.mkdir())

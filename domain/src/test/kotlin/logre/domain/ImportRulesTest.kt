@@ -13,6 +13,7 @@ class ImportRulesTest {
             "meal" to setOf("dog", "food"),
             "household" to setOf("dog"),
             "unsaved" to emptySet(),
+            "contact" to emptySet(),
         )
 
     @Test

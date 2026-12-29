@@ -84,6 +84,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 | `logre.domain.meal` | Meals and logs | `dog`, `food` |
 | `logre.domain.household` | Invites | `dog` |
 | `logre.domain.unsaved` | Writes that may be lost | nothing |
+| `logre.domain.contact` | Whether a page is up to date, and since when not | nothing |
 
 - A part never uses another part. What two of them need goes to `ui`, `data` or `:domain`.
 - `ImportRulesTest` in each module fails when this is broken. Change the table and the test together.
@@ -121,7 +122,8 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `foodJustBefore` in `EarlierFood.kt` is the only place that works out what the dog got before a change. It answers null when that isn't stored. Never guess instead.
 - Every write goes through `NotedWrites`, which notes it in `SavedLogs` first and keeps the note until the document has been read back. A meal that can't be noted is kept there too (`keepUnwritten`), so `LogKeeper` is the only place that says a meal wasn't saved. `UnsavedLog.kt` in `:domain` decides whether a write arrived and whether it may be sent again. `OnlyNotedWritesTest` fails if a class writes around it. Transactions may, because they fail offline instead of queueing.
 - The phone's own copy includes changes that the server may refuse, so what it says is never proof of what the server had. `NotedWrite.earlier` holds the states the server may still be in.
-- `HouseholdAccess` is the only place that says this phone was removed. `LocalCopy` clears Firestore's cache on the strength of it, before Firestore is used in the next start.
+- `ContactWatch` in `:domain` is the only place that decides whether Today is up to date. `Contacts.follow` feeds it, saves the time through `SavedContacts`, and reads everything again when the phone has slept. A new read that Today is built from must count in `TodayState.Ready.current`.
+- `HouseholdAccess` is the only place that says this phone was removed. `LocalCopy` clears the times of last contact and then Firestore's cache on the strength of it, before Firestore is used in the next start.
 - Everything saved for a restart goes through `savedValue` or `rememberSaved`. They drop state from another version of the app instead of crashing.
 
 ## Easy to get wrong
@@ -132,6 +134,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - Food, mix or meals missing from the phone may still be on the server. Never ask for them to be entered while the read is not current.
 - `Settings.mealSlots` are the meals as they were when the household's day began. `savedMealSlots` are the newest. The first ones apply at once.
 - Offline, a cached meal can look like nobody fed the dog. Show when it wasn't read from the server.
+- Firestore says `isFromCache = false` for up to a minute after a connection has died, and after the phone has slept. Never use the time now as the time of last contact. `ContactWatch.NOTICED_WITHIN` allows for it.
 - `waitForPendingWrites` also succeeds when the server refuses the write. `TwoPhonesTest` proves it.
 - Nothing that comes and goes while the app is open may move the meals. Otherwise a person logs the wrong meal. A new message on Today goes in `MessageList`, under the meals, and is counted in `Messages`, so that `MessageSign` at the top tells about it. The sign and `SyncLines` always take the same space. `StillMealsTest` compares where the buttons are.
 - Some things still move the meals or change their buttons, such as a log from another phone. A card in the list on Today, and a form or dialog that opens from it, therefore needs `ignoresTapsForOthers`. It drops taps for a moment after what it guards has appeared, moved or changed. Give it everything that decides which buttons there are. Clicks from a test rule never meet it, because they carry the clock of the test. Use real touches as in `TapGuardTest`.
