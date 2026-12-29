@@ -1,6 +1,5 @@
 package logre.app.dog
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -36,6 +35,8 @@ import logre.app.ui.TitleBar
 import logre.app.ui.age
 import logre.app.ui.day
 import logre.app.ui.kilos
+import logre.app.ui.rememberPageScroll
+import logre.domain.contact.Contact
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.DogRecord
@@ -50,7 +51,6 @@ import logre.domain.dog.question
 
 @Composable
 fun DogScreen(
-    onBack: () -> Unit,
     onFood: (String) -> Unit,
     onJoin: () -> Unit,
     viewModel: DogViewModel,
@@ -62,8 +62,7 @@ fun DogScreen(
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
     if (open == null || state is DogState.AccessLost) {
-        BackHandler(onBack = onBack)
-        DogContent(state, refused, notice, kept, viewModel, onFood, onJoin, onBack)
+        DogContent(state, refused, notice, kept, viewModel, onFood, onJoin)
     } else {
         val ready = state as? DogState.Ready
         val now = ready?.expected?.takeIf { it.dog.id == open.before?.dog?.id }
@@ -84,12 +83,16 @@ fun DogContent(
     actions: DogActions,
     onFood: (String) -> Unit,
     onJoin: () -> Unit,
-    onBack: () -> Unit,
 ) {
     val shown = (state as? DogState.Ready)?.shown
-    Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack) }) { padding ->
+    val ready = state as? DogState.Ready
+    val asks = shown?.review?.question != null || kept != null || ready?.adultWeightQuestions?.isNotEmpty() == true
+    val isUnsure = ready?.incomplete == true || ready?.contact is Contact.NotUpToDate
+    val scroll = rememberPageScroll(warns = refused || isUnsure || ready?.missingSettings != null || asks)
+    Scaffold(topBar = { TitleBar(shown?.dog?.name ?: stringResource(R.string.dogs), onBack = null) }) { padding ->
         PageWithContact(
             Modifier.padding(padding),
+            scroll,
             line = { if (state is DogState.Ready) Line(state) },
         ) {
             if (refused) Text(stringResource(R.string.dog_not_saved), color = MaterialTheme.colorScheme.error)

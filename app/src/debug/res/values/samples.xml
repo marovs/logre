@@ -45,5 +45,6 @@
     <string name="sample_half_eaten">About half</string>
     <string name="sample_none_eaten">Nothing</string>
     <string name="sample_meal">Which meal?</string>
+    <string name="sample_long_title">Join a household with a code</string>
     <string name="sample_date">Today, 28 Dec</string>
 </resources>

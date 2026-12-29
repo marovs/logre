@@ -147,9 +147,9 @@ internal class LeavingTest(
     @Composable
     private fun Screen() =
         when (place) {
-            Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT -> DogScreen({}, {}, {}, dog)
+            Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT -> DogScreen({}, {}, dog)
             Place.NEW_FOOD, Place.FOOD, Place.SHARES, Place.MEALS, Place.AMOUNT -> FoodScreen({}, {}, food)
-            Place.NEW_MEAL, Place.MEAL, Place.ADULT -> TodayScreen({}, {}, {}, {}, day)
+            Place.NEW_MEAL, Place.MEAL, Place.ADULT -> TodayScreen({}, {}, {}, day)
         }
 
     private fun shownMeal() = checkNotNull((day.state.value as TodayState.Ready).shown).meals.first()

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -131,11 +130,12 @@ internal fun ContactLine(
 @Composable
 internal fun PageWithContact(
     modifier: Modifier,
+    scroll: PageScroll,
     line: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
-) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+) = Column(modifier.fillMaxSize().verticalScroll(scroll.state)) {
     line()
-    GuardedColumn(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), content)
+    GuardedColumn(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(16.dp), scroll, content)
 }
 
 /** The time, with the day when it isn't today. */

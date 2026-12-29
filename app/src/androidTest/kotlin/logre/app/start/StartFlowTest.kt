@@ -85,6 +85,11 @@ class StartFlowTest {
         @StringRes id: Int,
     ) = compose.onNodeWithText(text(id)).performScrollTo().performClick()
 
+    /** At the bottom of the form, outside what scrolls. */
+    private fun save(
+        @StringRes id: Int,
+    ) = compose.onNodeWithText(text(id)).performClick()
+
     private fun type(
         @StringRes label: Int,
         value: String,
@@ -93,10 +98,10 @@ class StartFlowTest {
     @Test
     fun aHouseholdIsFoundedUnderYourOwnName() {
         tap(R.string.found_household)
-        tap(R.string.found_now)
+        save(R.string.found_now)
         waitFor(text(R.string.name_problem))
         type(R.string.your_name, "Ann")
-        tap(R.string.found_now)
+        save(R.string.found_now)
         waitFor("In ")
         val session = waiting { FirestoreSessions(phone.auth, phone.firestore, settings, clock).open() }
         val members =
@@ -115,18 +120,18 @@ class StartFlowTest {
         tap(R.string.join_household)
         type(R.string.invite_code, "123")
         type(R.string.your_name, "Bo")
-        tap(R.string.join_now)
+        save(R.string.join_now)
         waitFor(text(R.string.invite_code_problem))
 
         type(R.string.invite_code, InviteCode.new().grouped)
-        tap(R.string.join_now)
+        save(R.string.join_now)
         waitFor(text(R.string.join_wrong_code))
 
         type(R.string.invite_code, code.grouped.lowercase())
         endTheProcess()
         waitFor(text(R.string.join_now))
         compose.onAllNodesWithText("Bo").assertCountEquals(1)
-        tap(R.string.join_now)
+        save(R.string.join_now)
         waitFor(text(R.string.joined))
         endTheProcess()
         waitFor(text(R.string.joined))

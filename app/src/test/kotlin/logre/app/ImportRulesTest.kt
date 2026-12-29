@@ -76,6 +76,6 @@ class ImportRulesTest {
     @Test
     fun `the check sees the code`() {
         assertTrue(parts.containsAll(setOf("", "ui", "data", "today")))
-        assertTrue(sources.first { it.name == "main: MainActivity.kt" }.used().contains("today"))
+        assertTrue(sources.first { it.name == "main: Logre.kt" }.used().contains("today"))
     }
 }

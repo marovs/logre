@@ -43,5 +43,6 @@
     <string name="sample_half_eaten">Omtrent halvparten</string>
     <string name="sample_none_eaten">Ingenting</string>
     <string name="sample_meal">Hvilket måltid?</string>
+    <string name="sample_long_title">Bli med i en husstand med kode</string>
     <string name="sample_date">I dag, 28. des.</string>
 </resources>

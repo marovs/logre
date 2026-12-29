@@ -116,7 +116,7 @@ class TodayRecreationTest {
         clock = Clock.fixed(today.atTime(time).atZone(session.timeZone).toInstant(), session.timeZone)
         saved = SavedStateHandle()
         viewModel = newViewModel()
-        screen.setContent { LogreTheme { TodayScreen({}, {}, onHousehold = {}, onJoin = {}, viewModel) } }
+        screen.setContent { LogreTheme { TodayScreen({}, {}, onJoin = {}, viewModel) } }
         waitFor(text(R.string.not_given_yet))
     }
 

@@ -313,33 +313,37 @@ private fun Titles() =
         val dog = stringResource(R.string.sample_dog)
         TitleBar(dog, onBack = null)
         TitleBar(dog, onBack = {})
-        TitleBar(dog, onBack = null, subtitle = stringResource(R.string.sample_date)) {
-            BarButton(stringResource(R.string.household), {})
-            BarButton(stringResource(R.string.dogs), {})
-        }
+        TitleBar(dog, onBack = null, subtitle = stringResource(R.string.sample_date))
+        TitleBar(stringResource(R.string.sample_long_title), onBack = {})
     }
 
 @Composable
 private fun PageWithBar() =
-    Page(
-        stringResource(R.string.household),
-        bottom = {
-            val parts =
-                listOf(
-                    BarPart(stringResource(R.string.today), R.drawable.ic_home, R.drawable.ic_home_filled),
-                    BarPart(stringResource(R.string.sample_dog), R.drawable.ic_pets, R.drawable.ic_pets),
-                    BarPart(stringResource(R.string.household), R.drawable.ic_group, R.drawable.ic_group_filled),
-                )
-            BottomBar(parts, chosen = 2, onChoose = {})
-        },
-    ) {
-        SectionHeading(stringResource(R.string.sample_who))
-        RowCard({ ListRow(stringResource(R.string.sample_person), onClick = {}) })
+    Column {
+        Box(Modifier.weight(1f)) {
+            Page(stringResource(R.string.household)) {
+                SectionHeading(stringResource(R.string.sample_who))
+                RowCard({ ListRow(stringResource(R.string.sample_person), onClick = {}) })
+            }
+        }
+        val parts =
+            listOf(
+                BarPart(stringResource(R.string.today), R.drawable.ic_home, R.drawable.ic_home_filled),
+                BarPart(stringResource(R.string.sample_dog), R.drawable.ic_pets, R.drawable.ic_pets),
+                BarPart(stringResource(R.string.household), R.drawable.ic_group, R.drawable.ic_group_filled),
+            )
+        BottomBar(parts, chosen = 2, onChoose = {})
     }
 
 @Composable
 private fun FormWithMistake() =
-    FormPage(stringResource(R.string.dinner), stringResource(R.string.save), {}, {}) {
+    FormPage(
+        stringResource(R.string.dinner),
+        stringResource(R.string.save),
+        {},
+        {},
+        problem = stringResource(R.string.form_has_problems),
+    ) {
         PickerField(stringResource(R.string.time), "17:02", {})
         Field(
             stringResource(R.string.sample_grams),
