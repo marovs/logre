@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import logre.domain.AdultWeight
 import logre.domain.Amount
 import logre.domain.DayPlan
 import logre.domain.DogRecord
@@ -465,6 +466,30 @@ class TodayContentTest {
         tap(R.string.undo)
         tap(R.string.close)
         assertEquals(listOf("undo change", "close change"), calls)
+    }
+
+    @Test
+    fun anAmountSavedTwiceShowsTheFirstPersonAndNoUndo() {
+        val amount = Amount.Calculated(-10)
+        val first = Setting("first", amount, justNow.minusSeconds(60), justNow.minusSeconds(60), updatedBy = "bo")
+        val record = puppy.copy(settings = puppy.settings + first + Setting("again", amount, justNow, justNow))
+        val change = record.recentChanges(today, justNow).single { it.id.startsWith("first") }
+        state = ready(record).run { copy(shown = shown!!.copy(changes = listOf(change))) }
+        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(text(R.string.per_day_before_change, foods(puppy)))
+        assertShown(text(R.string.per_day_before, foods(record)))
+        assertShown(text(R.string.undo), 0)
+    }
+
+    @Test
+    fun aSettingIsToldAboutWithoutOldFoodWhenNobodyKnowsIt() {
+        val setting = Setting("range", AdultWeight(8_000, 9_000), justNow, justNow, updatedBy = "bo")
+        state = ready().run { copy(shown = shown!!.copy(changes = listOf(PlanChange.SettingChanged(setting)))) }
+        assertShown(text(R.string.a_setting_changed))
+        assertShown(text(R.string.food_before_unknown))
+        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(text(R.string.food_changed), 0)
+        assertShown(text(R.string.undo), 0)
     }
 
     private val justNow = today.atTime(9, 0).toInstant(ZoneOffset.UTC)
