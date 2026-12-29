@@ -360,7 +360,9 @@ Three meals then fit on 411 × 914 dp with 15 dp to spare, and on 360 × 914 dp 
 
 Logre has a dog of its own, since the name means to wag. The drawing and its colours come in #69 (a dog that wags its tail). Until then, loading uses Material's own spinner in `primary`, and the other places are left without a picture.
 
-- **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet.
+- **Where:** the app icon and the start picture, loading, on Today when every meal is given, and when there is no dog in the app yet. Also on the first page, with *Start* and *Join a household*, on the page for somebody who has just joined, and in the weekly overview (#15) before there is a week to show.
+- **In a button** it is the whole dog in one colour, not only the tail.
+- **The wag** is a clear, happy swing, about three in two seconds. It runs for as long as something loads. Elsewhere it runs for about two seconds when the page opens, and then stops. Movement that isn't loading and lasts more than five seconds [must be possible to stop](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html).
 - **On Today** only when the phone is up to date and there are no messages. It stands in the space that the status line keeps anyway, so nothing moves. It isn't shown when the text is larger than 1.3 times.
 - **Never** beside a warning or a question, or where it could look like an answer to whether the dog has eaten.
 - It can't be tapped, and TalkBack doesn't read it. Loading is read as *Loading*. It stands still when animations are turned off.
