@@ -71,6 +71,7 @@ internal fun UnsavedBar(
     if (isOpen && (logs.isNotEmpty() || hasUnknown)) UnsavedDialog(unsaved, onTryAgain, onForget) { isOpen = false }
 }
 
+/** When one log goes away, the next one comes where it was, and a second tap must not remove that too. */
 @Composable
 internal fun UnsavedDialog(
     unsaved: Unsaved,
@@ -82,20 +83,22 @@ internal fun UnsavedDialog(
     onClose,
     confirm = { DialogButton(stringResource(R.string.close), onClose) },
 ) {
-    val logs = unsaved.logs
-    if (logs.isNotEmpty()) Text(stringResource(R.string.not_saved_help))
-    if (logs.any { it.reason == ToldLog.Reason.LOST }) Text(stringResource(R.string.try_again_help))
-    for (told in logs) {
-        key(told.log.id) {
-            Divider()
-            Unsaved(told, { onTryAgain(told.log.id) }, { onForget(told.log.id) })
+    Column(Modifier.ignoresTapsForOthers(unsaved), Arrangement.spacedBy(LogreTheme.spacing.s)) {
+        val logs = unsaved.logs
+        if (logs.isNotEmpty()) Text(stringResource(R.string.not_saved_help))
+        if (logs.any { it.reason == ToldLog.Reason.LOST }) Text(stringResource(R.string.try_again_help))
+        for (told in logs) {
+            key(told.log.id) {
+                Divider()
+                Unsaved(told, { onTryAgain(told.log.id) }, { onForget(told.log.id) })
+            }
         }
-    }
-    for ((index, log) in unsaved.unknown.withIndex()) {
-        key(log.id) {
-            Divider()
-            if (index == 0 && logs.isNotEmpty()) SectionHeading(stringResource(R.string.unknown_title))
-            Unknown(log) { onForget(log.id) }
+        for ((index, log) in unsaved.unknown.withIndex()) {
+            key(log.id) {
+                Divider()
+                if (index == 0 && logs.isNotEmpty()) SectionHeading(stringResource(R.string.unknown_title))
+                Unknown(log) { onForget(log.id) }
+            }
         }
     }
 }
@@ -107,7 +110,7 @@ private fun Unsaved(
     onForget: () -> Unit,
 ) {
     val log = told.log
-    Column(Modifier.ignoresTapsForOthers(told.reason), Arrangement.spacedBy(LogreTheme.spacing.xs)) {
+    Column(verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.xs)) {
         Text(whatWas(log), style = MaterialTheme.typography.titleMedium)
         LoggedOn(log.at.atZone(log.householdZone))
         when (told.reason) {
@@ -126,12 +129,11 @@ private fun Unsaved(
     }
 }
 
-/** Never by a tap that was meant for what was here before, because nothing else remembers it. */
 @Composable
 private fun Unknown(
     log: UnknownLog,
     onForget: () -> Unit,
-) = Column(Modifier.ignoresTapsForOthers(), Arrangement.spacedBy(LogreTheme.spacing.xs)) {
+) = Column(verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.xs)) {
     val change = stringResource(if (log.at == null) R.string.unknown_log else R.string.a_change)
     val title = log.dogName?.let { stringResource(R.string.label_and_value, it, change) } ?: change
     Text(title, style = MaterialTheme.typography.titleMedium)

@@ -248,6 +248,7 @@ class UnsavedBarTest {
         val next = UnsavedLogs(listOf(lost.copy(id = "next"))).told("ann")
         unsaved = Unsaved(UnsavedLogs(listOf(lost)).told("ann") + next, unknown)
         tap(R.string.see)
+        assertShown(R.string.remove_from_list, 3)
         pass()
         touchFirstRemove()
         unsaved = Unsaved(next, unknown)
