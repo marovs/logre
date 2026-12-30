@@ -49,7 +49,7 @@ class UnsavedLogTest {
     private fun weight(
         id: String,
         at: Instant,
-        beside: Map<String, Instant> = emptyMap(),
+        beside: Map<String, Map<String, Any?>> = emptyMap(),
     ) = NotedWrite(
         "$DOG/weights/$id",
         NotedWrite.Kind.NEW,
@@ -388,7 +388,7 @@ class UnsavedLogTest {
 
     /**
      * Ann changes one field and then another. Her first change is stored on top of what [theirs] is in the second one,
-     * and her second is refused.
+     * and her second is refused. A weight has to be as she knew it also where she changed nothing.
      */
     private fun assertKept(
         path: String,
@@ -400,11 +400,11 @@ class UnsavedLogTest {
         val one = change(at(1), stored, first, 1L, path)
         val two = change(at(2), one.after, second, 2L, path)
         assertTrue(two.canBeWrittenOver(one.after), path)
-        assertTrue(two.following(one).canBeWrittenOver(stored), path)
+        assertEquals(!two.isJudged, two.following(one).canBeWrittenOver(stored), path)
         val bos = change(at(0), stored, second, theirs, path).copy(before = stored).after
         assertFalse(two.following(one).canBeWrittenOver(one.copy(before = bos).after), path)
         val other = change(at(0), stored, listOf("other"), theirs, path).after
-        assertTrue(two.canBeWrittenOver(one.copy(before = other).after), path)
+        assertEquals(!two.isJudged, two.canBeWrittenOver(one.copy(before = other).after), path)
     }
 
     @Test
@@ -468,7 +468,7 @@ class UnsavedLogTest {
             ids.fold(this) { all, id ->
                 val log = all.logs.first { it.id == id }
                 when (all.next(log, stored)) {
-                    UnsavedLogs.Next.FOUND -> all.found(log, stored)
+                    UnsavedLogs.Next.FOUND -> all.answered(log, null)
                     UnsavedLogs.Next.OVERTAKEN -> all.answered(log, UnsavedLog.State.OVERTAKEN)
                     UnsavedLogs.Next.SEND -> {
                         val anew = all.stampedAnew(id, at(60))
@@ -553,35 +553,120 @@ class UnsavedLogTest {
         assertEquals(UnsavedLogs() to server, logs.sentTo(server))
     }
 
-    /** The grams that the amount was judged with are gone, though the weight has the stamp that this phone gave it. */
-    @Test
-    fun `an amount judged with a weight that was found is only sent when nothing unknown is under the stamp`() {
-        val path = "$DOG/weights/w"
-        val before = document("bo", at(-9), "grams" to 3_470L, "measuredAt" to at(-9))
-        val moved = change(at(1), before, listOf("measuredAt"), at(-8), path)
-        val amount =
-            NotedWrite(
-                "$DOG/settings/s",
-                NotedWrite.Kind.NEW,
-                mapOf(listOf("kind") to "amount") + stamps("ann", at(2)),
-                beside = mapOf(path to at(1)),
-            )
-        val logs = listOf(moved, amount).noted().lost().again("1")
+    private val weightPath = "$DOG/weights/w"
+    private val bosWeight = document("bo", at(-9), "grams" to 3_470L, "measuredAt" to at(-9), "createdAt" to at(-9))
 
-        fun beside(stored: Map<String, Any?>): Map<String, Instant>? {
-            val server = mapOf(path to stored)
-            val log = logs.logs.first()
-            assertEquals(UnsavedLogs.Next.FOUND, logs.next(log, server))
-            return logs
-                .found(log, server)
-                .logs
-                .single()
-                .writes
-                .single()
-                .beside
+    /** Chosen by Ann, with everything that these [writes] have made of the weights. */
+    private fun amount(
+        at: Instant,
+        vararg writes: NotedWrite,
+        kind: String = "amount",
+    ) = NotedWrite(
+        "$DOG/settings/s$at",
+        NotedWrite.Kind.NEW,
+        mapOf(listOf("kind") to kind, listOf("effectiveFrom") to at) + stamps("ann", at),
+        beside = writes.associate { it.path to it.after },
+    )
+
+    @Test
+    fun `an amount is only sent again when every weight says what it said when the amount was chosen`() {
+        val moved = change(at(1), bosWeight, listOf("measuredAt"), at(-8), weightPath)
+        val known = moved.after
+        val others =
+            listOf(
+                moved.copy(before = bosWeight + ("grams" to 3_550L)).after,
+                known + ("grams" to 3_550L),
+                known + ("measuredAt" to at(-7)),
+                known + ("createdAt" to at(-7)),
+                known + ("deletedAt" to at(3)),
+                known + ("decision" to mapOf("use" to false, "grams" to 3_470L)),
+                known - "grams",
+            )
+        for (kind in listOf("amount", "adultWeight", "lifeStage")) {
+            val amount = amount(at(2), moved, kind = kind)
+            assertTrue(amount.isBeside(mapOf(weightPath to known)))
+            for (other in others) assertFalse(amount.isBeside(mapOf(weightPath to other)), "$kind $other")
+            assertFalse(amount.isBeside(emptyMap()))
+            assertFalse(amount.isBeside(mapOf(weightPath to known, "$DOG/weights/new" to known)))
+            assertFalse(amount.isBeside(mapOf("$DOG/weights/new" to known)))
         }
-        assertEquals<Map<String, Instant>?>(mapOf(path to at(1)), beside(moved.after))
-        assertEquals<Map<String, Instant>?>(emptyMap(), beside(moved.copy(before = before + ("grams" to 3_550L)).after))
+    }
+
+    @Test
+    fun `an amount is sent again when only the stamp of the weight or the notice about it is another`() {
+        val amount = amount(at(2), change(at(1), bosWeight, listOf("measuredAt"), at(-8), weightPath))
+        val since = amount.beside.orEmpty().getValue(weightPath) + mapOf("updatedBy" to "bo", "updatedAt" to at(9))
+        assertTrue(amount.isBeside(mapOf(weightPath to since)))
+        assertTrue(amount.isBeside(mapOf(weightPath to since + ("usedBefore" to listOf(noteAt(at(9)))))))
+    }
+
+    @Test
+    fun `an amount from an older list is in doubt when there was a weight beside it`() {
+        val amount = amount(at(2), change(at(1), bosWeight, listOf("measuredAt"), at(-8), weightPath))
+        val server = amount.beside.orEmpty()
+        val old = amount.copy(beside = server.mapValues { mapOf("updatedAt" to it.value["updatedAt"]) })
+        assertFalse(old.isBeside(server))
+        assertFalse(amount.copy(beside = null).isBeside(server))
+        assertTrue(mealWrite(at(0)).isBeside(emptyMap()))
+    }
+
+    @Test
+    fun `an amount follows the times of a new weight that is sent before it, also through a change of that weight`() {
+        val new = weight("w", at(0))
+        val moved = change(at(1), new.after, listOf("measuredAt"), at(-8), weightPath)
+        val gone = change(at(2), moved.after, listOf("deletedAt"), at(2), weightPath)
+        val yes = change(at(3), gone.after, listOf("decision"), mapOf("use" to true, "at" to at(3)), weightPath)
+        val writes = listOf(new, moved, gone, yes)
+        for (count in 1..writes.size) {
+            val before = writes.take(count)
+            val logs = (before + amount(at(9), before.last())).noted().lost().again("$count")
+            val waiting = logs.logs.filter { it.state == UnsavedLog.State.AGAIN }
+            assertEquals(count + 1, waiting.size)
+            var stored: Map<String, Any?>? = null
+            val sent =
+                waiting.dropLast(1).fold(logs) { all, log ->
+                    val anew = all.stampedAnew(log.id, at(60))
+                    val write =
+                        anew.logs
+                            .first { it.id == log.id }
+                            .writes
+                            .single()
+                    stored = write.copy(before = stored).after
+                    anew.answered(anew.logs.first { it.id == log.id }, null)
+                }
+            val amount =
+                sent.logs
+                    .single { it.id == "$count" }
+                    .writes
+                    .single()
+            assertTrue(amount.isBeside(mapOf(weightPath to checkNotNull(stored))), "$count")
+        }
+    }
+
+    /** The new weight takes the later grams along when it is sent, but the amount was chosen before them. */
+    @Test
+    fun `an amount isn't sent again for a new weight that I corrected after choosing the amount`() {
+        val new = weight("w", at(0))
+        val amount = amount(at(1), new)
+        val correction = change(at(2), new.after, listOf("grams"), 4_500L, weightPath)
+        val logs = listOf(new, amount, correction).noted().lost().again("1", at(60))
+        val (sent, judged) = logs.logs.map { it.writes.single() }
+        assertEquals(4_500L, sent.after["grams"])
+        assertFalse(judged.isBeside(mapOf(weightPath to sent.after)))
+        assertTrue(judged.isBeside(mapOf(weightPath to sent.after + ("grams" to 4_000L))))
+    }
+
+    @Test
+    fun `a lost restore or answer isn't sent again for grams that somebody else gave the weight under my stamp`() {
+        val deleted = bosWeight + ("deletedAt" to at(-1))
+        val moved = change(at(1), deleted, listOf("measuredAt"), at(-8), weightPath)
+        val changes = listOf(listOf("deletedAt") to null, listOf("decision") to mapOf("use" to true, "at" to at(2)))
+        for ((field, value) in changes) {
+            val change = change(at(2), moved.after, field, value, weightPath)
+            assertTrue(change.canBeWrittenOver(moved.after))
+            assertTrue(change.canBeWrittenOver(moved.after + ("usedBefore" to listOf(noteAt(at(1))))))
+            assertFalse(change.canBeWrittenOver(moved.copy(before = deleted + ("grams" to 3_550L)).after))
+        }
     }
 
     @Test
@@ -703,23 +788,14 @@ class UnsavedLogTest {
     @Test
     fun `a weight waits for the lost one it was judged with`() {
         val first = log("first", weight("a", at(0)), state = lost)
-        val second = log("second", weight("b", at(1), beside = mapOf("$DOG/weights/a" to at(0))), state = lost)
+        val beside = mapOf("$DOG/weights/a" to first.writes.single().after)
+        val second = log("second", weight("b", at(1), beside = beside), state = lost)
         val again = UnsavedLogs(listOf(first, second)).again("second", at(60)).logs
         assertTrue(again.all { it.isWaiting })
-        val sentAt =
-            again
-                .first()
-                .writes
-                .single()
-                .after["updatedAt"]
-        assertEquals<Map<String, Any?>?>(
-            mapOf("$DOG/weights/a" to sentAt),
-            again
-                .last()
-                .writes
-                .single()
-                .beside,
-        )
+        val (sent, judged) = again.map { it.writes.single() }
+        assertEquals(at(60), sent.after["createdAt"])
+        assertEquals<Map<String, Any?>?>(mapOf("$DOG/weights/a" to sent.after), judged.beside)
+        assertTrue(judged.isBeside(mapOf("$DOG/weights/a" to sent.after)))
     }
 
     private fun meal(

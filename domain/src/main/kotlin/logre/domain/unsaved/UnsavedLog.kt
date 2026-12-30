@@ -21,8 +21,11 @@ data class NotedWrite(
      * server is still at one of these, and never was at [before].
      */
     val earlier: List<Map<String, Any?>?> = emptyList(),
-    /** When each of the documents that this one was judged together with was last changed, by path. */
-    val beside: Map<String, Instant>? = null,
+    /**
+     * The documents that this one was judged together with, by path, as this phone knew them. Those in a list from an
+     * older app have nothing but the time.
+     */
+    val beside: Map<String, Map<String, Any?>>? = null,
     /** They have the value that this phone gave them later, so they say nothing about whether this write arrived. */
     val replaced: Set<FieldPath> = emptySet(),
 ) {
@@ -57,6 +60,9 @@ data class NotedWrite(
 
     /** Food depends on the weight, so these are only right for the weights they were chosen with. */
     val isJudgedWithWeights: Boolean get() = isIn("weights") || (settingKind in FOLLOW_THE_WEIGHT)
+
+    /** Only right together with other documents, which must then be as the person knew them. */
+    val isJudged: Boolean get() = isJudgedWithWeights || settingKind != null
 
     /** A setting replaces the last one of its kind. */
     val settingKind: String? get() = if (isIn("settings")) after["kind"] as? String else null
@@ -112,12 +118,28 @@ data class NotedWrite(
             Kind.CHANGE ->
                 stored != null &&
                     hasRoomIn(stored) &&
+                    (!isJudged || leavesAsKnown(stored)) &&
                     bases.any { base ->
                         base != null &&
                             STAMP.all { stored[it] == base[it] } &&
                             fields.keys.all { it.first() in STAMP || stored.at(it) == base.at(it) }
                     }
         }
+
+    /** Such as the grams of a weight that is restored. What the food follows is judged as a whole. */
+    private fun leavesAsKnown(stored: Map<String, Any?>): Boolean {
+        val written = fields.keys.map { it.first() }.toSet()
+        return before.orEmpty().judged() - written == stored.judged() - written
+    }
+
+    /**
+     * Whether the documents that it was judged with are the same ones, and say the same. Their stamps tell nothing,
+     * because fields are stored one by one, so somebody else's can be under an own stamp.
+     */
+    fun isBeside(stored: Map<String, Map<String, Any?>>): Boolean =
+        !isJudged || beside?.mapValues { it.value.judged() } == stored.mapValues { it.value.judged() }
+
+    private fun Map<String, Any?>.judged() = this - STAMP - USED_BEFORE
 
     /** What it says itself. A new document or part also takes over later values, which are left to the [newer] writes. */
     private fun ownValues(newer: List<NotedWrite>): Map<FieldPath, Any?> =
@@ -144,23 +166,6 @@ data class NotedWrite(
         stored: Map<String, Any?>?,
         newer: List<NotedWrite>,
     ): Boolean = ownValues(newer).any { (path, value) -> path in replaced && stored.at(path) != value }
-
-    /**
-     * [older] was [stored] after all. If somebody else has something under its stamp that this phone didn't know, this
-     * was judged with another weight or setting than the one that is there, and the stamp must not say otherwise.
-     */
-    internal fun besideStored(
-        older: NotedWrite,
-        stored: Map<String, Any?>?,
-    ): NotedWrite {
-        val wasBeside = beside?.get(older.path) == older.fields[listOf(UPDATED_AT)]
-        return if (wasBeside && !older.isAllOf(stored)) copy(beside = beside.orEmpty() - older.path) else this
-    }
-
-    private fun isAllOf(stored: Map<String, Any?>?): Boolean {
-        val others = replaced.map { it.first() }.toSet() + STAMP + USED_BEFORE
-        return after - others == stored.orEmpty() - others
-    }
 
     internal val times: List<Any?> get() = listOf(fields[listOf(UPDATED_AT)]) + bases.map { it?.get(UPDATED_AT) }
 
@@ -217,23 +222,32 @@ data class NotedWrite(
         return copy(
             fields =
                 fields.mapValues { (path, value) ->
-                    when {
-                        path.first() in STAMPED && value == old -> now
-                        path == DECISION && value is Map<*, *> && value["at"] == old -> value + ("at" to now)
-                        path == USED_BEFORE -> value.movedTo(notedAt, now)
-                        else -> value
-                    }
+                    if (path == USED_BEFORE) value.movedTo(notedAt, now) else value.stampedAnew(path, old, now)
                 },
         )
     }
 
-    /** Follows an earlier write that is sent again, with a new stamp and without what was written after it. */
+    private fun Any?.stampedAnew(
+        path: FieldPath,
+        old: Any?,
+        now: Instant,
+    ): Any? =
+        when {
+            path.first() in STAMPED && this == old -> now
+            path == DECISION && this is Map<*, *> && this["at"] == old -> this + ("at" to now)
+            else -> this
+        }
+
+    /**
+     * Follows an earlier write that is sent again, with a new stamp and without what was written after it. What this was
+     * judged with only gets the new times, because the new document may take over values from after this was judged.
+     */
     internal fun builtOn(
         old: NotedWrite,
         new: NotedWrite,
     ): NotedWrite {
         val at = new.fields[listOf(UPDATED_AT)] as Instant
-        val wasBeside = beside?.get(old.path) == old.fields[listOf(UPDATED_AT)]
+        val oldAt = old.fields[listOf(UPDATED_AT)]
 
         fun Map<String, Any?>?.moved() =
             if (this != null && path == old.path && STAMP.map { this[it] } == old.stamp) new.after else this
@@ -246,7 +260,10 @@ data class NotedWrite(
                 },
             before = before.moved(),
             earlier = earlier.map { it.moved() },
-            beside = if (wasBeside) beside.orEmpty() + (old.path to at) else beside,
+            beside =
+                beside?.mapValues { (path, known) ->
+                    if (path != old.path) known else known.mapValues { it.value.stampedAnew(listOf(it.key), oldAt, at) }
+                },
         )
     }
 
@@ -530,28 +547,6 @@ data class UnsavedLogs(
             log.canBeWrittenOver(stored) -> Next.SEND
             else -> Next.OVERTAKEN
         }
-    }
-
-    /** [log] was [stored] before somebody asked for it once more. */
-    fun found(
-        log: UnsavedLog,
-        stored: Map<String, Map<String, Any?>?>,
-    ): UnsavedLogs {
-        val rest = answered(log, null)
-        if (rest == this) return this
-        return rest.copy(
-            logs =
-                rest.logs.map { other ->
-                    other.copy(
-                        writes =
-                            other.writes.map { write ->
-                                log.writes.fold(write) { judged, older ->
-                                    judged.besideStored(older, stored[older.path])
-                                }
-                            },
-                    )
-                },
-        )
     }
 
     /** Right before it is sent once more. What was built on it follows. No two may have the same time. */

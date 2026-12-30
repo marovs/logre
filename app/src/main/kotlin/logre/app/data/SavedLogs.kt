@@ -97,7 +97,7 @@ object UnsavedLogsFile : Serializer<UnsavedLogs> {
 }
 
 /** Of each line. Raise it when an older app would misread what is written, and go on reading the versions before. */
-private const val VERSION = 1
+private const val VERSION = 2
 
 internal fun UnsavedLogs.toText(): String {
     val lines =
@@ -119,7 +119,7 @@ internal fun unsavedLogsFrom(text: String): UnsavedLogs {
 
 private fun UnsavedLogs.withLine(line: String): UnsavedLogs {
     val json = jsonFrom(line)
-    check(json.getInt("version") == VERSION)
+    check(json.getInt("version") in 1..VERSION)
     return when {
         json.has("log") -> copy(logs = logs + logFrom(json.getJSONObject("log")))
         json.has("removedFrom") -> copy(removedFrom = removedFrom + removedFrom(json.getJSONObject("removedFrom")))
@@ -242,7 +242,7 @@ private fun writeFrom(json: JSONObject) =
             },
         before = json.opt("before")?.let { mapFrom(it) },
         earlier = json.getJSONArray("earlier").items().map { if (it == JSONObject.NULL) null else mapFrom(it) },
-        beside = json.opt("beside")?.let { mapFrom(it).mapValues { (_, at) -> at as Instant } },
+        beside = json.opt("beside")?.let(::besideFrom),
         replaced =
             json
                 .getJSONArray("replaced")
@@ -250,6 +250,12 @@ private fun writeFrom(json: JSONObject) =
                 .map { (it as JSONArray).texts() }
                 .toSet(),
     )
+
+/** Version 1 only had the time of each document, and that is never the same as a whole one. */
+private fun besideFrom(json: Any): Map<String, Map<String, Any?>> =
+    mapFrom(json).mapValues { (_, known) ->
+        if (known is Map<*, *>) known.mapKeys { it.key as String } else mapOf("updatedAt" to known as Instant)
+    }
 
 private fun toJson(value: Any?): Any =
     when (value) {
