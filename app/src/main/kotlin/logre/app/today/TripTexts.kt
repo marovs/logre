@@ -4,18 +4,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.ui.onDay
-import logre.app.ui.toiletText
 import logre.domain.contact.Contact
 import logre.domain.event.Event
 import logre.domain.event.TimedTrip
-import logre.domain.event.Toilet
 
 private const val HOUR = 60
 private const val DAY = 24 * HOUR
 
-private fun String.asStart() = replaceFirstChar { it.uppercase() }
+internal fun String.asStart() = replaceFirstChar { it.uppercase() }
 
-private fun String.inside() = replaceFirstChar { it.lowercase() }
+internal fun String.inside() = replaceFirstChar { it.lowercase() }
 
 /** Such as "2 h 10 min ago: pee". Only as certain as what the phone has read. */
 @Composable
@@ -23,8 +21,8 @@ internal fun tripStatus(
     state: TodayState.Ready,
     shown: ShownDay,
 ): String {
-    val trips = shown.trips
-    val (last, withResult, ahead) = trips.last
+    val trips = shown.events
+    val (last, withResult, ahead) = trips.lastTrip
     val isCertain = state.current && trips.isRead && !trips.incomplete && ahead == null
     val known =
         when {
@@ -40,7 +38,7 @@ internal fun tripStatus(
     val warning =
         when {
             ahead != null -> stringResource(R.string.trip_ahead, onDay(state, shown, ahead))
-            trips.incomplete && trips.isRead -> stringResource(R.string.trip_unreadable)
+            trips.incomplete && trips.isRead -> stringResource(R.string.event_unreadable)
             state.contact is Contact.NotUpToDate -> stringResource(R.string.others_may_have_been_out)
             else -> null
         }
@@ -66,35 +64,8 @@ private fun agoAndWhat(
 }
 
 @Composable
-private fun onDay(
+internal fun onDay(
     state: TodayState.Ready,
     shown: ShownDay,
     trip: Event,
 ) = onDay(trip.startedAt, shown.date, state.session.timeZone)
-
-/** Such as "Poo, soft". */
-@Composable
-internal fun what(trip: Event): String =
-    when (val details = trip.details) {
-        is Toilet -> toiletText(details)
-    }
-
-/** Such as "Yesterday 22:10 by Bo". */
-@Composable
-internal fun whenAndWho(
-    state: TodayState.Ready,
-    shown: ShownDay,
-    trip: Event,
-): String = stringResource(R.string.time_and_person, onDay(state, shown, trip), person(state, trip.doneBy)).asStart()
-
-/** Everything about a trip, such as "Undone: Poo, soft, 14:02 by you. By the gate". */
-@Composable
-internal fun wholeTrip(
-    state: TodayState.Ready,
-    shown: ShownDay,
-    trip: Event,
-): String {
-    val text = listOf(what(trip), whenAndWho(state, shown, trip).inside()).joinToString()
-    val all = listOfNotNull(text, trip.note).joinToString(". ")
-    return if (trip.deleted) stringResource(R.string.undone_log, all) else all
-}

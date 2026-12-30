@@ -139,14 +139,19 @@ class StillMealsTest {
     private val allTrips =
         List(4) { Samples.trip("$it", later.plusSeconds(it * 60L), note = "A long note about the trip") }
 
+    private val allTreats =
+        List(4) { Samples.treat("$it", later.plusSeconds(it * 60L), note = "A long note about the treat") }
+
     private fun trips(count: Int) =
-        ready { copy(trips = ShownTrips(allTrips.take(count)).at(later.plusSeconds(3_600))) }
+        ready { copy(events = ShownEvents(allTrips.take(count)).at(later.plusSeconds(3_600))) }
 
     private val messages =
         mapOf(
             "a trip" to trips(1),
             "four trips" to trips(4),
-            "a trip that hasn't come" to ready { copy(trips = ShownTrips(allTrips).at(later.minusSeconds(3_600))) },
+            "a treat" to ready { copy(events = ShownEvents(allTreats.take(1)).at(later.plusSeconds(3_600))) },
+            "four treats" to ready { copy(events = ShownEvents(allTreats).at(later.plusSeconds(3_600))) },
+            "a trip that hasn't come" to ready { copy(events = ShownEvents(allTrips).at(later.minusSeconds(3_600))) },
             "a refused weight" to refusedWeight(),
             "a no to a weight that waited" to saidNo(),
             "a weight that nobody noted" to ready(weighed) { copy(changes = listOf(unknown)) },

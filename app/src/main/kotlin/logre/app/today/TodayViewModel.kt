@@ -97,6 +97,7 @@ class TodayViewModel(
     private val openQuestion = saved.savedValue<DayQuestion>("question")
     private val openAdult = saved.savedValue<AdultForm>("adult")
     override val trips = Trips(events, clock, saved, viewModelScope) { state.value as? TodayState.Ready }
+    override val treats = Treats(events, clock, saved, viewModelScope) { state.value as? TodayState.Ready }
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val mealForm: StateFlow<MealForm?> = openMeal.flow
@@ -417,7 +418,7 @@ class TodayViewModel(
     /**
      * With several dogs, what the marks are worked out from. Starts with what was read before, so that Today never waits
      * for it. Also reads the dog that is shown, which Firestore does once, so that another choice of dog on the same day
-     * reads only its trips anew.
+     * reads only its events anew.
      */
     private fun observeSeveral(
         session: Session,
@@ -453,7 +454,7 @@ class TodayViewModel(
             if (isSameDay) {
                 shown
             } else {
-                shown?.run { shownDay(record, logged, closed, trips).copy(expected = expected, under = under) }
+                shown?.run { shownDay(record, logged, closed, events).copy(expected = expected, under = under) }
             }
         val today = clock.today(session)
         return copy(
@@ -469,19 +470,19 @@ class TodayViewModel(
         session: Session,
         dog: Dog,
     ): Flow<Observed<ShownDay>> {
-        val known = (state.value as? TodayState.Ready).day(dog.id)?.trips
+        val known = (state.value as? TodayState.Ready).day(dog.id)?.events
         return combine(
             dogs.observeRecord(session, dog),
             meals.observe(session, dog.id, firstDay(session)),
-            events.observe(session, dog.id, session.tripsFrom(clock.today(session))),
+            events.observe(session, dog.id, session.eventsFrom(clock.today(session))),
             closedNotices.observe(),
-        ) { record, logged, trips, closed ->
+        ) { record, logged, happened, closed ->
             Observed(
                 value =
-                    shownDay(record.value, logged.value, closed, trips.shown(known))
+                    shownDay(record.value, logged.value, closed, happened.shown(known))
                         .copy(expected = record.expected, under = record.under),
-                sent = record.sent && logged.sent && trips.sent,
-                current = record.current && logged.current && trips.current,
+                sent = record.sent && logged.sent && happened.sent,
+                current = record.current && logged.current && happened.current,
                 incomplete = record.incomplete || logged.incomplete,
             )
         }
@@ -491,7 +492,7 @@ class TodayViewModel(
         record: DogRecord,
         logged: List<Meal>,
         closed: Set<String>,
-        trips: ShownTrips,
+        events: ShownEvents,
     ): ShownDay {
         val now = clock.instant()
         val date = now.atZone(record.householdZone).toLocalDate()
@@ -512,7 +513,7 @@ class TodayViewModel(
             foodsBefore = record.foodsBefore(changes, date, now),
             appetite = record.poorAppetite(logged, date),
             asksAboutAdultWeight = record.adultWeightQuestions(clock).isNotEmpty(),
-            trips = trips,
+            events = events,
         )
     }
 

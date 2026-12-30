@@ -17,7 +17,7 @@ class TripDraftTest {
     private val zone = ZoneId.of("Europe/Oslo")
     private val now = Instant.parse("2026-12-28T14:05:37Z")
     private val today = LocalDate.of(2026, 12, 28)
-    private val new = TripToLog("id", before = null, at = now, by = "ann", householdZone = zone)
+    private val new = EventToLog("id", before = null, at = now, by = "ann", householdZone = zone)
     private val draft = new.toDraft().copy(happened = Happened.PEE)
     private val stored =
         Event(
@@ -29,7 +29,7 @@ class TripDraftTest {
             updatedBy = "bo",
             note = "By the gate",
         )
-    private val correction = TripToLog("id", stored, stored.startedAt, by = "ann", householdZone = zone)
+    private val correction = EventToLog("id", stored, stored.startedAt, by = "ann", householdZone = zone)
 
     private fun TripDraft.stored(at: Instant = now) = assertNotNull(new.check(this, at))
 

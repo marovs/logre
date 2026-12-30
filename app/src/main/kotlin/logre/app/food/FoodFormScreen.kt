@@ -41,6 +41,7 @@ fun FoodFormScreen(
             ChangeDaysForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
         FoodForm.Kind.STOP_CHANGE ->
             StopChangeForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
+        FoodForm.Kind.TREATS -> TreatShareForm(form, now, viewModel::save, viewModel::tryAgain, viewModel::closeForm)
     }
 }
 

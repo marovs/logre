@@ -87,7 +87,7 @@ class TripsTest {
 
     private fun TodayViewModel.ready() = assertIs<TodayState.Ready>(state.value)
 
-    private fun TodayViewModel.shownTrips() = assertNotNull(ready().shown).trips
+    private fun TodayViewModel.shownEvents() = assertNotNull(ready().shown).events
 
     private fun TestScope.after(minutes: Long) {
         clock.now = clock.now + Duration.ofMinutes(minutes)
@@ -117,14 +117,14 @@ class TripsTest {
             assertEquals(Toilet(pee = false, poop = false), trip.details)
             assertEquals(clock.now, trip.startedAt)
             assertEquals("ann", trip.doneBy)
-            assertEquals(listOf(trip), viewModel.shownTrips().recent)
+            assertEquals(listOf(trip), viewModel.shownEvents().trips)
             assertNull(viewModel.trips.form.value)
             after(130)
             assertEquals(
                 130,
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.minutesAgo,
             )
         }
@@ -183,7 +183,7 @@ class TripsTest {
             viewModel.trips.open("Bob")
             viewModel.select("Ada")
             runCurrent()
-            assertEquals(emptyList(), viewModel.shownTrips().recent)
+            assertEquals(emptyList(), viewModel.shownEvents().trips)
             viewModel.trips.log(Happened.POOP, isAccident = false, stool = null)
             runCurrent()
             assertEquals(emptyList(), stored("Ada"))
@@ -205,7 +205,7 @@ class TripsTest {
             val form = assertNotNull(viewModel.trips.form.value)
             assertEquals(true to Stool.LOOSE, form.isAccident to form.stool)
             val draft =
-                form.trip.toDraft().copy(
+                form.event.toDraft().copy(
                     happened = Happened.POOP,
                     isAccident = true,
                     stool = Stool.LOOSE,
@@ -221,11 +221,11 @@ class TripsTest {
             assertEquals(
                 0,
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.minutesAgo,
             )
-            assertEquals(2, viewModel.shownTrips().recent.size)
+            assertEquals(2, viewModel.shownEvents().trips.size)
         }
 
     @Test
@@ -239,16 +239,16 @@ class TripsTest {
             events.note.complete(Unit)
             runCurrent()
             assertEquals(1, events.writes)
-            val undone = viewModel.shownTrips()
-            assertNull(undone.last.trip)
-            assertTrue(undone.recent.single().deleted)
-            viewModel.trips.restore("Ada", undone.recent.single())
+            val undone = viewModel.shownEvents()
+            assertNull(undone.lastTrip.trip)
+            assertTrue(undone.trips.single().deleted)
+            viewModel.trips.restore("Ada", undone.trips.single())
             runCurrent()
             assertEquals(
                 "bos",
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.event
                     ?.id,
             )
@@ -263,11 +263,11 @@ class TripsTest {
             events.put("Ada", old)
             events.put("Ada", gone)
             val viewModel = open()
-            assertEquals(listOf("old"), viewModel.shownTrips().recent.map { it.id })
+            assertEquals(listOf("old"), viewModel.shownEvents().trips.map { it.id })
             after(47 * 60)
-            assertEquals(listOf("old"), viewModel.shownTrips().recent.map { it.id })
+            assertEquals(listOf("old"), viewModel.shownEvents().trips.map { it.id })
             after(2 * 60)
-            assertEquals(emptyList(), viewModel.shownTrips().recent)
+            assertEquals(emptyList(), viewModel.shownEvents().trips)
         }
 
     private fun TodayViewModel.correct(
@@ -277,7 +277,7 @@ class TripsTest {
         trips.correct("Ada", trip)
         trips.save(
             assertNotNull(trips.form.value)
-                .trip
+                .event
                 .toDraft()
                 .copy(note = note),
         )
@@ -292,7 +292,7 @@ class TripsTest {
             viewModel.trips.correct("Ada", trip)
             val draft =
                 viewModel.trips.form.value!!
-                    .trip
+                    .event
                     .toDraft()
                     .copy(note = "Mine")
             events.correct(session.copy(uid = "bo"), "Ada", trip, trip.copy(deletedAt = clock.now))
@@ -312,8 +312,8 @@ class TripsTest {
             assertEquals(
                 "Mine",
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.event
                     ?.note,
             )
@@ -328,7 +328,7 @@ class TripsTest {
             viewModel.trips.correct("Ada", trip)
             val draft =
                 viewModel.trips.form.value!!
-                    .trip
+                    .event
                     .toDraft()
                     .copy(note = "Mine")
             val loose = Toilet(pee = false, poop = true, stool = Stool.LOOSE)
@@ -351,7 +351,7 @@ class TripsTest {
                 val viewModel = open()
                 viewModel.trips.correct("Ada", trip)
                 val form = assertNotNull(viewModel.trips.form.value)
-                val draft = form.trip.copy(before = trip.copy(details = mine)).toDraft()
+                val draft = form.event.copy(before = trip.copy(details = mine)).toDraft()
                 events.correct(session.copy(uid = "bo"), "Ada", trip, trip.copy(details = theirs, note = "Bo"))
                 runCurrent()
                 viewModel.trips.save(draft)
@@ -408,7 +408,7 @@ class TripsTest {
             events.note = CompletableDeferred()
             log(viewModel, Happened.PEE)
             assertFalse(viewModel.ready().sent)
-            assertEquals(emptyList(), viewModel.shownTrips().recent)
+            assertEquals(emptyList(), viewModel.shownEvents().trips)
             events.note.complete(Unit)
             runCurrent()
             assertTrue(viewModel.ready().sent)
@@ -430,7 +430,7 @@ class TripsTest {
             events.isIncomplete = true
             val viewModel = open()
             assertFalse(viewModel.ready().incomplete)
-            assertTrue(viewModel.shownTrips().incomplete)
+            assertTrue(viewModel.shownEvents().incomplete)
         }
 
     @Test
@@ -446,7 +446,7 @@ class TripsTest {
                     ?.meals
                     ?.size,
             )
-            assertFalse(viewModel.shownTrips().isRead)
+            assertFalse(viewModel.shownEvents().isRead)
             assertFalse(viewModel.ready().current)
         }
 
@@ -459,8 +459,8 @@ class TripsTest {
             assertEquals(
                 10,
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.minutesAgo,
             )
             assertFalse(viewModel.ready().current)
@@ -481,7 +481,7 @@ class TripsTest {
             )
             assertEquals(Contact.UpToDate, viewModel.ready().contact)
             assertFalse(viewModel.ready().incomplete)
-            assertTrue(viewModel.shownTrips().run { incomplete && !isRead })
+            assertTrue(viewModel.shownEvents().run { incomplete && !isRead })
         }
 
     @Test
@@ -501,8 +501,8 @@ class TripsTest {
             assertEquals(
                 5,
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.minutesAgo,
             )
             watching?.cancel()
@@ -515,16 +515,16 @@ class TripsTest {
             assertEquals(
                 365,
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.minutesAgo,
             )
             after(10)
             assertEquals(
                 375,
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.minutesAgo,
             )
             assertFalse(viewModel.ready().current)
@@ -539,13 +539,13 @@ class TripsTest {
             events.neverAnswers = true
             viewModel.select("Bob")
             runCurrent()
-            assertEquals(emptyList(), viewModel.shownTrips().recent)
-            assertFalse(viewModel.shownTrips().isRead)
+            assertEquals(emptyList(), viewModel.shownEvents().trips)
+            assertFalse(viewModel.shownEvents().isRead)
 
             events.neverAnswers = false
             viewModel.select("Ada")
             runCurrent()
-            assertTrue(viewModel.shownTrips().isRead)
+            assertTrue(viewModel.shownEvents().isRead)
             watching?.cancel()
             advanceTimeBy(1.minutes)
             clock.now += Duration.ofHours(24)
@@ -553,8 +553,8 @@ class TripsTest {
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
             assertEquals(LocalDate.of(2026, 12, 29), viewModel.ready().shown?.date)
-            assertEquals(listOf("a"), viewModel.shownTrips().recent.map { it.id })
-            assertFalse(viewModel.shownTrips().isRead)
+            assertEquals(listOf("a"), viewModel.shownEvents().trips.map { it.id })
+            assertFalse(viewModel.shownEvents().isRead)
         }
 
     @Test
@@ -581,11 +581,11 @@ class TripsTest {
             assertEquals(
                 25,
                 viewModel
-                    .shownTrips()
-                    .last.trip
+                    .shownEvents()
+                    .lastTrip.trip
                     ?.minutesAgo,
             )
-            assertEquals(listOf("a"), viewModel.shownTrips().recent.map { it.id })
+            assertEquals(listOf("a"), viewModel.shownEvents().trips.map { it.id })
         }
 
     @Test
@@ -599,7 +599,7 @@ class TripsTest {
             val again = open()
             val form = assertNotNull(again.trips.form.value)
             assertNull(again.ready().dayFor(form))
-            again.trips.save(form.trip.toDraft().copy(note = "Mine"))
+            again.trips.save(form.event.toDraft().copy(note = "Mine"))
             runCurrent()
             assertEquals(0, events.writes)
             assertEquals(form, again.trips.form.value)
@@ -607,6 +607,6 @@ class TripsTest {
 
     @Test
     fun `three days of trips are read, from midnight in the household`() {
-        assertEquals(Instant.parse("2026-12-25T23:00:00Z"), session.tripsFrom(today))
+        assertEquals(Instant.parse("2026-12-25T23:00:00Z"), session.eventsFrom(today))
     }
 }

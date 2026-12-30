@@ -11,7 +11,7 @@ class ImportRulesTest {
             "dog" to setOf("food"),
             "food" to setOf("dog"),
             "meal" to setOf("dog", "food"),
-            "event" to setOf("dog"),
+            "event" to setOf("dog", "food"),
             "household" to setOf("dog"),
             "unsaved" to emptySet(),
             "contact" to emptySet(),

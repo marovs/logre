@@ -1,5 +1,6 @@
 package logre.app
 
+import logre.domain.food.TreatShareDraft
 import logre.domain.food.replaceable
 import logre.domain.food.changeOn
 import logre.domain.food.StopChangeDraft
@@ -64,7 +65,7 @@ class Tapping(
                 .sortedBy { it.createdAt }
                 .let { it[number % it.size] }
         val onScreen = shown.weights.first { it.id == weight.id }
-        return when (random.nextInt(16)) {
+        return when (random.nextInt(17)) {
             0, 1 -> {
                 val draft = WeightDraft(kilosText(3_000 + number % 1_500, '.'), today.minusDays(number % 3L))
                 dogs.log(id, "logged ${clock.instant()}", draft)
@@ -139,6 +140,11 @@ class Tapping(
                 if (isOnScreen) ANSWER else "no question"
             }
             14 -> changeFood(number)
+            15 -> {
+                food.open(id, FoodForm.Kind.TREATS)
+                food.save(TreatShareDraft("${number % 11}"))
+                "treats"
+            }
             else -> {
                 val dry = shown.foods.first { it.id == "dry" }
                 val check = shown.bagCheck()

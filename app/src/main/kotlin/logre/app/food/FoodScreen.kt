@@ -50,6 +50,7 @@ import logre.app.ui.mealName
 import logre.app.ui.perDay
 import logre.app.ui.rememberPageScroll
 import logre.app.ui.time
+import logre.app.ui.treatShare
 import logre.domain.contact.Contact
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
@@ -57,6 +58,7 @@ import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
+import logre.domain.dog.TreatShare
 import logre.domain.food.BAG_DIFFERENCE_PERCENT
 import logre.domain.food.BagCheck
 import logre.domain.food.DayPlan
@@ -159,6 +161,7 @@ private fun Feeding(
     if (record.foods.any { !it.deleted }) {
         Meals(state, record, actions)
         DailyAmount(state, record, actions)
+        SetAside(state, record, plan, actions)
     }
     if (plan is DayPlan.Calculated) {
         for (check in record.bagChecks(plan, state.today)) {
@@ -245,6 +248,29 @@ private fun DailyAmount(
     SectionHeading(stringResource(R.string.amount))
     Rows(listOf(now) + undoOf(state, dogId, R.string.amount, actions) { it is Amount })
     LogreButton(stringResource(R.string.change_amount), { actions.open(dogId, FoodForm.Kind.AMOUNT) })
+}
+
+@Composable
+internal fun SetAside(
+    state: FoodState.Ready,
+    record: DogRecord,
+    plan: DayPlan,
+    actions: FoodActions,
+) {
+    val dogId = record.dog.id
+    val share = record.treatShare
+    val now: @Composable () -> Unit = {
+        ListRow(
+            treatShare(share),
+            text =
+                (plan as? DayPlan.Calculated)?.treatKcal?.takeIf { it > 0 }?.let {
+                    stringResource(R.string.treats_per_day, kcal(it))
+                },
+        )
+    }
+    SectionHeading(stringResource(R.string.treats))
+    Rows(listOf(now) + undoOf(state, dogId, R.string.treats, actions) { it is TreatShare })
+    LogreButton(stringResource(R.string.set_aside_treats), { actions.open(dogId, FoodForm.Kind.TREATS) })
 }
 
 @Composable

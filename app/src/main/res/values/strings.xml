@@ -647,7 +647,40 @@
     <string name="trips_not_read">The last trip isn\'t known yet</string>
     <string name="others_may_have_been_out">Others may have been out with the dog.</string>
     <string name="trip_ahead">A trip is logged for %1$s, which hasn\'t come yet. Check that time, and the clock on this phone.</string>
-    <string name="trip_unreadable">This version of Logre can\'t read one of the trips. Look for an update.</string>
-    <string name="show_trips">Show the last three days</string>
-    <string name="hide_trips">Show fewer</string>
+    <string name="show_events">Show the last three days</string>
+    <string name="hide_events">Show fewer</string>
+    <string name="treats">Treats</string>
+    <string name="treats_for">Treats: %1$s</string>
+    <string name="change_treat_for">Change the treat: %1$s</string>
+    <string name="treat_again">Give the same again</string>
+    <string name="treat_more">Something else, another time or a note</string>
+    <string name="treat_what">What did the dog get?</string>
+    <string name="something_else">Something else</string>
+    <string name="treat_kcal">kcal in what the dog got</string>
+    <string name="treat_kcal_help">The energy is on the bag, often for 100 g or for one piece.</string>
+    <string name="treat_name_problem">Write a name of at most 80 characters</string>
+    <string name="treat_kcal_problem">Write whole kcal, at most 5000. Write 0 if it is next to nothing.</string>
+    <string name="treat_grams">Grams</string>
+    <string name="treat_grams_problem">Write whole grams, from 1 to 1000, and at most 5000 kcal</string>
+    <string name="treat_energy">That is %1$s</string>
+    <string name="treat_changes_nothing">A treat never changes the meals.</string>
+    <string name="who_gave_it">Who gave it?</string>
+    <string name="event_unreadable">This version of Logre can\'t read one of the trips or treats. Look for an update.</string>
+    <string name="treat_stays_undone">The treat stays undone after you save. Restore it to bring it back with your changes.</string>
+    <string name="treats_today" tools:ignore="PluralsCandidate">%1$d kcal today</string>
+    <string name="treats_of_share" tools:ignore="PluralsCandidate">%1$d of %2$d kcal today</string>
+    <string name="treats_over" tools:ignore="PluralsCandidate">%1$d kcal today, %2$d more than you set aside</string>
+    <string name="no_treats">None today</string>
+    <string name="treats_refused">The treats can\'t be read right now</string>
+    <string name="treats_not_read">Today\'s treats aren\'t known yet</string>
+    <string name="others_may_have_given">Others may have given treats.</string>
+    <string name="name_and_kcal" tools:ignore="PluralsCandidate">%1$s, %2$d kcal</string>
+    <string name="nothing_set_aside">Nothing is set aside for treats</string>
+    <string name="treats_per_day">%1$s a day</string>
+    <string name="set_aside_treats">Set aside for treats</string>
+    <string name="treat_share_help">The meals get smaller by what you set aside. A treat that is logged never changes the meals.</string>
+    <string name="treat_share_problem">Write a whole number from 0 to 50</string>
+    <string name="treat_share_large">This is a large part of the day\'s food, and the meals get that much smaller. Is it meant?</string>
+    <string name="treat_share_is_meant">Yes, this much is meant</string>
+    <string name="foods_kcal_and_treats">%1$s (%2$s), and %3$s for treats</string>
 </resources>

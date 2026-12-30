@@ -88,6 +88,12 @@ fun TodayScreen(
             .value
     val trip = open?.takeUnless { it.isStoredIn(ready.day(it.dogId)) }
     if (open != null && trip == null) ClosesWhenStored(open, viewModel.trips)
+    val openTreat =
+        viewModel.treats.form
+            .collectAsStateWithLifecycle()
+            .value
+    val treat = openTreat?.takeUnless { it.isStoredIn(ready.day(it.dogId)) }
+    if (openTreat != null && treat == null) ClosesWhenStored(openTreat, viewModel.treats)
     when {
         state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin)
         meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayState.Ready, viewModel) }
@@ -102,8 +108,10 @@ fun TodayScreen(
                 )
             }
         trip?.isPage == true ->
-            key(trip.trip.id) { TripFormScreen(trip, ready, viewModel.trips, viewModel::tryAgain) }
-        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin, question, trip)
+            key(trip.event.id) { TripFormScreen(trip, ready, viewModel.trips, viewModel::tryAgain) }
+        treat?.isPage == true ->
+            key(treat.event.id) { TreatFormScreen(treat, ready, viewModel.treats, viewModel::tryAgain) }
+        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin, question, trip, treat)
     }
 }
 
@@ -116,10 +124,12 @@ fun TodayContent(
     onFood: (String) -> Unit,
     onJoin: () -> Unit,
     question: DayQuestion? = null,
-    trip: TripForm? = null,
+    trip: EventForm? = null,
+    treat: EventForm? = null,
 ) {
     val shown = (state as? TodayState.Ready)?.shown
     if (trip != null && trip.dogId == shown?.record?.dog?.id) TripSheet(trip, actions.trips)
+    if (treat != null && treat.dogId == shown?.record?.dog?.id) TreatSheet(treat, shown, actions.treats)
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
     val isOld = (state as? TodayState.Ready)?.contact is Contact.NotUpToDate
     val page = rememberPageScroll(warnsAtOnce = isOld)
@@ -231,7 +241,7 @@ private fun Day(
                 MealCard(state, shown.record.dog.id, meal, actions, canLogNow = true, modifier)
             }
         }
-        TripList(state, shown, actions.trips)
+        EventList(state, shown, actions)
         if (!messages.isEmpty) {
             val modifier = if (messages.askedAbout == null) Modifier.bringIntoViewRequester(seen) else Modifier
             MessageList(state, shown, messages, actions, onDogs, modifier)

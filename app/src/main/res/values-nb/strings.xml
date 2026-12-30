@@ -645,7 +645,40 @@
     <string name="trips_not_read">Siste tur er ikke kjent ennå</string>
     <string name="others_may_have_been_out">Andre kan ha vært ute med hunden.</string>
     <string name="trip_ahead">En tur er logget til %1$s, og det er ikke ennå. Sjekk tidspunktet og klokken på denne telefonen.</string>
-    <string name="trip_unreadable">Denne versjonen av Logre kan ikke lese en av turene. Se etter en oppdatering.</string>
-    <string name="show_trips">Vis de siste tre dagene</string>
-    <string name="hide_trips">Vis færre</string>
+    <string name="show_events">Vis de siste tre dagene</string>
+    <string name="hide_events">Vis færre</string>
+    <string name="treats">Godbiter</string>
+    <string name="treats_for">Godbiter: %1$s</string>
+    <string name="change_treat_for">Endre godbiten: %1$s</string>
+    <string name="treat_again">Gi det samme igjen</string>
+    <string name="treat_more">Noe annet, et annet tidspunkt eller et notat</string>
+    <string name="treat_what">Hva fikk hunden?</string>
+    <string name="something_else">Noe annet</string>
+    <string name="treat_kcal">kcal i det hunden fikk</string>
+    <string name="treat_kcal_help">Energien står på posen, ofte per 100 g eller per bit.</string>
+    <string name="treat_name_problem">Skriv et navn på høyst 80 tegn</string>
+    <string name="treat_kcal_problem">Skriv hele kcal, høyst 5000. Skriv 0 hvis det er nesten ingenting.</string>
+    <string name="treat_grams">Gram</string>
+    <string name="treat_grams_problem">Skriv hele gram, fra 1 til 1000, og høyst 5000 kcal</string>
+    <string name="treat_energy">Det er %1$s</string>
+    <string name="treat_changes_nothing">En godbit endrer aldri måltidene.</string>
+    <string name="who_gave_it">Hvem ga den?</string>
+    <string name="event_unreadable">Denne versjonen av Logre kan ikke lese en av turene eller godbitene. Se etter en oppdatering.</string>
+    <string name="treat_stays_undone">Godbiten er fortsatt angret etter at du har lagret. Gjenopprett den for å få den tilbake med endringene dine.</string>
+    <string name="treats_today" tools:ignore="PluralsCandidate">%1$d kcal i dag</string>
+    <string name="treats_of_share" tools:ignore="PluralsCandidate">%1$d av %2$d kcal i dag</string>
+    <string name="treats_over" tools:ignore="PluralsCandidate">%1$d kcal i dag, %2$d mer enn dere har satt av</string>
+    <string name="no_treats">Ingen i dag</string>
+    <string name="treats_refused">Godbitene kan ikke leses akkurat nå</string>
+    <string name="treats_not_read">Dagens godbiter er ikke kjent ennå</string>
+    <string name="others_may_have_given">Andre kan ha gitt godbiter.</string>
+    <string name="name_and_kcal" tools:ignore="PluralsCandidate">%1$s, %2$d kcal</string>
+    <string name="nothing_set_aside">Ingenting er satt av til godbiter</string>
+    <string name="treats_per_day">%1$s per dag</string>
+    <string name="set_aside_treats">Sett av til godbiter</string>
+    <string name="treat_share_help">Måltidene blir mindre med det dere setter av. En godbit som logges, endrer aldri måltidene.</string>
+    <string name="treat_share_problem">Skriv et helt tall fra 0 til 50</string>
+    <string name="treat_share_large">Dette er en stor del av dagens fôr, og måltidene blir like mye mindre. Er det meningen?</string>
+    <string name="treat_share_is_meant">Ja, så mye er meningen</string>
+    <string name="foods_kcal_and_treats">%1$s (%2$s), og %3$s til godbiter</string>
 </resources>

@@ -24,9 +24,9 @@ import logre.app.Samples
 import logre.app.recordingActions
 import logre.app.ui.LogreTheme
 import logre.domain.event.Event
+import logre.domain.event.EventToLog
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
-import logre.domain.event.TripToLog
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -58,19 +58,19 @@ class TripScreenTest {
     private val actions = recordingActions { calls += it }
 
     private var state by mutableStateOf(ready())
-    private var form by mutableStateOf<TripForm?>(null)
+    private var form by mutableStateOf<EventForm?>(null)
 
     private fun ready(vararg trips: Event) =
-        Samples.ready(puppy, today) { copy(trips = ShownTrips(trips.toList()).at(this@TripScreenTest.now)) }
+        Samples.ready(puppy, today) { copy(events = ShownEvents(trips.toList()).at(this@TripScreenTest.now)) }
 
     private fun form(
         before: Event? = null,
         dogId: String = puppy.dog.id,
-    ) = TripForm(
+    ) = EventForm(
         state.session,
         dogId,
         "Test",
-        TripToLog("new", before, before?.startedAt ?: now, "ann", ZoneOffset.UTC),
+        EventToLog("new", before, before?.startedAt ?: now, "ann", ZoneOffset.UTC),
         isPage = before != null,
     )
 
@@ -130,22 +130,22 @@ class TripScreenTest {
             "Last known: 2 h 10 min ago: pee. " + text(R.string.trip_ahead, "4:00\u202FPM"),
             ready(pee, ahead),
         )
-        val unreadable = ready(pee).run { copy(shown = shown?.run { copy(trips = trips.copy(incomplete = true)) }) }
-        assertSays("Last known: 2 h 10 min ago: pee. " + text(R.string.trip_unreadable), unreadable)
+        val unreadable = ready(pee).run { copy(shown = shown?.run { copy(events = events.copy(incomplete = true)) }) }
+        assertSays("Last known: 2 h 10 min ago: pee. " + text(R.string.event_unreadable), unreadable)
     }
 
     @Test
     fun theButtonNeverSaysThatThereWereNoTripsBeforeThatIsKnown() {
         show()
 
-        fun trips(trips: ShownTrips) = ready().run { copy(shown = shown?.copy(trips = trips)) }
-        assertSays("The last trip isn't known yet", trips(ShownTrips(isRead = false)))
+        fun trips(trips: ShownEvents) = ready().run { copy(shown = shown?.copy(events = trips)) }
+        assertSays("The last trip isn't known yet", trips(ShownEvents(isRead = false)))
         assertSays(
             "The last trip isn't known yet. Others may have been out with the dog.",
-            trips(ShownTrips(isRead = false)).copy(contact = Samples.outOfDate),
+            trips(ShownEvents(isRead = false)).copy(contact = Samples.outOfDate),
         )
-        assertSays("The trips can't be read right now", trips(ShownTrips(isRead = false, incomplete = true)))
-        val known = ShownTrips(listOf(pee), isRead = false).at(now)
+        assertSays("The trips can't be read right now", trips(ShownEvents(isRead = false, incomplete = true)))
+        val known = ShownEvents(listOf(pee), isRead = false).at(now)
         assertSays("Last known: 2 h 10 min ago: pee", trips(known))
         assertNothingSays("No trips")
     }
@@ -172,9 +172,9 @@ class TripScreenTest {
         state = ready(pee, poo)
         show()
         compose.onAllNodes(hasText(text(R.string.undo))).assertCountEquals(1)
-        button(R.string.show_trips).performScrollTo().performClick()
+        button(R.string.show_events).performScrollTo().performClick()
         compose.onAllNodes(hasText(text(R.string.undo))).assertCountEquals(2)
-        button(R.string.hide_trips).performScrollTo().performClick()
+        button(R.string.hide_events).performScrollTo().performClick()
         compose.onAllNodes(hasText(text(R.string.undo))).assertCountEquals(1)
     }
 

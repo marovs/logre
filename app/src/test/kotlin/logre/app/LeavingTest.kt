@@ -49,6 +49,7 @@ import logre.domain.dog.LifeStage
 import logre.domain.dog.MealSlots
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
+import logre.domain.dog.TreatShare
 import logre.domain.food.ServedFood
 import logre.domain.food.savedMealSlots
 import logre.domain.meal.MealEntry
@@ -87,6 +88,8 @@ internal class LeavingTest(
         SHARES(R.string.share_of, "70", "60", of = "Dry test"),
         MEALS(R.string.share_of_day, "40", "30"),
         AMOUNT(R.string.percent, "10", "20"),
+        TREATS(R.string.percent, "0", "5"),
+        TREAT(R.string.name, "", "New", news = null),
         NEW_MEAL(R.string.grams_of_food, "", "21", R.string.already_logged, of = "Wet test"),
         MEAL(R.string.grams_of_food, "20", "21", of = "Dry test"),
         ADULT(R.string.target_weight, "8", "8.5"),
@@ -96,7 +99,7 @@ internal class LeavingTest(
         ;
 
         companion object {
-            val aboutFood = setOf(NEW_FOOD, FOOD, SHARES, MEALS, AMOUNT, START_CHANGE, CHANGE_DAYS)
+            val aboutFood = setOf(NEW_FOOD, FOOD, SHARES, MEALS, AMOUNT, TREATS, START_CHANGE, CHANGE_DAYS)
         }
 
         val isDialog get() = this == NEW_WEIGHT || this == WEIGHT
@@ -212,6 +215,8 @@ internal class LeavingTest(
             Place.SHARES -> food.open("Ada", FoodForm.Kind.SHARES)
             Place.MEALS -> food.open("Ada", FoodForm.Kind.MEALS)
             Place.AMOUNT -> food.open("Ada", FoodForm.Kind.AMOUNT)
+            Place.TREATS -> food.open("Ada", FoodForm.Kind.TREATS)
+            Place.TREAT -> day.treats.open("Ada")
             Place.START_CHANGE -> food.open("Ada", FoodForm.Kind.START_CHANGE)
             Place.CHANGE_DAYS -> food.open("Ada", FoodForm.Kind.CHANGE_DAYS)
             Place.NEW_MEAL -> {
@@ -272,6 +277,7 @@ internal class LeavingTest(
                                 "bo",
                             )
                         Place.AMOUNT -> record.with(Amount.Calculated(5), "bo")
+                        Place.TREATS -> record.with(TreatShare(10), "bo")
                         Place.ADULT -> record.with(LifeStage.Adult(8_000, Activity.LOW), "bo")
                         else -> record.with(Amount.Calculated(5), "bo")
                     }

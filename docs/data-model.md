@@ -107,7 +107,7 @@ The first food becomes the whole mix in the same write, because there is nothing
 | `amount` | `calculated` with `percent` (−10 is ten percent less), or `pinned` with `dailyKcal` |
 | `foodMix` | `parts`: `foodId`, `percent` of kcal, and `change`? |
 | `mealSlots` | `slots`: `slotId`, `time` (`17:00`), `percent`, and either `usual` (`breakfast`, `lunch`, `dinner`, `supper`) or `name` |
-| `treatShare` | `percent` |
+| `treatShare` | `percent`, 0 to 50 |
 
 A slot keeps its `slotId` when its name, time or share changes, so logs from before the change still belong to it.
 
@@ -164,13 +164,18 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 | `activity` | `kind`: `walk`, `play`, `training`, `other` |
 | `extra` | `name`, `kcal`, and `foodId`? with `grams`? |
 
-So far the app and the rules know `toilet` only. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
+So far the app and the rules know `toilet` and `extra`. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
 
 - **The last trip** is the one with the newest `startedAt`, whoever logged it and whenever. When nothing happened on it, the app also says when something last did. A deleted one doesn't count.
 - **A time that hasn't come** is never the last trip. Up to 5 minutes ahead is taken for the difference between two clocks, and counts as now. After that, Today says that a trip is logged for later, and that what it shows is only the last it knows of. When that time comes, the trip counts as any other: nothing stored tells that the clock of the phone that logged it was ahead.
 - **Two people who log the same trip** make two events, and both stay in the list. The last trip is still right, and one of them can be undone. The app doesn't guess that two are one, because a dog can be out twice in ten minutes.
 - **A correction** writes only what differs. When what happened is changed, all of `details` is written, because an accident and how the stool looked belong to that answer. If somebody else has changed the answer too, *Save anyway* stores all of yours. What still can't be true, such as an accident where nothing happened, is left out when it is read, so every phone shows the same.
 - **An event that was deleted** can be restored for two days from Today.
+
+- **A treat** (`extra`) is anything the dog got besides its meals. `kcal` is what that portion had. For one of the dog's own foods, `foodId` and `grams` come together, the app works out `kcal` from the food as it is then, and `name` is the food's name at that time. A later change of the food changes no treat that is logged already, but the next one gets the new energy, also when it is given again with one tap.
+- **A treat never touches the food.** It isn't a meal, isn't in *Last fed*, and is never given to `planDay`. Two phones therefore show the same grams whether or not they have seen each other's treats. Only `treatShare` makes the meals smaller, by exactly that share of the day's kcal.
+- **What was given is one answer.** A correction of any of the four fields writes all of them, so two corrections never mix a name from one with the energy of the other.
+- **The day a treat counts for** is the household's date of `startedAt`. Today adds up `kcal` for that date and compares with the share in force.
 
 ### `bodyChecks/{id}`
 
@@ -232,6 +237,7 @@ Three limits are accepted for v1:
 - On day *d* of a food change, the new food's share is `fromPercent` + (100 − `fromPercent`) × *d* / `days`.
 - A deleted food that the mix still needs gives "not calculated". So does an amount so small that a meal would be 0 g, and anything about the dog that this version of the app can't read.
 - The app asks before it stores an amount more than 30% from the estimate, or a pinned one when there is no estimate to compare with.
+- The app asks before it stores a treat share over 10%, and the answer counts for that very number. It refuses a share that would leave a meal with 0 g. Before it is saved, the form shows today's grams and the grams after the change.
 
 Ties go to the newest `createdAt`, then the ID.
 
@@ -655,7 +661,7 @@ service cloud.firestore {
           allow update: if active(h) && doseOk(old().entries);
         }
 
-        // In use for toilet, and stricter there: firebase/firestore.rules
+        // In use for toilet and extra, and stricter there: firebase/firestore.rules
         match /events/{id} {
           function eventOk() {
             let t = new().type;

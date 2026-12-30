@@ -87,8 +87,18 @@ internal fun perDay(
 ): String? {
     val plan = record.plan(date) as? DayPlan.Calculated ?: return null
     val foods = record.served(plan.foods).map { grams(it) }
-    return stringResource(R.string.foods_and_kcal, foods.joinToString(), kcal(plan.dailyKcal))
+    val inMeals = kcal(plan.dailyKcal - plan.treatKcal)
+    if (plan.treatKcal == 0.0) return stringResource(R.string.foods_and_kcal, foods.joinToString(), inMeals)
+    return stringResource(R.string.foods_kcal_and_treats, foods.joinToString(), inMeals, kcal(plan.treatKcal))
 }
+
+@Composable
+internal fun treatShare(share: TreatShare): String =
+    if (share.percent == 0) {
+        stringResource(R.string.nothing_set_aside)
+    } else {
+        stringResource(R.string.change_treats, share.percent)
+    }
 
 @Composable
 internal fun amount(amount: Amount): String =
@@ -195,7 +205,7 @@ internal fun described(
             LifeStage.Puppy -> stringResource(R.string.change_puppy)
             is LifeStage.Adult -> stringResource(R.string.change_adult, kilos(value.targetGrams))
             is AdultWeight -> stringResource(R.string.change_adult_weight, kilos(value))
-            is TreatShare -> stringResource(R.string.change_treats, value.percent)
+            is TreatShare -> treatShare(value)
             is MealSlots -> stringResource(R.string.meals)
         }
     return if (setting.deletedAt == null) text else stringResource(R.string.undone_change, text)

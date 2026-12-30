@@ -40,6 +40,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
+import logre.domain.dog.TreatShare
 import logre.domain.dog.Versioned
 import logre.domain.dog.asItCame
 import logre.domain.dog.foodChangedBy
@@ -53,6 +54,7 @@ import logre.domain.food.FoodMixDraft
 import logre.domain.food.MealSlotsDraft
 import logre.domain.food.PlanChange
 import logre.domain.food.StopChangeDraft
+import logre.domain.food.TreatShareDraft
 import logre.domain.food.Undoable
 import logre.domain.food.cancelledChange
 import logre.domain.food.check
@@ -123,7 +125,7 @@ data class FoodForm(
     /** Becomes the ID of a new food, so that the same form can't add two. */
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
-    enum class Kind { FOOD, SHARES, MEALS, AMOUNT, START_CHANGE, CHANGE_DAYS, STOP_CHANGE }
+    enum class Kind { FOOD, SHARES, MEALS, AMOUNT, START_CHANGE, CHANGE_DAYS, STOP_CHANGE, TREATS }
 
     /** The person has pressed save once, and been told what has changed. */
     val isWarned: Boolean get() = edited(seen, seenOn) != edited(before, openedOn)
@@ -142,6 +144,7 @@ data class FoodForm(
             Kind.START_CHANGE, Kind.CHANGE_DAYS, Kind.STOP_CHANGE -> record.foodMix
             Kind.MEALS -> record.savedMealSlots
             Kind.AMOUNT -> record.amount
+            Kind.TREATS -> record.treatShare
         }
 
     /** Null while it is as it was shown when the form was opened. */
@@ -156,6 +159,7 @@ data class FoodForm(
                 now.settingChangedBy(before, under, session.uid) { it is FoodMix }
             Kind.MEALS -> now.settingChangedBy(before, under, session.uid) { it is MealSlots }
             Kind.AMOUNT -> now.settingChangedBy(before, under, session.uid) { it is Amount }
+            Kind.TREATS -> now.settingChangedBy(before, under, session.uid) { it is TreatShare }
         }
     }
 
@@ -365,6 +369,9 @@ class FoodViewModel(
 
     fun save(draft: AmountDraft) =
         saveSetting({ it.amount }) { form, now -> draft.check(now, clock.today(form.session)) }
+
+    fun save(draft: TreatShareDraft) =
+        saveSetting({ it.treatShare }) { form, now -> draft.check(now, clock.today(form.session)) }
 
     private fun saveSetting(
         inForce: (DogRecord) -> SettingValue?,

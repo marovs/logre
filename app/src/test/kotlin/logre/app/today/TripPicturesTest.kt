@@ -19,9 +19,9 @@ import logre.app.ui.Pictures
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
 import logre.domain.event.Event
+import logre.domain.event.EventToLog
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
-import logre.domain.event.TripToLog
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
@@ -51,14 +51,14 @@ internal class TripPicturesTest(
     private val actions = recordingActions { }
 
     private fun ready(trips: List<Event>) =
-        Samples.ready(ada, today) { copy(trips = ShownTrips(trips).at(this@TripPicturesTest.now)) }
+        Samples.ready(ada, today) { copy(events = ShownEvents(trips).at(this@TripPicturesTest.now)) }
 
     private fun form(before: Event? = null) =
-        TripForm(
+        EventForm(
             ready(trips).session,
             ada.dog.id,
             "Ada",
-            TripToLog("new", before, before?.startedAt ?: now, "ann", ZoneOffset.UTC),
+            EventToLog("new", before, before?.startedAt ?: now, "ann", ZoneOffset.UTC),
             isPage = true,
         )
 
@@ -74,7 +74,7 @@ internal class TripPicturesTest(
     private fun today(
         id: String,
         state: TodayState.Ready,
-        form: TripForm? = null,
+        form: EventForm? = null,
     ) = PartSheet("trip-$id", id, isWindow = true) {
         Frame(nothingLost, { PartBar(Part.TODAY, "Ada") {} }) {
             TodayContent(state, false, actions, {}, {}, {}, trip = form)
@@ -86,13 +86,13 @@ internal class TripPicturesTest(
         state: TodayState.Ready,
     ) = PartSheet("trip-$id", id) {
         Column(Modifier.padding(LogreTheme.spacing.l), Arrangement.spacedBy(LogreTheme.spacing.m)) {
-            TripList(state, checkNotNull(state.shown), actions.trips)
+            EventList(state, checkNotNull(state.shown), actions)
         }
     }
 
     private fun page(
         id: String,
-        form: TripForm,
+        form: EventForm,
         state: TodayState.Ready? = ready(trips),
     ) = PartSheet("trip-$id", id, isWindow = true) { TripFormScreen(form, state, actions.trips) {} }
 
@@ -105,7 +105,7 @@ internal class TripPicturesTest(
                 today("sheet", ready(trips), form().copy(isPage = false)),
                 list("list", ready(trips)),
                 list("none", ready(emptyList())),
-                list("unread", Samples.ready(ada, today) { copy(trips = ShownTrips(isRead = false)) }),
+                list("unread", Samples.ready(ada, today) { copy(events = ShownEvents(isRead = false)) }),
                 list("offline", ready(trips.drop(1)).copy(contact = old)),
                 list("ahead", ready(trips + Samples.trip("ahead", now.plusSeconds(7_200)))),
                 page("new", form()),

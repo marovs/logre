@@ -32,7 +32,7 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 
 | Part | Holds |
 |---|---|
-| **Today** | The meals, the form for one meal, how much was eaten, the food change that is on its way, *Why this much?*, messages, earlier meals. Trips outside. Later treats (#11) and sleep and activity (#12) |
+| **Today** | The meals, the form for one meal, how much was eaten, the food change that is on its way, *Why this much?*, messages, earlier meals. Trips outside and treats. Later sleep and activity (#12) |
 | **Overview** | With #15 (weekly overview): the week, and everything that was logged |
 | **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, body check, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. *Body check* has the latest score in words, the growth beside it, earlier checks, and what the scale is. *Food and meals* holds the food change. Later health (#13) |
 | **Household** | People, invitations, change phone or household. Later reminders and their status (#10) |
@@ -47,7 +47,7 @@ From the top:
 2. *Last fed 12:10 by you*, and under it whether the phone is up to date (choice 6)
 3. The line about messages (choice 4)
 4. The meals, always in the order of the plan
-5. Quick buttons (choice 5) and the last trips, then the messages
+5. Quick buttons (choice 5), each with the last trips or treats under it, then the messages
 
 **A meal card** has the name and time, the grams, and one line that says how it stands. *Given* is large and on the right. The text buttons are at the bottom left.
 
@@ -101,6 +101,7 @@ With meals at 07:00, 12:00 and 17:00:
 - A tap that says what happened saves at once, such as *Given* or *Same meal*. **Anything typed needs *Save*.**
 - Undo stands where the thing is, and stays there. It doesn't disappear after some seconds. When undo is offered, and for how long, is in `docs/data-model.md`.
 - *Undo* is on the weight in the list, and beside the shares, the meals and the amount on *Food and meals*. A weight or a food that was deleted stays where it was, with *Restore*, for two days. After that it is under *Show deleted*. The notices on Today have the same *Undo*. Closing a notice doesn't take it away from the thing itself.
+- **What is set aside for treats** is on *Food and meals*, under the daily amount. The form says that the meals become smaller, shows the grams a day now and after, and asks once more above 10%. Wherever the kcal of the day stand beside the grams, they are those in the meals, and what is set aside is named after them.
 - **A food change** is on *Food and meals*: how far it has come, and the grams of each day. *Pause* and *Cancel* save at once, because today's food stays. A pause can move a few grams, so today's grams with a pause stand above the button. Starting, resuming, another number of days and a stop have a form that shows the grams before *Save*. Today shows the same change under the meals, without buttons.
 - *Undo* takes back what somebody did. *Restore* brings back what was deleted or undone.
 - Ask *are you sure?* only when something can't be undone, such as removing a person.
@@ -124,12 +125,15 @@ With meals at 07:00, 12:00 and 17:00:
 
 ## 5. Quick buttons: under the meals
 
-Toilet, sleep and treats each get a button that also says how it stands: *Toilet, 2 h 10 min ago*. A tap on toilet opens a sheet from the bottom, where one more tap says what happened. Treats and sleep come with #11 (treats) and #12 (sleep and activity).
+Toilet, sleep and treats each get a button that also says how it stands: *Toilet, 2 h 10 min ago*. A tap on toilet opens a sheet from the bottom, where one more tap says what happened. Sleep comes with #12 (sleep and activity).
 
 - **The sheet** has four answers that look the same: *Pee*, *Poo*, *Pee and poo* and *Went out, nothing happened*. One tap saves and closes. What is optional stands under them and is chosen first: an accident inside, and how the poo looked. An answer that can't be true with what is chosen is off.
 - **Another time, somebody else or a note** has a page with *Save*, because something is typed there. A correction uses the same page.
 - **What the button says** is as certain as what the phone has read: *Last known: 2 h 10 min ago: pee. Others may have been out with the dog.* From a day on it says the day and the time. When nothing happened on the last trip, it also says when something last did. Before the phone has read the trips it says *The last trip isn't known yet*, and never that there were none. The meals don't wait for them.
 - **The last trip** stands under the button with *Undo* and *Change*, and so does the one that was logged or undone last, when that is another. *Show the last three days* shows the rest. A trip that was undone keeps its place, with *Restore*, for two days.
+
+- **Treats** says how much the dog has got today: *45 of 50 kcal today*, or only the kcal when nothing is set aside. More than the share is told as a fact, *104 kcal today, 54 more than you set aside*, without a colour or advice. It is as certain as what the phone has read, like the trips.
+- **The sheet for treats** gives the last four different ones again with one tap. With none to repeat, the button opens the page at once. The page asks for one of the dog's own foods in grams, or a name and the kcal, and says that a treat never changes the meals.
 
 **Turned down:** a floating button (it can cover *Given*, and says nothing about the last time). Fixed above the bar (takes room from the meals all the time, and only one is left with large text).
 
@@ -361,7 +365,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | List with explanations | Chosen, not chosen, wrong | One choice per row, each with a title and a few words. The whole row can be tapped. For the body check, where the words decide |
 | Check box with text | On, off | The whole row can be tapped |
 | Dialog | Question, removing, with a field, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
-| Bottom sheet | | `surfaceContainerLow`. For toilet, #11 (treats) and #12 (sleep) |
+| Bottom sheet | | `surfaceContainerLow`. For toilet, treats and #12 (sleep) |
 | Small menu | | `surfaceContainer`, rows of 48 dp. *Eaten?* |
 | Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
 | Keeps its height | | One helper, used by the status line, the message line and the meal card. It is built three times today |
