@@ -105,9 +105,8 @@ fun BodyContent(
                 val record = state.record
                 val checks = state.checks
                 when {
-                    checks == null && state.incomplete ->
-                        FormProblem(stringResource(R.string.body_checks_unreadable))
-                    record == null || checks == null -> LoadingPage()
+                    record == null || (checks == null && !state.incomplete) -> LoadingPage()
+                    checks == null -> key(record.dog.id) { WithoutChecks(record, actions::tryAgain) }
                     else -> key(record.dog.id) { Body(state, record, checks, actions) }
                 }
             }
@@ -149,6 +148,17 @@ private fun Body(
     if (checks.listed.isNotEmpty() || checks.deletedEarlier.isNotEmpty()) {
         AllChecks(record.dog.id, checks, zone, actions)
     }
+    AboutTheScale(record)
+}
+
+@Composable
+private fun WithoutChecks(
+    record: DogRecord,
+    onTryAgain: () -> Unit,
+) {
+    FormProblem(stringResource(R.string.body_checks_unreadable))
+    LogreButton(stringResource(R.string.try_again), onTryAgain)
+    Growing(record)
     AboutTheScale(record)
 }
 

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import logre.domain.dog.Versioned
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.onTopOf
@@ -70,6 +71,17 @@ private fun Unsettled.of(collection: String): Unsettled {
     fun List<NotedWrite>.inHere() = filter { it.path.substringBeforeLast('/') == collection }
     return Unsettled(coming.inHere(), noted.inHere())
 }
+
+/** Answers at once that nothing has been read, so that a page never waits for this. */
+internal fun <T : Any> Flow<Observed<T?>>.unreadAtFirst(): Flow<Observed<T?>> =
+    onStart { emit(Observed(null, sent = true, current = false, incomplete = false)) }
+
+/** The server can fail one read alone, as when its rules are older than the app. The rest of the page still stands. */
+internal fun <T : Any> Flow<Observed<T?>>.unreadIfItFails(): Flow<Observed<T?>> =
+    catch {
+        if (it !is AccessLostException && it !is NoConnectionException) throw it
+        emit(Observed(null, sent = true, current = true, incomplete = true))
+    }
 
 /** The error is unwrapped here, because [combine] takes a cancelled flow for one that has nothing more to say. */
 private fun Query.read(): Flow<QuerySnapshot> =

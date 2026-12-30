@@ -1,10 +1,7 @@
 package logre.app.data
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import logre.domain.event.Event
 import java.time.Instant
 
@@ -45,7 +42,7 @@ internal fun eventsFrom(
     happened: Flow<Observed<List<Event>>>,
     deleted: Flow<Observed<List<Event>>>,
 ): Flow<Observed<List<Event>?>> =
-    combine(happened.orUnread(), deleted.orUnread()) { first, second ->
+    combine(happened.unreadAtFirst(), deleted.unreadAtFirst()) { first, second ->
         Observed(
             value = first.value?.with(second.value),
             sent = first.sent && second.sent,
@@ -54,13 +51,6 @@ internal fun eventsFrom(
             expected = first.expected?.with(second.expected),
             under = first.under + second.under,
         )
-    }.catch {
-        if (it !is AccessLostException && it !is NoConnectionException) throw it
-        emit(Observed(null, sent = true, current = true, incomplete = true))
-    }
+    }.unreadIfItFails()
 
 private fun List<Event>.with(more: List<Event>?) = (this + more.orEmpty()).distinctBy { it.id }
-
-private fun Flow<Observed<List<Event>>>.orUnread(): Flow<Observed<List<Event>?>> =
-    map<_, Observed<List<Event>?>> { it }
-        .onStart { emit(Observed(null, sent = true, current = false, incomplete = false)) }

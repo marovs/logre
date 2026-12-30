@@ -63,7 +63,7 @@ sealed interface BodyState {
         val today: LocalDate,
         val sent: Boolean,
         val contact: Contact,
-        /** This version of the app can't read some of the body checks, or the server refuses them. */
+        /** This version of the app can't read some of the body checks, or with no [checks] that none of them can be read. */
         val incomplete: Boolean = false,
         /** With what has been saved here but isn't stored yet. Only for what is saved. */
         val expected: List<BodyCheck>? = null,
