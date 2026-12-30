@@ -3,17 +3,14 @@ package logre.app.data
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import logre.domain.dog.BodyCheck
 import java.time.Clock
 
 /** The writes return and throw as those of [DogRepository]. */
 interface BodyCheckRepository {
     /**
-     * Answers at once and never says that access is lost: null means that they haven't been read, or with
-     * [Observed.incomplete] that they can't be.
+     * Answers at once and never fails: null means that they haven't been read, or with [Observed.incomplete] that they
+     * can't be.
      */
     fun observe(
         session: Session,
@@ -52,7 +49,7 @@ class FirestoreBodyCheckRepository(
     ): Flow<Observed<List<BodyCheck>?>> =
         with(writes) {
             checks(session, dogId).observe(writes.unsettled, read = ::bodyCheckFrom).untilConfirmed(session)
-        }.orUnread()
+        }.unreadAtFirst().unreadIfItFails()
 
     override fun newId(): String = firestore.collection("households").document().id
 
@@ -84,15 +81,6 @@ class FirestoreBodyCheckRepository(
         now: Timestamp,
     ): Map<String, Any?> = mapOf("updatedBy" to session.uid, "updatedAt" to now)
 }
-
-/** The server can refuse them alone, when its rules are older than the app. That says nothing about the household. */
-internal fun Flow<Observed<List<BodyCheck>>>.orUnread(): Flow<Observed<List<BodyCheck>?>> =
-    map<_, Observed<List<BodyCheck>?>> { it }
-        .onStart { emit(Observed(null, sent = true, current = false, incomplete = false)) }
-        .catch {
-            if (it !is AccessLostException) throw it
-            emit(Observed(null, sent = true, current = true, incomplete = true))
-        }
 
 internal fun bodyCheckFrom(
     id: String,

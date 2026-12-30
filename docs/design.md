@@ -4,7 +4,7 @@ How the app works for the person holding the phone: what each screen is for, how
 
 **Decided by Martin on 2026-12-29:** yes to all six choices below and to the rule for *Next*, "for now, we may revisit later once the app is installed and tested". Nobody has used the app on a real phone yet, so the first weeks of real use may change them. Until then, don't reopen one without new facts.
 
-The choices were made from pictures, which are not in the repo. What mattered in them is written here. The app doesn't work like this until the issues are done.
+The choices were made from pictures, which are not in the repo. What mattered in them is written here. The app works like this now. What isn't built yet names its issue.
 
 ## What comes first
 
@@ -191,7 +191,7 @@ Seconds are not measured. That needs a person and a real phone.
 
 **Decided by Martin on 2026-12-29:** corners, letters, our own colours and the dog as recommended, and the palette "blueberry" on a warmer, creamier page. The goal is a "cosy tool": warm and friendly, but easy to use. Colours mean one thing, and belong together. No pink.
 
-This is what #58 (shared components) builds, and #59 (every screen) moves the app to. Screens use the components and names below, and never set a colour, text size or spacing themselves.
+#58 (shared components) built this, and #59 (every screen) moved the app to it. Screens use the components and names below, and never set a colour, text size or spacing themselves.
 
 ### Colours
 
@@ -368,7 +368,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Bottom sheet | | `surfaceContainerLow`. For toilet, treats and #12 (sleep) |
 | Small menu | | `surfaceContainer`, rows of 48 dp. *Eaten?* |
 | Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
-| Keeps its height | | One helper, used by the status line, the message line and the meal card. It is built three times today |
+| Keeps its height | | One helper, `KeepsHeight`, used by the status line, the message line, the meal card and the choice of dog |
 
 The meal card belongs to Today, and is built from the shared parts. Used in one place only: the growth chart (`primary` for the dots and, at 20 %, for what is expected) and the QR code (always black on white).
 
@@ -380,7 +380,7 @@ The meal card belongs to Today, and is built from the shared parts. Used in one 
 | Status line | 112 | 265 to 352 |
 | Message line | 49 on a phone 411 dp wide, 57 on 360 | 93 to 135 |
 
-Three meals then fit on a phone of 411 × 914 dp. On 360 × 914 dp the last *Given* fits with 5 dp to spare when the phone uses gestures. With Android's three buttons at the bottom, 19 dp of it are behind the bar. More is hidden when somebody in the household has a very long name, because then every card is higher. The bar takes 80 dp, and the top of Today is 56 dp instead of 64 to give some of it back. At 2.0 the two lines can take half the screen, so keep their texts short in #62 (next meal and last fed) and #63 (not up to date).
+Three meals then fit on a phone of 411 × 914 dp. On 360 × 914 dp the last *Given* fits with 5 dp to spare when the phone uses gestures. With Android's three buttons at the bottom, 19 dp of it are behind the bar. More is hidden when somebody in the household has a very long name, because then every card is higher. The bar takes 80 dp, and the top of Today is 56 dp instead of 64 to give some of it back. At 2.0 the two lines can take half the screen, so keep their texts short.
 
 ### The dog that wags its tail
 
