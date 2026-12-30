@@ -1,9 +1,13 @@
 package logre.app.today
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -24,6 +28,7 @@ import logre.app.data.AccessLostException
 import logre.app.data.NoConnectionException
 import logre.app.data.NotNotedException
 import logre.app.data.RefusedException
+import logre.app.data.SavedClosedNotices
 import logre.app.data.Session
 import logre.app.fedPuppy
 import logre.domain.contact.Contact
@@ -53,6 +58,7 @@ import logre.domain.meal.ShownMeal
 import logre.domain.meal.givenAsPlanned
 import logre.domain.meal.mealsOn
 import logre.domain.meal.toDraft
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -1064,6 +1070,27 @@ class TodayViewModelTest {
                     .single()
             assertNotNull(assertIs<PlanChange.BySetting>(undone).setting.deletedAt)
             viewModel.close(undone)
+            runCurrent()
+            assertEquals(emptyList(), viewModel.day().changes)
+        }
+
+    @Test
+    fun `a notice closes on a full phone too`() =
+        runTest {
+            val full =
+                object : DataStore<Preferences> {
+                    override val data = MutableStateFlow(emptyPreferences())
+
+                    override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                        throw IOException("No space left")
+                }
+            val notices = SavedClosedNotices(full)
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, notices, contacts(), clock, saved)
+            backgroundScope.launch { viewModel.state.collect {} }
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-10))
+            runCurrent()
+            viewModel.close(viewModel.day().changes.single())
             runCurrent()
             assertEquals(emptyList(), viewModel.day().changes)
         }
