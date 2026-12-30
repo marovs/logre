@@ -15,6 +15,10 @@ const trip = (uid, extra = {}, details = {}) => ({
   ...extra,
 });
 
+const NAP = `${DOG}/events/nap`;
+const nap = (uid, extra = {}) => trip(uid, { type: "sleep", details: {}, startedAt: now(-2), ...extra });
+const walk = (uid, extra = {}) => nap(uid, { type: "activity", details: { kind: "walk" }, ...extra });
+
 let env;
 const as = (uid) => env.authenticatedContext(uid).firestore();
 const give = (uid, details) => setDoc(doc(as(uid), TREAT), treat(uid, details));
@@ -76,13 +80,16 @@ test("nobody can log or correct an event in someone else's name", async () => {
 });
 
 test("an event can't become another type", async () => {
-  await env.withSecurityRulesDisabled((admin) => setDoc(doc(admin.firestore(), TRIP), trip("ann", { type: "sleep" })));
+  await env.withSecurityRulesDisabled((admin) => setDoc(doc(admin.firestore(), TRIP), trip("ann", { type: "unknown" })));
   await assertFails(updateDoc(doc(as("ann"), TRIP), { type: "toilet", ...updated("ann") }));
+  await assertSucceeds(setDoc(doc(as("ann"), NAP), nap("ann")));
+  await assertFails(updateDoc(doc(as("ann"), NAP), { type: "activity", details: { kind: "walk" }, ...updated("ann") }));
 });
 
 test("events with invalid fields are refused, also as corrections", async () => {
   const fields = each({
-    type: ["sleep", "extra", "unknown", 1],
+    type: ["sleep", "extra", "activity", "unknown", 1],
+    endedAt: [now(1), null],
     startedAt: [now(25), "today", null],
     doneBy: [null, 1],
     note: ["", "x".repeat(501), 1],
@@ -133,5 +140,51 @@ test("treats with invalid fields are refused, also as corrections", async () => 
   await assertSucceeds(give("ann", food));
   for (const details of bad) {
     await assertFails(updateDoc(doc(as("ann"), TREAT), { details: treat("ann", details).details, ...updated("ann") }));
+  }
+});
+
+test("two people start a nap offline, one is ended and the other deleted", async () => {
+  await assertFails(setDoc(doc(as("max"), NAP), nap("max")));
+  await assertSucceeds(setDoc(doc(as("ann"), NAP), nap("ann")));
+  await assertSucceeds(setDoc(doc(as("bo"), `${NAP}2`), nap("bo")));
+  await assertSucceeds(updateDoc(doc(as("bo"), NAP), { endedAt: now(), ...updated("bo") }));
+  await assertSucceeds(updateDoc(doc(as("ann"), `${NAP}2`), { deletedAt: now(), ...updated("ann") }));
+  await assertSucceeds(updateDoc(doc(as("ann"), NAP), { endedAt: deleteField(), ...updated("ann") }));
+});
+
+test("every kind of activity can be logged, with or without an end", async () => {
+  for (const kind of ["walk", "play", "training", "other"]) {
+    await assertSucceeds(setDoc(doc(as("ann"), `${DOG}/events/${kind}`), walk("ann", { details: { kind } })));
+    await assertSucceeds(updateDoc(doc(as("bo"), `${DOG}/events/${kind}`), { endedAt: now(-1), ...updated("bo") }));
+    await assertSucceeds(
+      updateDoc(doc(as("bo"), `${DOG}/events/${kind}`), { "details.kind": "play", note: "Fun", ...updated("bo") }),
+    );
+  }
+});
+
+test("an end can't be before the start, also when two people have changed one each", async () => {
+  const start = now(-2);
+  for (const make of [nap, walk]) {
+    await env.clearFirestore();
+    await seed(env);
+    await assertFails(setDoc(doc(as("ann"), NAP), make("ann", { startedAt: start, endedAt: now(-3) })));
+    await assertSucceeds(setDoc(doc(as("ann"), NAP), make("ann", { startedAt: start, endedAt: start })));
+    await assertSucceeds(updateDoc(doc(as("bo"), NAP), { endedAt: now(-1), ...updated("bo") }));
+    await assertFails(updateDoc(doc(as("ann"), NAP), { startedAt: now(), ...updated("ann") }));
+  }
+});
+
+test("naps and activities with invalid fields are refused, also as corrections", async () => {
+  const ends = each({ endedAt: [now(25), "today", 1, null] });
+  const naps = [...ends, ...each({ details: [{ kind: "walk" }, { grams: 1 }, null, "nap"] })];
+  const walks = [...ends, ...each({ details: [{}, { kind: "swim" }, { kind: 1 }, { kind: "walk", km: 2 }, null, "walk"] })];
+  for (const [make, bad] of [[nap, naps], [walk, walks]]) {
+    await env.clearFirestore();
+    await seed(env);
+    const anns = doc(as("ann"), NAP);
+    for (const extra of bad) await assertFails(setDoc(anns, make("ann", extra)));
+    await assertFails(setDoc(anns, make("ann", { type: "unknown" })));
+    await assertSucceeds(setDoc(anns, make("ann", { endedAt: now(23) })));
+    for (const extra of bad) await assertFails(updateDoc(anns, { ...extra, ...updated("ann") }));
   }
 });

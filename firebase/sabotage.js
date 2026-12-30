@@ -28,8 +28,9 @@ const settingUpdate = "allow update: if active(h) && restamped() && deletedOk()"
 const foodKeyCheck = "new().keys().hasOnly(['name', 'kind', 'kcalPerKg', 'bag'].concat(meta()))";
 const foodKeys = `${foodKeyCheck} && deletedOk()`;
 const foodAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && foodOk()";
-const eventKeyCheck = "new().keys().hasOnly(['type', 'startedAt', 'doneBy', 'note', 'details'].concat(meta()))";
-const eventKeys = `${eventKeyCheck} && deletedOk()`;
+const eventKeyCheck = "new().keys().hasOnly(['type', 'startedAt', 'endedAt', 'doneBy', 'note', 'details'].concat(meta()))";
+const eventKeys = `${eventKeyCheck}\n              && deletedOk() && endOk()`;
+const eventEnd = "(new().type in ['sleep', 'activity']\n                && notFuture(new().endedAt) && new().endedAt >= new().startedAt)";
 const eventNote = "new().doneBy is string\n              && optional('note', text(new().note, 500))";
 const eventAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && eventOk()";
 const eventUpdate = "allow update: if active(h) && restamped() && eventOk() && new().type == old().type";
@@ -273,6 +274,16 @@ const holes = [
   without("a food without grams", "&& ('foodId' in d) == ('grams' in d)"),
   ["treat food", "text(d.foodId, 100) && ", ""],
   ["treat grams", " && whole(d.grams, 1, 1000)", ""],
+  within("invalid ends", eventKeys, " && endOk()"),
+  within("an end on what has none", eventEnd, "new().type in ['sleep', 'activity']", "true"),
+  within("an end far in the future", eventEnd, "&& notFuture(new().endedAt) "),
+  within("an end before the start", eventEnd, " && new().endedAt >= new().startedAt"),
+  ["unknown event types like a nap", "(new().type == 'sleep' && new().details == {})", "new().details == {}"],
+  without("details in a nap", " && new().details == {}"),
+  ["unknown event types like an activity", "(new().type == 'activity' && exerciseOk(new().details))", "exerciseOk(new().details)"],
+  without("invalid activities", " && exerciseOk(new().details)"),
+  ["unknown activity fields", "d.keys().hasOnly(['kind'])", "true"],
+  ["unknown activity kinds", "d.kind in ['walk', 'play', 'training', 'other']", "true"],
   ["unknown stool", "d.get('stool', 'firm') in ['firm', 'soft', 'loose']", "true"],
 
   ["outsiders read meals", mealAccess, mealAccess.replace("active(h)", signedIn)],

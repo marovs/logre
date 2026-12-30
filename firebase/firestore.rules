@@ -203,9 +203,22 @@ service cloud.firestore {
               && ('foodId' in d) == ('grams' in d)
               && (!('foodId' in d) || (text(d.foodId, 100) && whole(d.grams, 1, 1000)));
           }
+          function exerciseOk(d) {
+            return d.keys().hasOnly(['kind']) && d.kind in ['walk', 'play', 'training', 'other'];
+          }
+          // Only what lasts has an end. A nap without one still goes on.
+          function endOk() {
+            return !('endedAt' in new())
+              || (new().type in ['sleep', 'activity']
+                && notFuture(new().endedAt) && new().endedAt >= new().startedAt);
+          }
           function eventOk() {
-            return new().keys().hasOnly(['type', 'startedAt', 'doneBy', 'note', 'details'].concat(meta())) && deletedOk()
-              && ((new().type == 'toilet' && toiletOk(new().details)) || (new().type == 'extra' && treatOk(new().details)))
+            return new().keys().hasOnly(['type', 'startedAt', 'endedAt', 'doneBy', 'note', 'details'].concat(meta()))
+              && deletedOk() && endOk()
+              && ((new().type == 'toilet' && toiletOk(new().details))
+                || (new().type == 'extra' && treatOk(new().details))
+                || (new().type == 'sleep' && new().details == {})
+                || (new().type == 'activity' && exerciseOk(new().details)))
               && notFuture(new().startedAt) && new().doneBy is string
               && optional('note', text(new().note, 500));
           }
