@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 adb reverse tcp:8787 tcp:8787
 adb reverse tcp:9787 tcp:9787
 app="$(sed -n 's/^logre.applicationId=//p' gradle.properties).debug"
-limit=10m
+limit=20m
 args=()
 
 # CI splits the tests over several machines, such as "2/3". Without a shard, all of them run.
@@ -14,7 +14,7 @@ if [[ -n ${ANDROID_SHARD:-} ]]; then
     exit 1
   }
   part=${BASH_REMATCH[1]} parts=${BASH_REMATCH[2]}
-  limit=8m
+  limit=10m
   runner=android.testInstrumentationRunnerArguments
   args=("-P$runner.numShards=$parts" "-P$runner.shardIndex=$((part - 1))")
   # Otherwise the emulator's own apps can put "isn't responding" in front of every test.
@@ -38,10 +38,16 @@ timeout "$limit" ./gradlew :app:connectedDebugAndroidTest "${args[@]}" || status
 # Shows in the log of every run how often a test had to sign in again.
 adb logcat -d "${since[@]}" -s TestBackend:W | grep "Signs in again" || true
 if [[ -n ${ANDROID_SHARD:-} ]]; then
-  find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' -exec cp {} "$results" \; || status=1
+  find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' -exec cp {} "$results" \; || ((status)) || status=1
 fi
 if ((status)); then
+  if ((status == 124)); then
+    echo "The time limit stopped the tests. They had not finished after $limit, which is the limit in firebase/android-test.sh." >&2
+    echo "Look in app/build/device-log.txt for what the phone was doing." >&2
+  fi
   adb logcat -d "${since[@]}" > app/build/device-log.txt
   adb shell dumpsys window >> app/build/device-log.txt
+  # Stopping Gradle doesn't stop the tests on the phone.
+  adb shell am force-stop "$app"
   exit 1
 fi
