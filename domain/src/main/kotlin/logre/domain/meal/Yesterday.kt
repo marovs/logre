@@ -2,6 +2,7 @@ package logre.domain.meal
 
 import logre.domain.dog.DogRecord
 import logre.domain.dog.MealSlots
+import logre.domain.food.planOfPast
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -43,7 +44,7 @@ fun DogRecord.yesterdaysMeals(
 ): List<ShownMeal> {
     val yesterday = now.atZone(householdZone).toLocalDate().minusDays(1)
     val chosen = settings.filter { it.value is MealSlots }.minOfOrNull { it.effectiveFrom }
-    return mealsOn(yesterday, logged).filter { shown ->
+    return mealsOn(yesterday, logged, planOfPast(yesterday)).filter { shown ->
         shown.meal.status != MealStatus.NotLogged || (chosen != null && shown.plannedTime(householdZone) >= chosen)
     }
 }
@@ -74,7 +75,7 @@ private fun DogRecord.mealsBefore(
         .map { it.key.date }
         .distinct()
         .sortedDescending()
-        .flatMap { mealsOn(it, logged) }
+        .flatMap { mealsOn(it, logged, planOfPast(it)) }
         .filter { isShown(it.meal.status) }
 
 /** Yesterday's meal that a log of [shown] could be about instead, when it is night and nobody has logged that one. */

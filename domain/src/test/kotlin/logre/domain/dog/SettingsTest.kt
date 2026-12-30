@@ -174,7 +174,7 @@ class SettingsTest {
         fun on(
             day: Long,
             vararg settings: Setting,
-        ) = settingsInForce(settings.toList(), born.plusDays(day), oslo).foodMix
+        ) = settings.toList().foodMixAtTheEndOf(born.plusDays(day), oslo)
         for (order in listOf(arrayOf(old, new), arrayOf(new, old))) {
             assertEquals<SettingValue?>(old.value, on(69, *order))
             assertEquals<SettingValue?>(new.value, on(70, *order))
@@ -185,5 +185,7 @@ class SettingsTest {
         assertEquals<SettingValue?>(old.value, on(71, old, undone))
         assertEquals<SettingValue?>(new.value, on(69, new))
         assertNull(on(69))
+        val fastClock = new.copy(effectiveFrom = dayOld(71, 0).plusSeconds(1_800))
+        assertEquals<SettingValue?>(new.value, inForce(old, fastClock).foodMix)
     }
 }

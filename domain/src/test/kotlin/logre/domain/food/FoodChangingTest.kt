@@ -12,6 +12,7 @@ import logre.domain.fedPuppy
 import logre.domain.food
 import logre.domain.meal.givenAsPlanned
 import logre.domain.meal.mealsOn
+import logre.domain.meal.yesterdaysMeals
 import logre.domain.setting
 import logre.domain.weight
 import java.time.LocalDate
@@ -48,6 +49,9 @@ class FoodChangingTest {
 
     private fun DogRecord.grams(date: LocalDate): Map<String, Int> =
         assertIs<DayPlan.Calculated>(plan(date)).foods.associate { it.foodId to it.grams }
+
+    private fun DogRecord.gotOn(date: LocalDate): Map<String, Int> =
+        assertIs<DayPlan.Calculated>(planOfPast(date)).foods.associate { it.foodId to it.grams }
 
     private fun DogRecord.step(date: LocalDate) = foodMix?.changeOn(date)?.step
 
@@ -365,10 +369,10 @@ class FoodChangingTest {
             )
         for (mix in changes) {
             val changed = changing.saves(assertNotNull(mix), 86)
-            assertEquals(before, changed.grams(yesterday))
+            assertEquals(before, changed.gotOn(yesterday))
             assertEquals(changed.foodMix, mix)
             val foods = changed.foods.map { if (changed.needs(it.id, night)) it else it.copy(deleted = true) }
-            assertEquals(before, changed.copy(foods = foods).grams(yesterday))
+            assertEquals(before, changed.copy(foods = foods).gotOn(yesterday))
         }
         val stopped = changing.saves(FoodMix(listOf(FoodPart("wet", 100))), 86)
         assertFalse(stopped.uses("dry", night))
@@ -381,11 +385,32 @@ class FoodChangingTest {
         val changing = puppy.starts(today, 4)
         val yesterday = today.plusDays(1)
         val late = changing.saves(assertNotNull(StopChangeDraft(StopAt.OLD_FOOD).check(changing, yesterday)), 85)
-        assertEquals(puppy.grams(yesterday), late.grams(yesterday))
-        assertEquals(changing.grams(today), late.grams(today))
+        assertEquals(puppy.grams(yesterday), late.gotOn(yesterday))
+        assertEquals(changing.grams(today), late.gotOn(today))
         val undone = late.settings.last().let { it.copy(deletedAt = dayOld(86, 1), updatedAt = dayOld(86, 1)) }
         val restored = late.copy(settings = late.settings.dropLast(1) + undone)
-        assertEquals(puppy.grams(yesterday), restored.grams(yesterday))
+        assertEquals(puppy.grams(yesterday), restored.gotOn(yesterday))
         assertEquals(changing.grams(yesterday.plusDays(1)), restored.grams(yesterday.plusDays(1)))
+    }
+
+    @Test
+    fun `a change from a phone with a fast clock applies today, as the page for food says`() {
+        val changing = puppy.starts(today, 4)
+        val stop = assertNotNull(StopChangeDraft(StopAt.OLD_FOOD).check(changing, today))
+        val at = dayOld(85, 0).plusSeconds(1_800)
+        val stopped = changing.copy(settings = changing.settings + setting(stop, at))
+        assertEquals(stop, stopped.foodMix)
+        assertEquals(puppy.grams(today), stopped.grams(today))
+        val meals = stopped.mealsOn(today, emptyList()).map { it.planned }
+        assertEquals(puppy.mealsOn(today, emptyList()).map { it.planned?.foods }, meals.map { it?.foods })
+    }
+
+    @Test
+    fun `yesterday's meals are shown with the food from when that day ended`() {
+        val changing = puppy.starts(today, 4)
+        val yesterday = today.plusDays(1)
+        val stopped = changing.saves(FoodMix(listOf(FoodPart("wet", 100))), 86)
+        val before = changing.mealsOn(yesterday, emptyList()).map { it.planned }
+        assertEquals(before, stopped.yesterdaysMeals(dayOld(86, 1), emptyList()).map { it.planned })
     }
 }

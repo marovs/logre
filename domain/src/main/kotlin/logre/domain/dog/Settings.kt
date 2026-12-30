@@ -199,10 +199,6 @@ data class SettingsInForce(
     val treatShare: TreatShare,
 ) : Serializable
 
-/**
- * The meals are those from when [date] began, so that a day never gets other meals halfway. The food is what it was
- * when [date] ended, so that a change today never says that the dog got something else yesterday.
- */
 fun settingsInForce(
     settings: List<Setting>,
     date: LocalDate,
@@ -213,7 +209,7 @@ fun settingsInForce(
         adultWeight = current.newest<AdultWeight>(),
         lifeStage = current.newest<LifeStage>(),
         amount = current.newest<Amount>() ?: Amount.Calculated(0),
-        foodMix = settings.inForceAt(date.plusDays(1).atStartOfDay(householdZone).toInstant()),
+        foodMix = current.newest<FoodMix>(),
         mealSlots = settings.inForceAt(date.atStartOfDay(householdZone).toInstant()),
         treatShare = current.newest<TreatShare>() ?: TreatShare(0),
     )
@@ -231,6 +227,12 @@ internal fun List<Setting>.amountInForce(): Setting? =
     filter { it.deletedAt == null && it.value is Amount }.maxWithOrNull(oldestFirst)
 
 internal fun List<Setting>.newestFoodMix(): FoodMix? = filter { it.deletedAt == null }.newest<FoodMix>()
+
+/** The one that was in force when the day ended, so that a change today never says what the dog got yesterday. */
+internal fun List<Setting>.foodMixAtTheEndOf(
+    date: LocalDate,
+    householdZone: ZoneId,
+): FoodMix? = inForceAt(date.plusDays(1).atStartOfDay(householdZone).toInstant())
 
 internal fun List<Setting>.newestMealSlots(): MealSlots? = filter { it.deletedAt == null }.newest<MealSlots>()
 

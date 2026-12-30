@@ -5,9 +5,9 @@ import logre.domain.dog.Draft
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Version
 import logre.domain.dog.Versioned
+import logre.domain.dog.foodMixAtTheEndOf
 import logre.domain.dog.kilosText
 import logre.domain.dog.parseWeight
-import logre.domain.dog.settingsInForce
 import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
@@ -197,7 +197,7 @@ fun DogRecord.needs(
     today: LocalDate,
 ): Boolean {
     val yesterday = today.minusDays(1)
-    val mix = settingsInForce(settings, yesterday, householdZone).foodMix
+    val mix = settings.foodMixAtTheEndOf(yesterday, householdZone)
     return uses(foodId, today) || mix?.percentPerFood(yesterday)?.containsKey(foodId) == true
 }
 

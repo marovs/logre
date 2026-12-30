@@ -7,6 +7,7 @@ import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDecision
+import logre.domain.dog.foodMixAtTheEndOf
 import java.time.Instant
 import java.time.LocalDate
 
@@ -24,6 +25,15 @@ private val NEVER_ENTERED =
         NotCalculatedReason.FOOD_MIX_MISSING,
         NotCalculatedReason.MEAL_SLOTS_MISSING,
     )
+
+/**
+ * The plan of a day that is over. For today and later the newest food mix applies, also when the clock on the phone that
+ * saved it is ahead, so use [DogRecord.plan] then.
+ */
+fun DogRecord.planOfPast(date: LocalDate): DayPlan {
+    val mix = settings.foodMixAtTheEndOf(date, householdZone)
+    return (if (mix == null) this else with(mix)).plan(date)
+}
 
 internal fun DogRecord.foodOn(date: LocalDate): EarlierFood =
     when (val plan = plan(date)) {
