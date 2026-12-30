@@ -260,6 +260,7 @@ class TodayViewModel(
         change: PlanChange,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
+        if (ready.isFromAnotherDay()) return tryAgain()
         val record = ready.shown?.expected?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
         if (record.isUndone(change)) return
         forgetNotSaved()
@@ -270,6 +271,10 @@ class TodayViewModel(
             }
             is PlanChange.MealsTomorrow -> {
                 val undone = record.undo(change, clock.instant()) ?: return tellNotSaved()
+                store { dogs.change(ready.session, dogId, change.setting, undone) }
+            }
+            is PlanChange.SharesAhead -> {
+                val undone = record.undo(change, ready.shown.date, clock.instant()) ?: return tellNotSaved()
                 store { dogs.change(ready.session, dogId, change.setting, undone) }
             }
             is PlanChange.ByWeight -> {
@@ -295,6 +300,7 @@ class TodayViewModel(
         accept: Boolean,
     ) {
         val ready = state.value as? TodayState.Ready ?: return
+        if (ready.isFromAnotherDay()) return tryAgain()
         val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return tellNotSaved()
         val record = day.expected
         val amount = if (accept) appetite.proposed ?: return else appetite.amount

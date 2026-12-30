@@ -5,6 +5,7 @@ import logre.domain.dog.Draft
 import logre.domain.dog.LifeStage
 import logre.domain.dog.Version
 import logre.domain.dog.Versioned
+import logre.domain.dog.foodMixAtTheEndOf
 import logre.domain.dog.kilosText
 import logre.domain.dog.parseWeight
 import java.io.Serializable
@@ -180,9 +181,25 @@ fun Food.withChanges(
         bag = if (after.bag == before.bag) bag else after.bag,
     )
 
-/** Deleting a food that is in use would stop the plan. */
-fun DogRecord.uses(foodId: String): Boolean =
-    foodMix?.parts.orEmpty().any { it.foodId == foodId || it.change?.toFoodId == foodId }
+/** Deleting a food that is in use would stop the plan. Yesterday's meals can still be given until the night is over. */
+fun DogRecord.uses(
+    foodId: String,
+    today: LocalDate,
+): Boolean =
+    foodMix?.parts.orEmpty().any { part ->
+        val isReplaced = part.change?.isDoneOn(today.minusDays(1)) == true
+        (part.foodId == foodId && !isReplaced) || part.change?.toFoodId == foodId
+    }
+
+/** Whether it is in the plan, or in the food of a meal from yesterday that may still be given. */
+fun DogRecord.needs(
+    foodId: String,
+    today: LocalDate,
+): Boolean {
+    val yesterday = today.minusDays(1)
+    val mix = settings.foodMixAtTheEndOf(yesterday, householdZone)
+    return uses(foodId, today) || mix?.percentPerFood(yesterday)?.containsKey(foodId) == true
+}
 
 data class BagCheck(
     val food: Food,

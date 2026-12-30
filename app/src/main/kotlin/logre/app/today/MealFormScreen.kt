@@ -28,6 +28,7 @@ import logre.app.ui.day
 import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.mealName
 import logre.app.ui.rememberTyped
+import logre.domain.dog.ChangedBy
 import logre.domain.meal.MealDraft
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealField
@@ -80,7 +81,12 @@ internal fun MealFields(
             FormProblem(stringResource(R.string.already_logged))
             for (entry in logged) key(entry.key) { Text(whatHappened(state, entry)) }
         }
-        if (state != null && stored != null && isOther) ChangedMeanwhile(asLogged(state, stored))
+        if (state != null &&
+            stored != null &&
+            isOther
+        ) {
+            ChangedMeanwhile(asLogged(state, stored), ChangedBy.SOMEBODY_ELSE)
+        }
     }
     val isAlreadyLogged = logged.isNotEmpty() && form.seen.containsAll(logged.map { it.covered })
     val save =

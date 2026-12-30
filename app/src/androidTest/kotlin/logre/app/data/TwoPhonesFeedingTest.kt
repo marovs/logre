@@ -16,6 +16,7 @@ import logre.app.Samples
 import logre.app.newSettings
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.MealSlots
@@ -24,10 +25,13 @@ import logre.domain.dog.answer
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.dog.weightQuestion
+import logre.domain.food.ChangeDaysDraft
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.WeightEvent
+import logre.domain.food.check
 import logre.domain.food.mealSlotsWaitUntilTomorrow
+import logre.domain.food.pausedChange
 import logre.domain.food.recentChanges
 import logre.domain.food.savedMealSlots
 import logre.domain.food.served
@@ -176,6 +180,36 @@ class TwoPhonesFeedingTest {
                 assertEquals(mix(50), record.foodMix)
                 val newest = record.settings.filter { it.value is FoodMix }.maxBy { it.effectiveFrom }
                 assertEquals(bo.session.uid, newest.updatedBy)
+            }
+        }
+
+    private fun DogRecord.meals(date: LocalDate) = (plan(date) as DayPlan.Calculated).meals
+
+    /** One phone pauses while the other sets another pace. The newest applies as a whole, never a blend of the two. */
+    @Test
+    fun conflict4_aFoodChangeThatBothPhonesChangeOfflineEndsAsOneOfThem() =
+        test { ann, bo ->
+            fun mix(change: FoodChange) = FoodMix(listOf(FoodPart("dry", 70, change), FoodPart("wet", 30)))
+            val started = mix(FoodChange.Running("wet", ann.today.minusDays(1), 5))
+            ann.fed()
+            ann.dogs.addSetting(ann.session, "Test", started)
+            val (seen, _) = bo.synced { record, _ -> record.foodMix == started }
+            val paused = checkNotNull(seen.pausedChange(ann.today))
+            val slower = checkNotNull(ChangeDaysDraft("9").check(seen, ann.today))
+            ann.offline()
+            bo.offline()
+            val first = async { ann.dogs.addSetting(ann.session, "Test", paused) }
+            ann.seen { record, _ -> record.foodMix == paused }
+            val second = async { bo.dogs.addSetting(bo.session, "Test", slower) }
+            bo.seen { record, _ -> record.foodMix == slower }
+            bo.online()
+            second.await()
+            ann.online()
+            first.await()
+            for (side in listOf(ann, bo)) {
+                val (record, _) = side.synced { record, _ -> record.settings.count { it.value is FoodMix } == 4 }
+                assertEquals(slower, record.foodMix)
+                assertEquals(seen.meals(ann.today), record.meals(ann.today))
             }
         }
 

@@ -17,11 +17,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import logre.app.R
+import logre.domain.dog.Activity
+import logre.domain.dog.AdultWeight
 import logre.domain.dog.Dog
+import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
+import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
+import logre.domain.dog.LifeStage
+import logre.domain.dog.MealName
+import logre.domain.dog.MealSlot
+import logre.domain.dog.MealSlots
+import logre.domain.dog.Setting
 import logre.domain.dog.Sex
+import logre.domain.dog.UsualMeal
+import logre.domain.dog.Weight
+import logre.domain.food.Food
+import logre.domain.food.FoodKind
 import logre.domain.meal.NeedsAnswer
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
 
 /** Some of the shared parts in all their states. Previews, picture tests and the gallery draw these. */
 internal class PartSheet(
@@ -42,6 +59,7 @@ internal val partSheets =
         PartSheet("messages", "Messages") { MessagesSheet() },
         PartSheet("lines", "Lines across the screen. Each kind is equally high whatever it says") { Lines() },
         PartSheet("fields", "Fields and choices") { FieldsSheet() },
+        PartSheet("food-changes", "A food change in all its steps") { FoodChanges() },
         PartSheet("dogs", "Several dogs. As high with marks as without") { Dogs() },
         PartSheet("whole-pages", "Loading, empty, failed and lost access") { WholePages() },
         PartSheet("titles", "The top of a page") { Titles() },
@@ -143,6 +161,45 @@ private fun Buttons() =
             LogreIconButton(R.drawable.ic_close, stringResource(R.string.close), {})
         }
     }
+
+/** Coming, on its way, slowed down, paused, and with the old food deleted. */
+@Composable
+private fun FoodChanges() =
+    Samples {
+        val today = LocalDate.of(2026, 12, 28)
+        val begun = today.minusDays(2)
+        val coming = FoodChange.Running("new", today.plusDays(2), 7)
+        val steps =
+            listOf(FoodChange.Running("new", begun, 7), coming.copy(startsOn = begun, days = 4, fromPercent = 20))
+        for (change in listOf(coming) + steps + FoodChange.Paused("new", 40)) {
+            FoodChangeCard(changing(change, today), today)
+        }
+        val gone = changing(steps.first(), today).run { copy(foods = foods.map { it.copy(deleted = it.id == "old") }) }
+        FoodChangeCard(gone, today)
+        LogreCard { FoodDayByDay(changing(steps.last(), today), today) }
+    }
+
+@Composable
+private fun changing(
+    change: FoodChange,
+    today: LocalDate,
+): DogRecord {
+    val at = today.minusWeeks(1).atStartOfDay(ZoneOffset.UTC).toInstant()
+    val slot = MealSlot("a", 100, MealName.Usual(UsualMeal.DINNER), LocalTime.of(17, 0))
+    val mix = FoodMix(listOf(FoodPart("old", 100, change)))
+    val settings = listOf(AdultWeight(7_000, 9_000), LifeStage.Adult(7_500, Activity.LOW), mix, MealSlots(listOf(slot)))
+    return DogRecord(
+        dog = Dog("dog", stringResource(R.string.sample_dog), today.minusYears(3), Sex.FEMALE, createdAt = at),
+        weights = listOf(Weight("first", 7_500, at, at)),
+        settings = settings.mapIndexed { index, value -> Setting("$index", value, at, at) },
+        householdZone = ZoneOffset.UTC,
+        foods =
+            listOf(
+                Food("old", stringResource(R.string.sample_old_food), FoodKind.DRY, 3_800, createdAt = at),
+                Food("new", stringResource(R.string.sample_new_food), FoodKind.DRY, 4_000, createdAt = at),
+            ),
+    )
+}
 
 @Composable
 private fun Cards() =

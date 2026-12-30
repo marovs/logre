@@ -167,7 +167,7 @@ class UndoTapTest {
     /** The next meal comes where the one that was removed stood. */
     @Test
     fun aSecondTapDoesNotRemoveTheNextMealToo() {
-        val form = FoodForm(FoodForm.Kind.MEALS, session, record())
+        val form = FoodForm(FoodForm.Kind.MEALS, session, record(), today)
         show { MealsForm(form, Now(record(), today), {}, {}, {}) }
         val remove = hasText(text(R.string.remove_meal))
         val meals = compose.onAllNodes(remove).fetchSemanticsNodes().size
@@ -192,7 +192,7 @@ class UndoTapTest {
     @Test
     @Config(qualifiers = "w360dp-h640dp")
     fun aSecondTapDoesNotRemoveTheMealBeforeTheLastOne() {
-        val form = FoodForm(FoodForm.Kind.MEALS, session, record())
+        val form = FoodForm(FoodForm.Kind.MEALS, session, record(), today)
         show { MealsForm(form, Now(record(), today), {}, {}, {}) }
         val remove = hasText(text(R.string.remove_meal))
         val meals = compose.onAllNodes(remove).fetchSemanticsNodes().size

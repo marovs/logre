@@ -69,7 +69,7 @@ class FoodFormTest {
     @Test
     fun anAmountTellsWhoChangedItAndWhenMyOwnChangeWasNotSaved() {
         val mine = stored.amount(-10, "ann", at)
-        val form = FoodForm(FoodForm.Kind.AMOUNT, session, mine)
+        val form = FoodForm(FoodForm.Kind.AMOUNT, session, mine, today)
         now = mine
         compose.setContent { LogreTheme { AmountForm(form, Now(now, today), {}, {}, {}) } }
         assertTold(null)
@@ -92,7 +92,7 @@ class FoodFormTest {
             at: Instant,
         ) = copy(foods = listOf(old.copy(kcalPerKg = kcal, updatedAt = at, updatedBy = by)) + foods.drop(1))
         val mine = stored.dry(3_900, "ann", at)
-        val form = FoodForm(FoodForm.Kind.FOOD, session, mine, mine.foods.first(), under = setOf(old))
+        val form = FoodForm(FoodForm.Kind.FOOD, session, mine, today, mine.foods.first(), under = setOf(old))
         now = mine
         compose.setContent { LogreTheme { FoodFields(form, Now(now, today), {}, { _, _, _ -> }, {}, {}) } }
         assertTold(null)

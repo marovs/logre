@@ -21,6 +21,8 @@ import logre.app.ui.ButtonKind
 import logre.app.ui.ButtonRow
 import logre.app.ui.ContactLine
 import logre.app.ui.Failed
+import logre.app.ui.FoodChangeNow
+import logre.app.ui.FoodDayByDay
 import logre.app.ui.FormProblem
 import logre.app.ui.ListRow
 import logre.app.ui.LoadingPage
@@ -60,10 +62,18 @@ import logre.domain.food.BagCheck
 import logre.domain.food.DayPlan
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
+import logre.domain.food.OngoingChange
 import logre.domain.food.PlanChange
 import logre.domain.food.bagChecks
+import logre.domain.food.changeEndedBy
+import logre.domain.food.changeOn
+import logre.domain.food.isChangeNearlyDone
 import logre.domain.food.mealSlotsWaitUntilTomorrow
+import logre.domain.food.pausedChange
 import logre.domain.food.savedMealSlots
+import logre.domain.food.with
+import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @Composable
 fun FoodScreen(
@@ -140,10 +150,11 @@ private fun Feeding(
             is DayPlan.NotCalculated -> NotCalculated(plan.reasons, state.current)
             is DayPlan.Calculated -> {
                 perDay(record, state.today)?.let { Text(stringResource(R.string.per_day, it)) }
-                WhyThisMuch(record, plan)
+                WhyThisMuch(record, plan, state.today)
             }
         }
     }
+    FoodChange(state, record, actions)
     Foods(state, record, actions)
     if (record.foods.any { !it.deleted }) {
         Meals(state, record, actions)
@@ -152,6 +163,44 @@ private fun Feeding(
     if (plan is DayPlan.Calculated) {
         for (check in record.bagChecks(plan, state.today)) {
             key(check.food.id) { Bag(check) { actions.confirmBag(record.dog.id, check.food) } }
+        }
+    }
+}
+
+/** *Pause* and *Resume* come in the same place, so a tap doesn't count right after the buttons have changed. */
+@Composable
+private fun FoodChange(
+    state: FoodState.Ready,
+    record: DogRecord,
+    actions: FoodActions,
+) {
+    val mix = record.foodMix ?: return
+    val change = mix.changeOn(state.today) ?: return
+    val dogId = record.dog.id
+
+    fun open(kind: FoodForm.Kind) = actions.open(dogId, kind)
+    SectionHeading(stringResource(R.string.food_change))
+    LogreCard(Modifier.ignoresTapsForOthers(mix to change.step)) {
+        FoodChangeNow(record, change, state.today)
+        if (change.step !is OngoingChange.Step.Paused) FoodDayByDay(record, state.today)
+        record.pausedChange(state.today)?.let { paused ->
+            Small(stringResource(R.string.pause_help))
+            perDay(record.with(paused), state.today)?.let { Small(stringResource(R.string.pause_grams, it)) }
+        }
+        ButtonRow {
+            if (change.step is OngoingChange.Step.Paused) {
+                LogreButton(stringResource(R.string.resume), { open(FoodForm.Kind.CHANGE_DAYS) })
+            } else if (!record.isChangeNearlyDone(state.today)) {
+                if (change.step !is OngoingChange.Step.Starts) {
+                    LogreButton(stringResource(R.string.pause), { actions.pauseChange(dogId, mix) })
+                }
+                LogreButton(stringResource(R.string.change_days), { open(FoodForm.Kind.CHANGE_DAYS) })
+            }
+            if (change.step is OngoingChange.Step.Starts) {
+                LogreButton(stringResource(R.string.cancel_change), { actions.cancelChange(dogId, mix) })
+            } else {
+                LogreButton(stringResource(R.string.stop), { open(FoodForm.Kind.STOP_CHANGE) })
+            }
         }
     }
 }
@@ -216,7 +265,9 @@ private fun Foods(
                     if (food.deleted) {
                         DeletedFood(dogId, food, actions)
                     } else {
-                        FoodRow(food, record.shareOf(food)) { actions.open(dogId, FoodForm.Kind.FOOD, food) }
+                        FoodRow(food, record.shareOf(food, state.today), record.isComing(food, state.today)) {
+                            actions.open(dogId, FoodForm.Kind.FOOD, food)
+                        }
                     }
                 }
             }
@@ -238,7 +289,14 @@ private fun Foods(
                 LogreButton(stringResource(R.string.change_shares), { actions.open(dogId, FoodForm.Kind.SHARES) })
             }
             LogreButton(stringResource(R.string.add_another_food), { actions.open(dogId, FoodForm.Kind.FOOD) })
+            if (used > 1 && record.foodMix != null && record.foodMix?.changeOn(state.today) == null) {
+                LogreButton(
+                    stringResource(R.string.start_food_change),
+                    { actions.open(dogId, FoodForm.Kind.START_CHANGE) },
+                )
+            }
         }
+        if (used == 1) Small(stringResource(R.string.start_food_change_help))
     }
     if (deleted.isNotEmpty()) {
         LogreButton(
@@ -252,12 +310,16 @@ private fun Foods(
     }
 }
 
-private fun DogRecord.shareOf(food: Food) =
-    foodMix
-        ?.parts
-        .orEmpty()
-        .filter { it.foodId == food.id }
-        .sumOf { it.percent }
+/** What the dog gets today, also on the way from one food to another. */
+private fun DogRecord.shareOf(
+    food: Food,
+    today: LocalDate,
+) = foodMix?.percentPerFood(today)?.get(food.id)?.roundToInt() ?: 0
+
+private fun DogRecord.isComing(
+    food: Food,
+    today: LocalDate,
+) = foodMix?.changeOn(today)?.toId == food.id
 
 @Composable
 private fun Rows(rows: List<@Composable () -> Unit>) {
@@ -268,11 +330,17 @@ private fun Rows(rows: List<@Composable () -> Unit>) {
 private fun FoodRow(
     food: Food,
     share: Int,
+    isComing: Boolean,
     onOpen: () -> Unit,
 ) {
     val kind = stringResource(if (food.kind == FoodKind.DRY) R.string.dry_food else R.string.wet_food)
     val details = stringResource(R.string.food_details, kind, food.kcalPerKg)
-    val used = if (share > 0) stringResource(R.string.food_share, share) else stringResource(R.string.food_not_used)
+    val used =
+        when {
+            share > 0 -> stringResource(R.string.food_share, share)
+            isComing -> stringResource(R.string.food_is_coming)
+            else -> stringResource(R.string.food_not_used)
+        }
     ListRow(food.name, Modifier.ignoresTapsForOthers(food.id), text = "$details\n$used", onClick = onOpen)
 }
 
@@ -306,11 +374,15 @@ private fun undoOf(
             when (change) {
                 is PlanChange.BySetting -> change.setting
                 is PlanChange.MealsTomorrow -> change.setting
+                is PlanChange.SharesAhead -> change.setting
                 else -> null
             }
-        if (setting == null || !isAbout(setting.value)) return@mapNotNull null
+        val record = state.record
+        if (setting == null || record == null || !isAbout(setting.value)) return@mapNotNull null
         val undo: @Composable () -> Unit = {
-            key(change.id) { UndoOf(change, setting, what) { actions.undo(dogId, change) } }
+            key(change.id) {
+                UndoOf(change, setting, record, what) { actions.undo(dogId, change) }
+            }
         }
         undo
     }
@@ -319,13 +391,16 @@ private fun undoOf(
 private fun UndoOf(
     change: PlanChange,
     setting: Setting,
+    record: DogRecord,
     @StringRes what: Int,
     onUndo: () -> Unit,
 ) = UnderRow {
     val isUndone = setting.deletedAt != null
     val before = (change as? PlanChange.BySetting)?.before
-    if (isUndone || before != null) Spacer(Modifier.height(LogreTheme.spacing.s))
-    if (isUndone) Small(described(setting))
+    val isFoodChange =
+        (setting.value as? FoodMix)?.parts.orEmpty().any { it.change != null } || record.changeEndedBy(setting) != null
+    if (isUndone || isFoodChange || before != null) Spacer(Modifier.height(LogreTheme.spacing.s))
+    if (isUndone || isFoodChange) Small(described(setting, record))
     if (before != null) {
         Small(stringResource(R.string.per_day_without_change, before.map { grams(it) }.joinToString()))
     }

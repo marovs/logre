@@ -7,6 +7,7 @@ import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDecision
+import logre.domain.dog.foodMixAtTheEndOf
 import java.time.Instant
 import java.time.LocalDate
 
@@ -25,6 +26,15 @@ private val NEVER_ENTERED =
         NotCalculatedReason.MEAL_SLOTS_MISSING,
     )
 
+/**
+ * The plan of a day that is over. For today and later the newest food mix applies, also when the clock on the phone that
+ * saved it is ahead, so use [DogRecord.plan] then.
+ */
+fun DogRecord.planOfPast(date: LocalDate): DayPlan {
+    val mix = settings.foodMixAtTheEndOf(date, householdZone)
+    return (if (mix == null) this else with(mix)).plan(date)
+}
+
 internal fun DogRecord.foodOn(date: LocalDate): EarlierFood =
     when (val plan = plan(date)) {
         is DayPlan.Calculated -> EarlierFood(served(plan.foods), isComplete = true)
@@ -42,13 +52,19 @@ internal fun DogRecord.foodJustBefore(
     val possible =
         settings.possiblyJustBefore(moment, isUncertain).map { settings ->
             val then = copy(settings = settings)
-            if (corrected.any { then.uses(it.id) }) return null
+            if (corrected.any { then.uses(it.id, today) }) return null
             val needsWeight = then.amount !is Amount.Pinned && then.lifeStage !is LifeStage.Adult
             if (needsWeight && weighed == null) return null
             (weighed ?: this).copy(settings = settings).foodOn(today)
         }
     return possible.distinct().singleOrNull()
 }
+
+/** What the dog got, with the shares that a food change had come to that day. For saying it, not for comparing. */
+internal fun DogRecord.foodGotJustBefore(
+    moment: Instant,
+    isUncertain: (Setting) -> Boolean = { it.isRestored },
+): EarlierFood? = foodJustBefore(moment, moment.atZone(householdZone).toLocalDate(), isUncertain)
 
 internal val Food.isCorrected get() = updatedAt != createdAt
 

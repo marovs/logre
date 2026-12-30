@@ -170,15 +170,15 @@ class SavedTwiceTest {
             twice(
                 {
                     save(FoodForm.Kind.SHARES) {
-                        save(it.before.toFoodMixDraft().copy(shares = mapOf("dry" to "50", "wet" to "50")))
+                        save(it.before.toFoodMixDraft(it.openedOn).copy(shares = mapOf("dry" to "50", "wet" to "50")))
                     }
                 },
                 {
                     save(FoodForm.Kind.SHARES) {
-                        val shown = it.before.toFoodMixDraft().shares
+                        val shown = it.before.toFoodMixDraft(it.openedOn).shares
                         val wet = shown.getValue("wet").toInt()
                         save(
-                            it.before.toFoodMixDraft().copy(
+                            it.before.toFoodMixDraft(it.openedOn).copy(
                                 shares =
                                     shown + ("dry" to "${90 - wet}") + ("third" to "10"),
                             ),
@@ -321,6 +321,7 @@ class SavedTwiceTest {
                         ready { it.sent }
                     }.expected,
                 ),
+                form.openedOn,
             ),
         )
     }
@@ -343,7 +344,7 @@ class SavedTwiceTest {
 
     private fun openedChangedBy() =
         checkNotNull(viewModel.form.value).let { form ->
-            form.changedBy(checkNotNull(waitingFor("the dog") { ready { true } }.expected))
+            form.changedBy(checkNotNull(waitingFor("the dog") { ready { true } }.expected), form.openedOn)
         }
 
     private fun DogRecord.dry() = foods.first { it.id == "dry" }
@@ -513,7 +514,7 @@ class SavedTwiceTest {
     fun theSameDocumentsAreStoredWithAndWithoutTimeBetweenTheTaps() {
         val start = clock.instant().minusSeconds(3_600)
         var answered = 0
-        for (seed in (1..20) + ANSWERING) {
+        for (seed in (1..20) union ANSWERING) {
             val slow = tapTwice("slow$seed", seed, start, isFast = false)
             val fast = tapTwice("fast$seed", seed, start, isFast = true)
             assertEquals("Seed $seed", slow, fast)
@@ -523,6 +524,6 @@ class SavedTwiceTest {
     }
 
     private companion object {
-        val ANSWERING = listOf(31, 55, 57, 59)
+        val ANSWERING = setOf(13, 15, 39, 43, 47, 75)
     }
 }

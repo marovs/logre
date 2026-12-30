@@ -492,10 +492,10 @@ private fun gramsAndName(food: ServedFood): AnnotatedString {
 /** The foods in the mix, with an amount that is only for measuring. */
 private fun ShownDay.usualFoods(): List<ServedFood> =
     plan.settings.foodMix
-        ?.parts
+        ?.percentPerFood(date)
         .orEmpty()
-        .filter { it.percent > 0 }
-        .mapNotNull { part -> record.foods.find { it.id == part.foodId }?.run { ServedFood(id, name, 100, kcalPerKg) } }
+        .keys
+        .mapNotNull { foodId -> record.foods.find { it.id == foodId }?.run { ServedFood(id, name, 100, kcalPerKg) } }
 
 @Composable
 internal fun person(

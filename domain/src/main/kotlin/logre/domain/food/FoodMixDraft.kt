@@ -4,6 +4,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.Draft
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
+import java.time.LocalDate
 
 private const val MOST_FOODS_IN_A_MIX = 4
 
@@ -33,27 +34,32 @@ fun FoodMixDraft.problem(): FoodMixProblem? {
     }
 }
 
-/** Keeps the food change of each part that stays, unless its new food is deleted. */
-fun FoodMixDraft.check(before: DogRecord): FoodMix? {
+/** Keeps the food change of each part that stays, unless it is done or its new food is deleted. */
+fun FoodMixDraft.check(
+    before: DogRecord,
+    today: LocalDate,
+): FoodMix? {
     if (problem() != null) return null
     val available = before.foods.filterNot { it.deleted }.map { it.id }
     val percents = percents().orEmpty()
+    val parts =
+        before.foodMix
+            ?.settledOn(today)
+            ?.parts
+            .orEmpty()
     if (!available.containsAll(percents.keys)) return null
     return FoodMix(
-        percents.map { (foodId, percent) ->
-            val change =
-                before.foodMix
-                    ?.parts
-                    ?.find { it.foodId == foodId }
-                    ?.change
+        (parts.map { it.foodId }.filter { it in percents } + percents.keys).distinct().map { foodId ->
+            val percent = percents.getValue(foodId)
+            val change = parts.find { it.foodId == foodId }?.change
             FoodPart(foodId, percent, change?.takeIf { it.toFoodId in available })
         },
     )
 }
 
-fun DogRecord.toFoodMixDraft(): FoodMixDraft {
+fun DogRecord.toFoodMixDraft(today: LocalDate): FoodMixDraft {
     val available = foods.filterNot { it.deleted }.sortedWith(compareBy({ it.createdAt }, { it.id }))
-    val mix = foodMix
+    val mix = foodMix?.settledOn(today)
     return FoodMixDraft(
         available.associate { food ->
             val percent =

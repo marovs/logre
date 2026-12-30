@@ -165,4 +165,27 @@ class SettingsTest {
         assertFalse(MealSlots(listOf(slot("dinner", 90))).isValid)
         assertFalse(MealSlots(emptyList()).isValid)
     }
+
+    @Test
+    fun `the food of a day is what was chosen when the day ended`() {
+        val old = setting(FoodMix(listOf(FoodPart("old", 100))), dayOld(50))
+        val new = setting(FoodMix(listOf(FoodPart("new", 100))), dayOld(70, 9))
+
+        fun on(
+            day: Long,
+            vararg settings: Setting,
+        ) = settings.toList().foodMixAtTheEndOf(born.plusDays(day), oslo)
+        for (order in listOf(arrayOf(old, new), arrayOf(new, old))) {
+            assertEquals<SettingValue?>(old.value, on(69, *order))
+            assertEquals<SettingValue?>(new.value, on(70, *order))
+            assertEquals<SettingValue?>(new.value, on(71, *order))
+        }
+        val undone = new.copy(deletedAt = dayOld(71, 8))
+        assertEquals<SettingValue?>(new.value, on(70, old, undone))
+        assertEquals<SettingValue?>(old.value, on(71, old, undone))
+        assertEquals<SettingValue?>(new.value, on(69, new))
+        assertNull(on(69))
+        val fastClock = new.copy(effectiveFrom = dayOld(71, 0).plusSeconds(1_800))
+        assertEquals<SettingValue?>(new.value, inForce(old, fastClock).foodMix)
+    }
 }

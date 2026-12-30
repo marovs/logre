@@ -6,6 +6,8 @@ import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
+import logre.domain.dog.FoodMix
 import logre.domain.dog.Growth
 import logre.domain.dog.LifeStage
 import logre.domain.dog.MealSlots
@@ -14,6 +16,13 @@ import logre.domain.dog.growthAt
 import logre.domain.dog.question
 import logre.domain.dryAndWet
 import logre.domain.fedPuppy
+import logre.domain.food
+import logre.domain.food.ChangeDaysDraft
+import logre.domain.food.FoodChangeDraft
+import logre.domain.food.StopAt
+import logre.domain.food.StopChangeDraft
+import logre.domain.food.check
+import logre.domain.food.pausedChange
 import logre.domain.oslo
 import logre.domain.setting
 import logre.domain.slot
@@ -238,7 +247,9 @@ class AppetiteTest {
         assertNotNull(changed(4).poorAppetite(logged, today))
         assertNull(changed(1, deleted = true).poorAppetite(logged, today))
         assertNull(changed(1, value = Amount.Calculated(0)).poorAppetite(logged, today))
-        assertNull(changed(1, value = dryAndWet).poorAppetite(logged, today))
+        val shares = assertNotNull(changed(1, value = dryAndWet).poorAppetite(logged, today))
+        assertNull(shares.proposed)
+        assertEquals(setOf(NoLessFood.FOOD_CHANGED_LATELY), shares.reasons)
         assertNotNull(changed(1, value = threeMeals).poorAppetite(logged, today))
     }
 
@@ -378,5 +389,118 @@ class AppetiteTest {
     @Test
     fun `without a plan there is nothing to compare with`() {
         assertNull(puppy.copy(hasUnreadable = true).poorAppetite(days(1, 2, 3), today))
+    }
+
+    private val changedOn = 88L
+
+    private fun DogRecord.saves(
+        mix: FoodMix?,
+        day: Long,
+    ) = copy(
+        settings =
+            settings +
+                setting(
+                    assertNotNull(mix),
+                    born
+                        .plusDays(day)
+                        .atTime(6, 0)
+                        .atZone(oslo)
+                        .toInstant(),
+                ),
+    )
+
+    private fun DogRecord.leaves(on: LocalDate): PoorAppetite? {
+        val logged =
+            (1L..5L).flatMap { daysAgo ->
+                val date = on.minusDays(daysAgo)
+                mealsOn(date, emptyList()).map { shown ->
+                    val at = date.atTime(18, 0).atZone(oslo).toInstant()
+                    shown.meal.copy(entries = listOf(shown.givenAsPlanned("ann", at).copy(eatenPercent = 85)))
+                }
+            }
+        return poorAppetite(logged, on)
+    }
+
+    private val changing =
+        puppy.copy(foods = puppy.foods + food("new", 4_000), weights = puppy.weights + weight(4_200, dayOld(87))).let {
+            it.saves(
+                FoodChangeDraft("dry", "new", born.plusDays(changedOn), "7").check(it, born.plusDays(changedOn)),
+                changedOn,
+            )
+        }
+
+    private fun assertSilentUntil(
+        lastChange: Long,
+        dog: DogRecord,
+        from: Long,
+    ) {
+        for (day in from..lastChange + 5) {
+            val poor = assertNotNull(dog.leaves(born.plusDays(day)), "day $day")
+            assertNull(poor.proposed)
+            assertTrue(NoLessFood.FOOD_CHANGED_LATELY in poor.reasons, "day $day")
+        }
+        val after = assertNotNull(dog.leaves(born.plusDays(lastChange + 6)))
+        assertEquals(emptySet(), after.reasons)
+        assertNotNull(after.proposed)
+    }
+
+    @Test
+    fun `leftovers during a food change, and for five full days after it, never lead to less food`() {
+        assertSilentUntil(lastChange = changedOn + 6, changing, from = changedOn + 4)
+    }
+
+    @Test
+    fun `the five days count from when the shares last changed, also for a pause and a stop`() {
+        val third = changedOn + 2
+        val paused = changing.saves(changing.pausedChange(born.plusDays(third)), third)
+        assertSilentUntil(lastChange = third, paused, from = third + 4)
+        for (at in StopAt.entries) {
+            val stopped = changing.saves(StopChangeDraft(at).check(changing, born.plusDays(third)), third)
+            assertSilentUntil(lastChange = third, stopped, from = third + 4)
+        }
+    }
+
+    @Test
+    fun `a change that is only planned doesn't count`() {
+        val later =
+            changing.settings.last().copy(
+                value =
+                    checkNotNull(changing.foodMix).let { mix ->
+                        FoodMix(
+                            mix.parts.map { part ->
+                                part.copy(
+                                    change = (part.change as? FoodChange.Running)?.copy(startsOn = born.plusDays(120)),
+                                )
+                            },
+                        )
+                    },
+            )
+        val dog = changing.copy(settings = changing.settings.dropLast(1) + later)
+        assertNotNull(assertNotNull(dog.leaves(born.plusDays(changedOn + 4))).proposed)
+    }
+
+    /** The advice about the vet stands beside the leftovers, so they must not be forgotten when the plan is changed. */
+    @Test
+    fun `no change of a food change makes the leftovers go away, only the suggestion of less food`() {
+        val fifth = born.plusDays(changedOn + 4)
+        val day = changedOn + 4
+        val recent = food("recent", 4_000).copy(createdAt = dayOld(92), updatedAt = dayOld(92))
+        val plain = puppy.copy(foods = puppy.foods + recent, weights = changing.weights)
+        val changes =
+            mapOf(
+                "paused" to changing.saves(changing.pausedChange(fifth), day),
+                "slower" to changing.saves(ChangeDaysDraft("12").check(changing, fifth), day),
+                "stopped" to changing.saves(StopChangeDraft(StopAt.OLD_FOOD).check(changing, fifth), day),
+                "planned" to
+                    plain.saves(FoodChangeDraft("dry", "recent", fifth.plusDays(20), "10").check(plain, fifth), day),
+            )
+        for ((what, dog) in changes) {
+            for (later in 0L..3L) {
+                val poor = assertNotNull(dog.leaves(fifth.plusDays(later)), "$what, $later days later")
+                assertEquals(5, poor.countedDays)
+                assertNull(poor.proposed, "$what, $later days later")
+                assertTrue(NoLessFood.FOOD_CHANGED_LATELY in poor.reasons)
+            }
+        }
     }
 }

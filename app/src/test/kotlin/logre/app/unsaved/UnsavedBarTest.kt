@@ -24,6 +24,9 @@ import logre.app.ui.day
 import logre.app.ui.time
 import logre.domain.dog.Amount
 import logre.domain.dog.Dog
+import logre.domain.dog.FoodChange
+import logre.domain.dog.FoodMix
+import logre.domain.dog.FoodPart
 import logre.domain.dog.MealName
 import logre.domain.dog.Sex
 import logre.domain.dog.UsualMeal
@@ -169,6 +172,17 @@ class UnsavedBarTest {
         assertSaid("Changed food: Other", log(edited))
         val amount = new("dog/settings/a", Amount.Calculated(-10).fields() + ("effectiveFrom" to now))
         assertSaid(text(R.string.amount_percent_less, 10), log(amount))
+        val change = FoodChange.Paused("wet", 40)
+        val mix =
+            new(
+                "dog/settings/m",
+                FoodMix(listOf(FoodPart("dry", 100, change))).fields() + ("effectiveFrom" to now),
+            )
+        val paused = text(R.string.change_paused_at, 40)
+        assertSaid("${text(R.string.food_change)}: $paused", log(mix))
+        val names = mapOf("dry" to "Dry test", "wet" to "Wet test")
+        val named = text(R.string.food_change_from_to, "Dry test", "Wet test")
+        assertSaid("$named: $paused", log(mix).copy(foodNames = names))
         val dog = Dog("dog", "Ada", date.minusYears(1), Sex.FEMALE, createdAt = at)
         assertSaid("New dog: Ada", log(new("dog", dog.fields()), amount, dogName = "Ada"))
         val renamed = changed("dog", dog.fields(), dog.copy(name = "Bea").fields())

@@ -43,7 +43,7 @@ data class DogRecord(
     private val inForce = settingsInForce(settings, LocalDate.EPOCH, householdZone)
     val adultWeight: AdultWeight? = inForce.adultWeight
     val lifeStage: LifeStage? = inForce.lifeStage
-    val foodMix: FoodMix? = inForce.foodMix
+    val foodMix: FoodMix? = settings.newestFoodMix()
     val amount: Amount = inForce.amount
 
     /** Null when the adult weight or life stage is missing. Then nothing says which weights to trust. */

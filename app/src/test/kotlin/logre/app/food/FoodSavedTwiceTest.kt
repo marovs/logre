@@ -108,7 +108,8 @@ class FoodSavedTwiceTest {
 
     private fun FoodViewModel.ready() = assertIs<FoodState.Ready>(state.value)
 
-    private fun FoodViewModel.by() = form.value?.let { open -> open.changedBy(assertNotNull(ready().recordFor(open))) }
+    private fun FoodViewModel.by() =
+        form.value?.let { open -> open.changedBy(assertNotNull(ready().recordFor(open)), ready().today) }
 
     private fun FoodViewModel.shownMeals() = assertNotNull(form.value?.before?.savedMealSlots).toDraft()
 

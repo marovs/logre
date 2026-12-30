@@ -39,6 +39,7 @@ import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.LifeStage
@@ -86,7 +87,13 @@ internal class LeavingTest(
         NEW_MEAL(R.string.grams_of_food, "", "21", R.string.already_logged, of = "Wet test"),
         MEAL(R.string.grams_of_food, "20", "21", of = "Dry test"),
         ADULT(R.string.target_weight, "8", "8.5"),
+        START_CHANGE(R.string.number_of_days, "", "7"),
+        CHANGE_DAYS(R.string.days_left, "4", "8"),
         ;
+
+        companion object {
+            val aboutFood = setOf(NEW_FOOD, FOOD, SHARES, MEALS, AMOUNT, START_CHANGE, CHANGE_DAYS)
+        }
 
         val isDialog get() = this == NEW_WEIGHT || this == WEIGHT
     }
@@ -120,10 +127,13 @@ internal class LeavingTest(
         by: String,
     ) = copy(settings = settings + Setting("$value", value, clock.now, clock.now, updatedBy = by))
 
+    private fun changing(change: FoodChange) = FoodMix(listOf(FoodPart("dry", 70, change), FoodPart("wet", 30)))
+
     private fun record(): DogRecord {
         val puppy = fedPuppy("Ada", today)
         return when (place) {
             Place.AMOUNT -> puppy.with(Amount.Calculated(-10), "ann")
+            Place.CHANGE_DAYS -> puppy.with(changing(FoodChange.Running("wet", today, 5)), "ann")
             Place.ADULT -> puppy.copy(dog = puppy.dog.copy(birthDate = today.minusWeeks(60)))
             else -> puppy
         }
@@ -151,8 +161,8 @@ internal class LeavingTest(
         when (place) {
             Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT -> DogScreen({}, {}, {}, dog)
             Place.WEIGHT -> WeightScreen({}, {}, dog)
-            Place.NEW_FOOD, Place.FOOD, Place.SHARES, Place.MEALS, Place.AMOUNT -> FoodScreen({}, {}, food)
-            Place.NEW_MEAL, Place.MEAL, Place.ADULT -> TodayScreen({}, {}, {}, day)
+            in Place.aboutFood -> FoodScreen({}, {}, food)
+            else -> TodayScreen({}, {}, {}, day)
         }
 
     private fun shownMeal() = checkNotNull((day.state.value as TodayState.Ready).shown).meals.first()
@@ -167,9 +177,8 @@ internal class LeavingTest(
                 Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT ->
                     (dog.state.value as? DogState.Ready)
                         ?.shown
-                Place.NEW_FOOD, Place.FOOD, Place.SHARES, Place.MEALS, Place.AMOUNT ->
-                    (food.state.value as? FoodState.Ready)?.record
-                Place.NEW_MEAL, Place.MEAL, Place.ADULT -> (day.state.value as? TodayState.Ready)?.shown
+                in Place.aboutFood -> (food.state.value as? FoodState.Ready)?.record
+                else -> (day.state.value as? TodayState.Ready)?.shown
             } != null
         }
         if (place == Place.MEAL) {
@@ -194,6 +203,8 @@ internal class LeavingTest(
             Place.SHARES -> food.open("Ada", FoodForm.Kind.SHARES)
             Place.MEALS -> food.open("Ada", FoodForm.Kind.MEALS)
             Place.AMOUNT -> food.open("Ada", FoodForm.Kind.AMOUNT)
+            Place.START_CHANGE -> food.open("Ada", FoodForm.Kind.START_CHANGE)
+            Place.CHANGE_DAYS -> food.open("Ada", FoodForm.Kind.CHANGE_DAYS)
             Place.NEW_MEAL -> {
                 val shown = shownMeal()
                 day.open("Ada", shown.copy(planned = null))
@@ -240,6 +251,11 @@ internal class LeavingTest(
                                     },
                             )
                         Place.SHARES -> record.with(FoodMix(listOf(FoodPart("dry", 50), FoodPart("wet", 50))), "bo")
+                        Place.START_CHANGE, Place.CHANGE_DAYS ->
+                            record.with(
+                                changing(FoodChange.Paused("wet", 40)),
+                                "bo",
+                            )
                         Place.MEALS ->
                             record.with(
                                 MealSlots(checkNotNull(record.savedMealSlots).slots.reversed()),

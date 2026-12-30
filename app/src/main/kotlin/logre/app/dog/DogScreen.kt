@@ -34,6 +34,8 @@ import logre.app.ui.age
 import logre.app.ui.day
 import logre.app.ui.kilos
 import logre.app.ui.rememberPageScroll
+import logre.app.ui.step
+import logre.app.ui.title
 import logre.domain.contact.Contact
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
@@ -45,6 +47,7 @@ import logre.domain.dog.WeightOutcome
 import logre.domain.dog.adultWeightSavedAt
 import logre.domain.dog.growthAt
 import logre.domain.dog.weightQuestion
+import logre.domain.food.changeOn
 
 @Composable
 fun DogScreen(
@@ -264,7 +267,14 @@ private fun Rows(
                     ListRow(stringResource(R.string.weight_and_growth), text = text, onClick = onWeight)
                 }
                 add {
-                    val text = stringResource(R.string.food_and_meals_help)
+                    val change = record.foodMix?.changeOn(state.today)
+                    val text =
+                        if (change == null) {
+                            stringResource(R.string.food_and_meals_help)
+                        } else {
+                            val step = step(change.step)
+                            stringResource(R.string.label_and_value, title(change, record.foods), step)
+                        }
                     ListRow(stringResource(R.string.food_and_meals), text = text) { onFood(dog.id) }
                 }
             }
