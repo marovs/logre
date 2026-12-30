@@ -394,6 +394,10 @@
     <string name="no_storage_problem">Logre can\'t save anything on this phone. It is probably full. Free up some space and try again.</string>
     <string name="access_lost_help">Someone may have removed it. Ask a person in the household to make a new invite. What is already saved in the household is not lost.</string>
     <string name="access_lost_alone">If nobody else was in the household, it can\'t be opened again. To start one of your own, clear the app\'s data in the phone\'s settings and open Logre again. Anything that hasn\'t been sent is then lost.</string>
+    <string name="update_needed">Update Logre on this phone</string>
+    <string name="update_needed_help">Another phone in the household has a newer version, which works out the food in another way. This phone would show the wrong amounts, so it shows none.</string>
+    <string name="update_needed_before_feeding">Look at the other phone, or ask, before you feed the dog.</string>
+    <string name="update_needed_saved">Everything that was saved is still in the household. What this phone hasn\'t sent yet is sent when it is connected.</string>
     <string name="have_invite">I have an invite</string>
     <string name="welcome">Welcome to Logre</string>
     <string name="welcome_help">A household shares its dogs, meals and logs. Everyone sees the same on their own phone.</string>

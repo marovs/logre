@@ -4,6 +4,7 @@ Logre decides how much a real dog eats, and two people use it offline. Look for 
 
 **Feeding**
 - A changed number, equation or limit without a reference case and its source
+- Other amounts than the last release for any dog, without raising `SAME_FOOD_SINCE` and `sameFoodSince()` in the rules. Phones with the old app would then show other amounts
 - Food that could go down because of a puppy's lower weight, without a person confirming it
 - A real dog's data or breed-specific values in code, defaults or tests
 

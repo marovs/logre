@@ -1,7 +1,7 @@
 import { after, before, beforeEach, test } from "node:test";
 import { assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from "firebase/firestore";
-import { DOG, dog, each, environment, found, HOME, household, membership, seed, updated } from "./support.js";
+import { DOG, dog, each, environment, found, HOME, household, membership, NEWEST_FOOD, seed, updated } from "./support.js";
 
 let env;
 const as = (uid) => env.authenticatedContext(uid).firestore();
@@ -98,14 +98,24 @@ test("only active members can add a dog", async () => {
   await assertFails(setDoc(doc(as("rae"), `${HOME}/dogs/other`), dog("rae")));
 });
 
-test("nobody can change a household yet, or delete it or a member", async () => {
+test("members can only change which app a household asks for, and nobody can delete it or a member", async () => {
   await seed(env);
   for (const uid of ["ann", "bo", "max"]) {
-    for (const change of each({ name: "New", minAppVersion: 1000000 })) {
-      await assertFails(updateDoc(doc(as(uid), HOME), { ...change, ...updated(uid) }));
+    for (const change of each({ name: "New", timeZone: "Europe/Rome", schemaVersion: 2, createdBy: uid === "bo" ? "ann2" : "bo" })) {
+      await assertFails(updateDoc(doc(as(uid), HOME), { minAppVersion: 2, ...change, ...updated(uid) }));
     }
     for (const path of [HOME, `${HOME}/members/bo`]) await assertFails(deleteDoc(doc(as(uid), path)));
   }
+});
+
+test("a household can ask for a newer app, but not an older one or one that doesn't exist", async () => {
+  await seed(env);
+  const asks = (uid, minAppVersion, stamp = updated(uid)) => updateDoc(doc(as(uid), HOME), { minAppVersion, ...stamp });
+  for (const uid of ["max", "rae"]) await assertFails(asks(uid, 2));
+  await assertFails(asks("bo", 2, updated("ann")));
+  await assertSucceeds(asks("bo", 2));
+  for (const wrong of [1, 0, NEWEST_FOOD + 1, 1000000, 2.5, "3", null]) await assertFails(asks("bo", wrong));
+  await assertSucceeds(asks("ann", NEWEST_FOOD));
 });
 
 const long = "x".repeat(61);
@@ -120,7 +130,7 @@ const foundWith = (changes, memberChanges = {}) => {
 };
 
 test("households with invalid fields are refused", async () => {
-  const bad = { ...badStamps, name: ["", long, 1], timeZone: ["", long], schemaVersion: "1", minAppVersion: 1.5, extra: 1 };
+  const bad = { ...badStamps, name: ["", long, 1], timeZone: ["", long], schemaVersion: "1", minAppVersion: [0, 1.5, NEWEST_FOOD + 1], extra: 1 };
   for (const change of each(bad)) await assertFails(foundWith(change));
   await assertSucceeds(foundWith({}));
 });
