@@ -5,11 +5,14 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -37,6 +40,7 @@ import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.food.undone
 import logre.domain.meal.Meal
+import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.MealStatus
 import logre.domain.meal.Resolution
@@ -457,8 +461,10 @@ class UnsavedLogsTest {
             assertEquals(ToldLog.Reason.REMOVED, lost.reason)
             assertEquals(MealStatus.NotLogged, new.meal().status)
 
+            val asked = new.phone.timesAskedToConfirm
             new.phone.writes.tryAgain(lost.log.id)
-            new.until { it.logs.single().run { state == State.LOST && writes != lost.log.writes } }
+            while (new.phone.timesAskedToConfirm == asked) delay(10)
+            new.until { it.logs.single().state == State.LOST }
             for (side in listOf(ann, new)) assertEquals(MealStatus.NotLogged, side.meal().status)
 
             new.give()
@@ -882,6 +888,292 @@ class UnsavedLogsTest {
             ann.phone.saved.change { it.noted(note) }
             ann.give(grams = 70)
             assertTrue(ann.logs().isEmpty())
+        }
+
+    /** The server has taken in [writes], but the app was ended before it had read them back. */
+    private suspend fun Side.endedBeforeTheAnswer(vararg writes: Job): Side {
+        until { it.logs.size == writes.size }
+        writes.forEach { it.cancel() }
+        return restarted().also {
+            it.phone.firestore
+                .waitForPendingWrites()
+                .await()
+        }
+    }
+
+    private suspend fun Side.letInAgain() {
+        become("active")
+        assertFalse(phone.writes.isRemoved(session))
+    }
+
+    /** What is left in the list once the server has said what became of it. */
+    private suspend fun Side.triedAgain(id: String): List<State> {
+        phone.writes.tryAgain(id)
+        val unsettled = setOf(State.LOST, State.AGAIN)
+        return until { all -> all.logs.none { it.id == id && it.state in unsettled } }.logs.map { it.state }
+    }
+
+    private suspend fun Side.note(eaten: Int): MealEntry {
+        val entry = cachedMeal { it.entries.isNotEmpty() }.entries.single()
+        val noted = entry.copy(eatenPercent = eaten)
+        phone.meals(clock).correct(session, "Test", dinner, entry, noted)
+        return noted
+    }
+
+    @Test
+    fun whatWasStoredBeforeThePhoneWasRemovedIsFoundWhenItIsTriedAgain() =
+        test { ann, bo ->
+            bo.record()
+            bo.offline()
+            val meal = async { runCatching { bo.give() } }
+            bo.cachedMeal { it.entries.isNotEmpty() }
+            val note = async { runCatching { bo.note(eaten = 50) } }
+            bo.cachedMeal { it.entries.single().eatenPercent == 50 }
+            val again = bo.endedBeforeTheAnswer(meal, note)
+            val stored = ann.meal { it.entries.isNotEmpty() }
+            assertEquals(50, stored.entries.single().eatenPercent)
+            again.become("removed")
+            assertTrue(again.phone.writes.confirm())
+            assertEquals(listOf(State.LOST, State.LOST), again.states())
+
+            again.letInAgain()
+            assertEquals(emptyList<State>(), again.triedAgain(again.logs().last().id))
+            assertEquals(stored, ann.meal())
+        }
+
+    /** The meal is on the server, and only the note about it was refused. */
+    private suspend fun CoroutineScope.noteLostAfterItsMealWasStored(bo: Side): Side {
+        bo.record()
+        bo.offline()
+        val meal = async { runCatching { bo.give() } }
+        bo.cachedMeal { it.entries.isNotEmpty() }
+        val again = bo.endedBeforeTheAnswer(meal)
+        again.become("removed")
+        assertTrue(runCatching { again.note(eaten = 50) }.exceptionOrNull() is RefusedException)
+        assertEquals(listOf(State.LOST, State.LOST), again.states())
+        again.letInAgain()
+        return again
+    }
+
+    @Test
+    fun whatWasBuiltOnSomethingStoredBeforeThePhoneWasRemovedIsSentWhenItIsTriedAgain() =
+        test { ann, bo ->
+            val again = noteLostAfterItsMealWasStored(bo)
+            assertEquals(emptyList<State>(), again.triedAgain(again.logs().last().id))
+            assertEquals(
+                50,
+                ann
+                    .meal { it.entries.isNotEmpty() }
+                    .entries
+                    .single()
+                    .eatenPercent,
+            )
+        }
+
+    @Test
+    fun whatSomebodyElseHasStoredSinceIsKeptAlsoWhenMyMealWasStoredBeforeThePhoneWasRemoved() =
+        test { ann, bo ->
+            val again = noteLostAfterItsMealWasStored(bo)
+            val entry = ann.meal { it.entries.isNotEmpty() }.entries.single()
+            ann.phone.meals(clock).correct(ann.session, "Test", dinner, entry, entry.copy(eatenPercent = 20))
+            assertEquals(listOf(State.OVERTAKEN), again.triedAgain(again.logs().last().id))
+            assertEquals(
+                20,
+                ann
+                    .meal()
+                    .entries
+                    .single()
+                    .eatenPercent,
+            )
+        }
+
+    /** Something happens on the phone just before one of the changes of the list. */
+    private class InterruptedList(
+        private val list: DataStore<UnsavedLogs>,
+    ) : DataStore<UnsavedLogs> by list {
+        private var left = 0
+        private var interruption: suspend () -> Unit = {}
+
+        fun before(
+            change: Int,
+            interruption: suspend () -> Unit,
+        ) {
+            left = change
+            this.interruption = interruption
+        }
+
+        override suspend fun updateData(transform: suspend (UnsavedLogs) -> UnsavedLogs): UnsavedLogs {
+            if (--left == 0) interruption()
+            return list.updateData(transform)
+        }
+    }
+
+    private fun Side.keepingIn(list: DataStore<UnsavedLogs>) =
+        Side(Phone(phone.auth, phone.firestore, SavedLogs(list)), session)
+
+    /** Meals that were noted, but the app was ended before Firestore had them. */
+    private suspend fun CoroutineScope.neverSent(
+        ann: Side,
+        vararg slots: String,
+    ): List<UnsavedLog> {
+        ann.offline()
+        val left = async { runCatching { ann.give() } }
+        val log = ann.until { it.logs.isNotEmpty() }.logs.single()
+        ann.cachedMeal { it.entries.isNotEmpty() }
+        left.cancel()
+        ann.online()
+        ann.until { it.logs.isEmpty() }
+        return slots.map { slot ->
+            val write = log.writes.single()
+            val path = write.path.dropLast(dinner.slotId.length) + slot
+            log.copy(
+                id = slot,
+                writes =
+                    listOf(
+                        write.copy(
+                            path = path,
+                            fields =
+                                write.fields + (listOf("slotId") to slot),
+                        ),
+                    ),
+            )
+        }
+    }
+
+    /** The first takes a while to check, and meanwhile the other is refused and tried again. */
+    @Test
+    fun whatIsTriedAgainWhileTheAppIsStillCheckingIsSent() =
+        test { ann, _ ->
+            val notes = neverSent(ann, "a", "b")
+            val store = newList()
+            val list = InterruptedList(store)
+            val checking = ann.keepingIn(list)
+            checking.phone.saved.change { notes.fold(it, UnsavedLogs::noted) }
+            list.before(change = 1) {
+                store.updateData { it.with("b", State.LOST).again("b") }
+            }
+            assertTrue(checking.phone.writes.confirm())
+            assertEquals(listOf("a" to State.LOST), checking.logs().map { it.id to it.state })
+            val sent = notes.last().writes.single()
+            val stored =
+                ann.phone.firestore
+                    .document(sent.path)
+                    .get(Source.SERVER)
+                    .await()
+            assertTrue(stored.exists())
+        }
+
+    private suspend fun Side.mealIn(
+        slot: String,
+        done: (Meal) -> Boolean,
+    ): Meal =
+        phone
+            .meals()
+            .observe(session, "Test", dinner.date)
+            .first { read -> read.current && read.value.any { it.key.slotId == slot && done(it) } }
+            .value
+            .first { it.key.slotId == slot }
+
+    @Test
+    fun whatIsTriedAgainIsNotSentTwiceWhenTheAppIsEndedBeforeTheAnswerIsNoted() =
+        test { ann, bo ->
+            val note = neverSent(ann, "a").single()
+            val list = InterruptedList(newList())
+            val full = ann.keepingIn(list)
+            full.phone.saved.change { it.noted(note).with(note.id, State.LOST) }
+            // The first is the tap, the second the new time, and the third what the server said.
+            val isAnswered = CompletableDeferred<Unit>()
+            list.before(change = 3) {
+                isAnswered.complete(Unit)
+                throw IOException("No space left")
+            }
+            full.phone.writes.tryAgain(note.id)
+            isAnswered.await()
+            val entry = bo.mealIn("a") { it.entries.isNotEmpty() }.entries.single()
+            val key = MealKey(dinner.date, "a")
+            bo.phone.meals(clock).correct(bo.session, "Test", key, entry, entry.copy(deleted = true))
+
+            val again = full.restarted()
+            assertEquals(listOf(State.AGAIN), again.states())
+            assertTrue(again.phone.writes.confirm())
+            assertTrue(again.logs().isEmpty())
+            assertTrue(
+                bo
+                    .mealIn("a") { true }
+                    .entries
+                    .single()
+                    .deleted,
+            )
+        }
+
+    @Test
+    fun whatIsTriedAgainWithoutAConnectionIsSentAfterTheAppWasEnded() =
+        test { ann, bo ->
+            val note = neverSent(ann, "a").single()
+            ann.phone.saved.change { it.noted(note).with(note.id, State.LOST).again(note.id) }
+            ann.offline()
+            assertFalse(ann.phone.writes.confirm())
+            assertEquals(listOf(State.AGAIN), ann.states())
+            val again = ann.restarted()
+            assertTrue(again.phone.writes.confirm())
+            assertTrue(again.logs().isEmpty())
+            assertEquals(1, bo.mealIn("a") { true }.entries.size)
+        }
+
+    /** The day of the weight is on the server, but the amount that was chosen after it was refused. */
+    private suspend fun CoroutineScope.amountTriedAgain(
+        bo: Side,
+        meanwhile: suspend () -> Unit,
+    ): List<State> {
+        val old = bo.record { it.foods.size == 2 }.weights.single()
+        val moved = old.copy(measuredAt = old.measuredAt.minus(Duration.ofDays(1)))
+        val change = checkNotNull(bo.record().changeWeight(moved))
+        bo.offline()
+        val day = async { runCatching { bo.phone.dogs(clock).change(bo.session, "Test", change) } }
+        bo.until { it.logs.isNotEmpty() }
+        bo.phone
+            .dogs()
+            .observeRecord(bo.session, bo.puppy.dog)
+            .first {
+                it.value.weights
+                    .single()
+                    .measuredAt == moved.measuredAt
+            }
+        meanwhile()
+        val again = bo.endedBeforeTheAnswer(day)
+        again.become("removed")
+        assertTrue(runCatching { again.phone.dogs(clock).addSetting(bo.session, "Test", Amount.Pinned(200)) }.isFailure)
+        assertEquals(listOf(State.LOST, State.LOST), again.states())
+        again.letInAgain()
+        return again.triedAgain(again.logs().last().id)
+    }
+
+    @Test
+    fun anAmountIsSentAgainWhenTheWeightItWasChosenForWasStoredBeforeThePhoneWasRemoved() =
+        test { ann, bo ->
+            assertEquals(emptyList<State>(), amountTriedAgain(bo) {})
+            assertEquals(Amount.Pinned(200), ann.record { it.amount != Amount.Calculated(0) }.amount)
+        }
+
+    @Test
+    fun anAmountIsNotSentAgainWhenSomebodyElsesWeightIsUnderMyStamp() =
+        test { ann, bo ->
+            val states =
+                amountTriedAgain(bo) {
+                    val record = ann.record()
+                    val heavier = record.weights.single().copy(grams = 3_600)
+                    ann.phone.dogs(clock).change(ann.session, "Test", checkNotNull(record.changeWeight(heavier)))
+                }
+            assertEquals(listOf(State.OVERTAKEN), states)
+            assertEquals(Amount.Calculated(0), ann.record().amount)
+            assertEquals(
+                3_600,
+                ann
+                    .record()
+                    .weights
+                    .single()
+                    .grams,
+            )
         }
 
     @Test

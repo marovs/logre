@@ -99,10 +99,10 @@ class SavedLogsTest {
             val saved = SavedLogs(disk)
             saved.keepUnwritten(meal("a"))
             disk.isFull = true
-            assertFailsWith<IOException> { saved.change { it.again("a", at) } }
+            assertFailsWith<IOException> { saved.change { it.again("a") } }
             assertEquals(mapOf("a" to State.LOST), saved.states())
             disk.isFull = false
-            saved.change { it.again("a", at) }
+            saved.change { it.again("a") }
             assertEquals(mapOf("a" to State.AGAIN), saved.states())
             saved.change { it.without("a") }
             assertEquals(emptyMap(), saved.states())
@@ -160,7 +160,7 @@ class SavedLogsTest {
             val unknown = UnknownLog(stored[2], "Åse 🐕", at.atZone(ZoneOffset.UTC))
             assertEquals(listOf(unknown), saved.now()?.unknown)
 
-            saved.change { it.with("a", State.LOST).again("a", at) }
+            saved.change { it.with("a", State.LOST).again("a") }
             saved.change { it.noted(meal("d")).without("c") }
             saved.change { it.removed(RemovedFrom("ann", "home"), setOf("d")) }
             val left = unsavedLogsFrom(file.readText())

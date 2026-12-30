@@ -64,6 +64,8 @@ class Phone(
     val localCopy: LocalCopy = LocalCopy(newFile("marker"), contacts),
 ) {
     val uid: String get() = checkNotNull(auth.uid)
+
+    @Volatile
     var timesAskedToConfirm = 0
         private set
     val writes = NotedWrites(auth, firestore, saved, localCopy, AppClock()) { timesAskedToConfirm++ }
