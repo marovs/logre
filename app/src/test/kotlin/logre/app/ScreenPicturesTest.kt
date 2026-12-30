@@ -91,6 +91,7 @@ import logre.domain.meal.MealKey
 import logre.domain.meal.mealToLog
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.ToldLog
+import logre.domain.unsaved.UnknownLog
 import logre.domain.unsaved.UnsavedLog
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -449,6 +450,13 @@ internal class ScreenPicturesTest(
             override fun observe() = flowOf(Unsaved(listOf(lost)))
         }
 
+    private val unknown = listOf(UnknownLog("a", "Ada", joined.atZone(ZoneOffset.UTC)), UnknownLog("b"))
+
+    private val oneUnknown =
+        object : LogKeeper by nothingLost {
+            override fun observe() = flowOf(Unsaved(unknown = unknown))
+        }
+
     @Test
     fun todayLooksAndWorksAsDecided() {
         val meals = checkNotNull(day().shown).meals
@@ -461,7 +469,10 @@ internal class ScreenPicturesTest(
                 today("none", day().copy(dogs = emptyList(), shown = null)),
                 today("which-day", day(), question = DayQuestion("Ada", meals.last(), meals.last(), joined)),
                 today("unsaved", day(), oneLost),
-                sheet("unsaved-dialog") { UnsavedDialog(listOf(lost), {}, {}) {} },
+                sheet("unsaved-dialog") { UnsavedDialog(Unsaved(listOf(lost)), {}, {}) {} },
+                today("unknown", day(), oneUnknown),
+                sheet("unknown-dialog") { UnsavedDialog(Unsaved(unknown = unknown), {}, {}) {} },
+                sheet("unknown-too-dialog") { UnsavedDialog(Unsaved(listOf(lost), unknown), {}, {}) {} },
             ),
         )
     }

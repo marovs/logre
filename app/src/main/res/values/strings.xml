@@ -407,6 +407,11 @@
     <string name="not_saved_overtaken">What this builds on isn\'t the same any more, so it wasn\'t saved. See how it is now, and do it again if it is still needed.</string>
     <string name="not_saved_signed_out">This phone has lost the sign-in this was logged with, so it can neither send it nor check whether it arrived. Tell the others if it matters.</string>
     <string name="unsaved_unreadable">The phone can\'t read its list of what wasn\'t saved. Something may be missing for the others.</string>
+    <string name="unsaved_unknown">Something may not be saved, and can\'t be read.</string>
+    <string name="unsaved_unknown_too">Something else can\'t be read.</string>
+    <string name="unknown_title">May not be saved</string>
+    <string name="unknown_log">Something the phone can\'t read</string>
+    <string name="unknown_help">The phone can\'t read what this was or tell whether it was saved, so it isn\'t sent again. Ask the others whether they are missing something.</string>
     <string name="is_sent_again">Will be sent as soon as the phone reaches the server.</string>
     <string name="logged_on">Logged %1$s, %2$s</string>
     <string name="remove_from_list">Remove from the list</string>
