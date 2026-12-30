@@ -291,20 +291,31 @@ If time runs short, cut from the bottom.
 
 ## applicationId and signing
 
-- The ID lives in one Gradle property, with the placeholder `local.logre.dev`. Code packages use `logre.*`, independent of it. Release builds fail while the placeholder is set.
-- **Decide before step 5, not at publishing.** A changed ID is a different app to Android, and so is a changed signing key in practice: both force a reinstall, which loses the phone's identity.
-- Candidates: `dog.logre.app` if logre.dog is bought, otherwise `io.github.marovs.logre`, which needs no purchase.
-- Google is extending developer verification for installs outside Play beyond the first four countries during 2027. Check the rules for Norway and the free limited-distribution account before step 5.
+- **The ID is `io.github.marovs.logre`, for good.** Decided by Martin. No domain is bought. A changed ID is a different app to Android, and so is a changed signing key in practice: both force a reinstall, which loses the phone's identity. Code packages use `logre.*`, independent of it.
+- **The key and `google-services.json` are kept outside the repo.** `release/build.sh` signs with Android's own tool, so the password never goes through Gradle, a file or the shell history.
+- **Releases aren't shrunk.** R8 could remove or rename something that only fails in the installed app, and what it saves is download size, which doesn't matter for two phones.
+- **`logre.version` in `gradle.properties` is both the version code and the name.** One number to raise, and the one a person reads is the one `minAppVersion` compares with.
+
+### Google's developer verification
+
+Read on 2026-12-30.
+
+- Google checks since 2026-09-30 that apps from certain stores come from a verified developer, in Brazil, Indonesia, Singapore and Thailand. From January 2027 this [spreads to all countries and all ways to install](https://developer.android.com/blog/posts/android-developer-verification-2027), over several months. **No date for Norway or Europe is given.**
+- [Installing with adb needs no verification](https://developer.android.com/developer-verification/guides/faq), and that is how Logre is installed and updated. Unregistered apps can still be updated that way.
+- Without adb, a phone can allow unverified apps through a setting that takes a day the first time.
+- The [free account for limited distribution](https://developer.android.com/developer-verification/guides/limited-distribution) allows 50 devices, for hobby use. It needs no ID document, but a Google payments profile with legal name and address, and each phone must be approved. It only takes [application IDs that have never been seen on Android](https://support.google.com/android-developer-console/answer/17131204).
+- **Not known:** whether an ID that is already installed with adb counts as seen, and whether an installed app that isn't registered keeps running. Google says neither.
+- **So:** no account is needed now. If Martin ever wants to install without a computer, registering the ID *before* the first install is the only way that is sure to work with the free account.
+
+### The free quota
+
+Read on 2026-12-30. One database per project gets [50,000 reads and 20,000 writes a day, and 1 GiB](https://firebase.google.com/docs/firestore/quotas). None of Google's pages ties that to a region, and none says outright that it covers all of them. [`europe-north2` is in Stockholm](https://firebase.google.com/docs/firestore/locations), and a location can't be changed afterwards. On the free plan there is no card to charge.
+
+Anonymous users are deleted after 30 days only in projects that are [upgraded to Identity Platform](https://firebase.google.com/docs/auth/android/anonymous-auth). **Never upgrade it:** both phones would lose their place in the household.
 
 ## Needed from Martin
 
-Nothing is needed before step 5, the first real install. Three things then:
-
-| What | The choice | My recommendation |
-|---|---|---|
-| **Firebase project.** Create it in the Firebase console on the free plan | Which region stores the data. It can never be changed | `europe-north2`, Stockholm. The documentation doesn't say whether the free quota covers every region, so check in the console before confirming |
-| **applicationId** | `dog.logre.app` if you buy logre.dog, otherwise `io.github.marovs.logre` | Buy the domain if you like the name. Otherwise the second one costs nothing |
-| **Signing key.** A file and password that prove an update comes from you. I give you the command, and you keep the password | Where the backup lives | A password manager, never the repo. If it is lost, no installed app can be updated again |
+The steps are in issue #7 (install on both phones). Three things can't be changed later: the region of the database, the applicationId, and the signing key. The key and its password must be kept in a password manager as well as on the computer.
 
 The dog's details are entered in the app at step 5.
 
@@ -337,7 +348,7 @@ The `plan-reviewer` agent has already attacked this plan. Its five blockers and 
 - Firestore deletes: https://firebase.google.com/docs/firestore/manage-data/delete-data
 - Firestore quotas and pricing: https://firebase.google.com/docs/firestore/quotas and https://firebase.google.com/docs/firestore/pricing
 - Android Gradle Plugin: https://developer.android.com/build/releases/gradle-plugin
-- Developer verification: https://developer.android.com/blog/posts/android-developer-verification-rolling-out-to-all-developers-on-play-console-and-android-developer-console
+- Developer verification: https://developer.android.com/developer-verification
 - Play closed testing: https://support.google.com/googleplay/android-developer/answer/14151465
 - PawLog: https://www.pawlog.pet/how-it-works
 - Pupkeeper: https://apps.apple.com/app/id6820896216 and https://pupkeeper.web.app

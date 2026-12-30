@@ -37,6 +37,8 @@ jobs:
           "$RUNNER_TEMP/actionlint"
       - name: Test the check that every Android test ran
         run: python3 .github/scripts/test_every_test_once.py
+      - name: Check that no key, password or google-services.json is in git
+        run: python3 .github/scripts/test_no_secrets.py && python3 .github/scripts/no_secrets.py
       - name: Find what changed
         id: diff
         run: |
@@ -62,6 +64,29 @@ jobs:
           java-version: 25
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - run: ./gradlew ktlintCheck :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - name: Build an unsigned release and check that it can't reach the emulators
+        env:
+          LOGRE_RELEASE_DIR: ${{ runner.temp }}/made-up
+        run: |
+          mkdir "$LOGRE_RELEASE_DIR"
+          id=$(sed -n 's/^logre.applicationId=//p' gradle.properties)
+          jq -n --arg id "$id" '{
+            project_info: {project_id: "made-up-project"},
+            client: [{
+              client_info: {mobilesdk_app_id: "1:1:android:1", android_client_info: {package_name: $id}},
+              api_key: [{current_key: "made-up"}]
+            }]
+          }' > "$LOGRE_RELEASE_DIR/google-services.json"
+          ./gradlew :app:assembleRelease
+          check() {
+            python3 release/check_apk.py "$1" "$LOGRE_RELEASE_DIR/google-services.json" gradle.properties \
+              "$ANDROID_HOME/build-tools/37.0.0/aapt2"
+          }
+          check app/build/outputs/apk/release/app-release-unsigned.apk
+          if check app/build/outputs/apk/debug/app-debug.apk; then
+            echo '::error::The check accepts a debug build, so it proves nothing.'
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

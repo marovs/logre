@@ -58,6 +58,13 @@ class ImportRulesTest {
     fun `only data and the top package use Firebase`() = assertEquals(setOf("", "data"), usersOf("com.google.firebase"))
 
     @Test
+    fun `only debug builds know the emulators`() {
+        val emulator = Regex("""useEmulator|demo-|127\.0\.0\.1|10\.0\.2\.2|localhost""")
+        val knows = sources.filter { emulator.containsMatchIn(it.text) }.map { it.name }
+        assertEquals(listOf("debug: Backend.kt"), knows)
+    }
+
+    @Test
     fun `data shows nothing`() = assertTrue("data" !in usersOf("androidx.compose"))
 
     @Test
