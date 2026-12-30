@@ -66,6 +66,16 @@ fun DogRecord.birthDateChangedBy(
     me: String,
 ): ChangedBy = changedBy(before.dog, dog, under.filterIsInstance<Dog>(), me, listOf { it.birthDate })
 
+/** Only for a weight that no longer says the same as when it was [shown]. */
+fun DogRecord.weightChangedBy(
+    shown: Weight,
+    under: Set<Versioned>,
+    me: String,
+): ChangedBy {
+    val now = weights.find { it.id == shown.id }
+    return changedBy(shown, now, under.filterIsInstance<Weight>(), me, shownParts(householdZone))
+}
+
 /**
  * Looks only at the [fields] that differ from what was [shown]. Fields are stored one by one, so what somebody else
  * changed can have this person's stamp, and so can what is left when an earlier own change was refused.

@@ -30,6 +30,8 @@ data class Weight(
     val use: Boolean? get() = decision?.takeIf { it.grams == grams }?.use
 }
 
+fun Weight.day(zone: ZoneId): LocalDate = measuredAt.atZone(zone).toLocalDate()
+
 /** What was in use when [by] changed a weight, as their phone knew it. No [grams] means that no weight was. */
 data class UsedBefore(
     val grams: Int?,
