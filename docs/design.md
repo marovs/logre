@@ -43,7 +43,7 @@ Welcome, with *Start* and *Join a household*, comes before all this and has no b
 
 From the top:
 
-1. The dog and the date. The dog switcher, when there are several
+1. The dog and the date. The dog switcher, when there are several. Another dog that somebody has to answer about is marked there
 2. *Last fed 12:10 by you*, and under it whether the phone is up to date (choice 6)
 3. The line about messages (choice 4)
 4. The meals, always in the order of the plan
@@ -116,6 +116,7 @@ With meals at 07:00, 12:00 and 17:00:
 - The line says *A weight needs an answer*. With other messages as well, it says *2 messages, 1 to answer*. The text is this short so that the first meal can be logged without scrolling, also with the largest text.
 - After a *No* to a weight, the question becomes news for two days at most: the weight isn't used, which one is, and who said so. *Undo* asks again. After a no to a lower weight, the advice to weigh again and contact a vet stays there.
 - *Was the dog fed twice?* stands on the meal itself.
+- With several dogs, the switcher on Today marks each of the others that has a question about double feeding or a weight: a red sign and *Bella, to answer*. TalkBack also says what it is about. News, the adult weight and *Eats less* give no mark. The dog that is shown has none either, since the line tells about it. The switcher is always as high as with all the others marked. No mark means only that this phone knows of no question, and nothing says that all is well.
 - Red only when a question can affect the food, something wasn't saved, or the phone isn't up to date. The words always say it too.
 
 **Why:** #39 (still meals) and #34 (notices when a weight changes the food) solved this on purpose. This keeps their place. **Turned down:** a page of their own (far from the meal, and easy to put off). Above the meals (moves them when a message comes).
@@ -350,7 +351,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Section heading | | `titleSmall` in `onSurfaceVariant` |
 | Field | Empty, filled, being typed in, wrong, off. Text, number, code | Outlined. The mistake is said under the field with `error`, never only by colour. The form moves to the first mistake |
 | Date and time field | The same | A field with `keyboard_arrow_down` that opens Material's picker. No longer a button |
-| Choice chips | Chosen, not chosen, off | At least 48 dp to touch. The chosen one has a check, an edge and `secondaryContainer`. Also switches between dogs |
+| Choice chips | Chosen, not chosen, off | At least 48 dp to touch. The chosen one has a check, an edge and `secondaryContainer`. Also switches between dogs. On Today another dog can have a sign in `error` and the words *to answer* |
 | Check box with text | On, off | The whole row can be tapped |
 | Dialog | Question, removing, with a field, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
 | Bottom sheet | | `surfaceContainerLow`. For #8 (toilet), #11 (treats) and #12 (sleep) |

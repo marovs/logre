@@ -5,6 +5,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
@@ -113,7 +114,12 @@ class FakeDogs(
     override fun observeRecord(
         session: Session,
         dog: Dog,
-    ) = combine(records, isCurrent, coming, under) { all, isCurrent, coming, under ->
+    ) = combine(
+        records.filter { all -> all.any { it.dog.id == dog.id } },
+        isCurrent,
+        coming,
+        under,
+    ) { all, isCurrent, coming, under ->
         val record = all.first { it.dog.id == dog.id }
         Observed(
             value = record,
@@ -287,21 +293,27 @@ class FakeMeals : MealRepository {
 
     /** Like Firestore while it neither has a copy nor knows whether there is a connection. */
     var neverAnswers = false
+    var neverAnswersAbout: String? = null
+
+    /** The dog of every read that was started. */
+    val observed = mutableListOf<String>()
     var writeFails: Exception? = null
 
     override fun observe(
         session: Session,
         dogId: String,
         from: LocalDate,
-    ): Flow<Observed<List<Meal>>> =
-        when {
-            neverAnswers -> flow { awaitCancellation() }
+    ): Flow<Observed<List<Meal>>> {
+        observed += dogId
+        return when {
+            neverAnswers || dogId == neverAnswersAbout -> flow { awaitCancellation() }
             else ->
                 observeFails?.let { flow { throw it } } ?: combine(stored, isCurrent) { all, isCurrent ->
                     val meals = all.filterKeys { (dog, key) -> dog == dogId && key.date >= from }.values.toList()
                     Observed(meals, sent = true, current = isCurrent, incomplete = false)
                 }
         }
+    }
 
     override suspend fun log(
         session: Session,

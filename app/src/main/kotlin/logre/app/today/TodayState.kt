@@ -16,6 +16,7 @@ import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.MealStatus
 import logre.domain.meal.MealToLog
+import logre.domain.meal.NeedsAnswer
 import logre.domain.meal.PoorAppetite
 import logre.domain.meal.Resolution
 import logre.domain.meal.ShownMeal
@@ -58,6 +59,12 @@ data class ShownDay(
     /** [record] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
     val expected: DogRecord = record,
     val under: Set<Versioned> = emptySet(),
+)
+
+/** What decides whether a dog is marked in the switcher. */
+data class LoggedDog(
+    val record: DogRecord,
+    val logged: List<Meal>,
 )
 
 /** What follows the clock while the day is on the screen. */
@@ -134,8 +141,13 @@ sealed interface TodayState {
         /** By user ID. Those who can feed the dog now. */
         val active: List<String>,
         val sent: Boolean,
+        /** About the dog that is shown and what the household has. What was read about [several] dogs doesn't count. */
         val contact: Contact,
         val incomplete: Boolean,
+        /** By dog ID, and only those that have been read. Empty in a household with one dog. */
+        val several: Map<String, LoggedDog> = emptyMap(),
+        /** By dog ID, worked out from [several]. A dog without anything here may just not have been read. */
+        val needsAnswer: Map<String, Set<NeedsAnswer>> = emptyMap(),
     ) : TodayState {
         /** Everything was read from the server. Otherwise something may be missing or out of date. */
         val current: Boolean get() = contact == Contact.UpToDate

@@ -467,6 +467,7 @@
     </plurals>
     <string name="one_needs_answer">%1$s, 1\u00A0trenger svar</string>
     <string name="asks_fed_twice">Fikk hunden mat to ganger?</string>
+    <string name="dog_needs_answer">%1$s, trenger\u00A0svar</string>
     <string name="and_more">%1$s +%2$d</string>
     <string name="loading">Laster</string>
     <string name="next_meal">Neste</string>

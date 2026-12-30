@@ -468,6 +468,7 @@
     </plurals>
     <string name="one_needs_answer">%1$s, 1\u00A0to\u00A0answer</string>
     <string name="asks_fed_twice">Was the dog fed twice?</string>
+    <string name="dog_needs_answer">%1$s, to\u00A0answer</string>
     <string name="and_more">%1$s +%2$d</string>
     <string name="loading">Loading</string>
     <string name="next_meal">Next</string>
