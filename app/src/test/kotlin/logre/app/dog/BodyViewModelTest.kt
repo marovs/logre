@@ -25,6 +25,7 @@ import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.fedPuppy
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.BodyCheckDraft
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
@@ -71,7 +72,7 @@ class BodyViewModelTest {
             runCurrent()
         }
 
-    private fun BodyViewModel.ready() = assertIs<BodyPage>(state.value)
+    private fun BodyViewModel.ready() = assertNotNull(state.value.ready)
 
     private fun BodyViewModel.latest() = ready().checks?.latest
 
@@ -294,6 +295,6 @@ class BodyViewModelTest {
     fun `a phone that was removed says so`() =
         runTest {
             sessions.fails = AccessLostException()
-            assertEquals(BodyState.AccessLost, open().state.value)
+            assertEquals(PageState.AccessLost, open().state.value)
         }
 }

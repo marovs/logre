@@ -7,33 +7,29 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import logre.app.data.AccessLostException
 import logre.app.data.BodyCheckRepository
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
-import logre.app.data.NoConnectionException
-import logre.app.data.NotNotedException
 import logre.app.data.PageRead
-import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
-import logre.app.data.StorageException
+import logre.app.data.asStates
 import logre.app.data.contact
 import logre.app.data.days
+import logre.app.data.isAnsweredWith
 import logre.app.data.shown
+import logre.app.data.store
 import logre.app.data.today
 import logre.app.ui.savedValue
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.BodyCheck
 import logre.domain.dog.BodyCheckDraft
 import logre.domain.dog.BodyChecks
@@ -44,16 +40,6 @@ import logre.domain.dog.sorted
 import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
-
-sealed interface BodyState {
-    data object Loading : BodyState
-
-    data object CannotStart : BodyState
-
-    data object AccessLost : BodyState
-
-    data object NoStorage : BodyState
-}
 
 data class BodyPage(
     val session: Session,
@@ -68,7 +54,7 @@ data class BodyPage(
     val incomplete: Boolean = false,
     /** With what has been saved here but isn't stored yet. Only for what is saved. */
     val expected: List<BodyCheck>? = null,
-) : BodyState {
+) {
     val current: Boolean get() = contact == Contact.UpToDate
 
     /** The form's dog, once it is known that the form hasn't been saved already. */
@@ -111,29 +97,19 @@ class BodyViewModel(
 
     val form: StateFlow<BodyForm?> = openForm.flow
 
-    val state: StateFlow<BodyState> =
+    val state: StateFlow<PageState<BodyPage>> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, contacts.whileWatched(), BodyState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), PageState.Loading)
 
-    private fun observe(): Flow<BodyState> =
-        flow {
-            val before = state.value as? BodyPage
-            if (before == null) emit(BodyState.Loading)
-            val read = { page: BodyPage -> PageRead(page.record?.run { dog.id }, page.current) }
-            emitAll(
-                contacts
-                    .open(sessions, before, BodyPage::session, read, keeps = false, ::observe)
-                    .map { (page, contact) -> page.copy(contact = contact) },
-            )
-        }.catch {
-            when (it) {
-                is NoConnectionException -> emit(BodyState.CannotStart)
-                is AccessLostException -> emit(BodyState.AccessLost)
-                is StorageException -> emit(BodyState.NoStorage)
-                else -> throw it
-            }
-        }
+    private fun observe(): Flow<PageState<BodyPage>> {
+        val before = state.value.ready
+        val read = { page: BodyPage -> PageRead(page.record?.run { dog.id }, page.current) }
+        return contacts
+            .open(sessions, before, BodyPage::session, read, keeps = false, ::observe)
+            .map { (page, contact) -> page.copy(contact = contact) }
+            .asStates(before)
+    }
 
     private fun observe(session: Session): Flow<BodyPage> {
         val list = dogs.observeDogs(session)
@@ -153,8 +129,7 @@ class BodyViewModel(
                 checks = checks?.value?.sorted(clock.instant()),
                 today = today,
                 sent = record?.sent != false && checks?.sent != false,
-                contact =
-                    contact(all.current && (record?.current ?: all.value.isEmpty()) && checks?.current != false),
+                contact = contact(all.isAnsweredWith(record) && checks?.current != false),
                 incomplete = checks?.incomplete == true,
                 expected = checks?.expected,
             )
@@ -177,7 +152,7 @@ class BodyViewModel(
     }
 
     override fun open(dogId: String) {
-        val ready = state.value as? BodyPage ?: return
+        val ready = state.value.ready ?: return
         if (ready.record?.dog?.id != dogId) return
         openForm.value = BodyForm(ready.session, dogId, clock.today(ready.session), checks.newId())
     }
@@ -188,7 +163,7 @@ class BodyViewModel(
 
     fun save(draft: BodyCheckDraft) {
         val form = openForm.value ?: return
-        val record = (state.value as? BodyPage)?.recordFor(form) ?: return
+        val record = state.value.ready?.recordFor(form) ?: return
         val score = draft.score ?: return
         if (draft.problems(record.dog.birthDate, clock.today(form.session)).isNotEmpty()) return
         val now = clock.instant()
@@ -209,21 +184,13 @@ class BodyViewModel(
         check: BodyCheck,
         deleted: Boolean,
     ) {
-        val ready = state.value as? BodyPage ?: return
+        val ready = state.value.ready ?: return
         if (ready.record?.dog?.id != dogId) return
         val expected = ready.expected?.find { it.id == check.id } ?: return
         if (expected.deleted == deleted) return
         store { checks.setDeleted(ready.session, dogId, check, deleted) }
     }
 
-    /** Never waits for the server. The bar for what wasn't saved tells when it fails, also when it couldn't be noted. */
-    private fun store(write: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-            } catch (_: RefusedException) {
-            }
-        }
-    }
+    /** The bar for what wasn't saved has a body check also when it couldn't be noted. */
+    private fun store(write: suspend () -> Unit) = viewModelScope.store(onNotNoted = {}, write = write)
 }

@@ -232,9 +232,9 @@ internal class ScreenPicturesTest(
         change: BodyPage.() -> BodyPage = { this },
     ) = sheet("body-$id") {
         val all = checks.toList().sorted(joined)
-        val state = BodyPage(household.session, ada, all, today, sent = true, contact = Contact.UpToDate)
+        val page = BodyPage(household.session, ada, all, today, sent = true, contact = Contact.UpToDate)
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { BodyContent(state.change(), nothing<BodyActions>(), {}, {}) }
+        Frame(nothingLost, bar) { BodyContent(PageState.Ready(page.change()), nothing<BodyActions>(), {}, {}) }
     }
 
     private fun bodyForm(

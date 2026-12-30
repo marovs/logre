@@ -44,7 +44,6 @@ import logre.app.data.NotNotedException
 import logre.app.data.SavedHousehold
 import logre.app.data.Session
 import logre.app.data.Unsaved
-import logre.app.dog.BodyPage
 import logre.app.dog.BodyViewModel
 import logre.app.dog.DogPage
 import logre.app.dog.DogViewModel
@@ -306,7 +305,12 @@ class LogreTest {
         tap("Bea")
         waitFor { shownDog()?.dog?.name == "Bea" }
         tap(text(R.string.body_check))
-        waitFor { (body.state.value as? BodyPage)?.record?.dog?.name == "Bea" }
+        waitFor {
+            body.state.value.ready
+                ?.record
+                ?.dog
+                ?.name == "Bea"
+        }
         tap(text(R.string.check_body))
         compose.onNodeWithText(text(R.string.body_check_of, "Bea")).assertExists()
         back()
@@ -387,7 +391,10 @@ class LogreTest {
         assertWeightsAreShown()
         back()
         tap(text(R.string.body_check))
-        waitFor { (body.state.value as? BodyPage)?.checks != null }
+        waitFor {
+            body.state.value.ready
+                ?.checks != null
+        }
         assertHiddenWhile({ body.open("Ada") }, ::back)
         compose.onNodeWithText(text(R.string.body_scale)).assertExists()
         back()

@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import logre.app.data.Session
-import logre.app.dog.BodyPage
 import logre.app.dog.BodyScreen
 import logre.app.dog.BodyViewModel
 import logre.app.dog.DogPage
@@ -189,7 +188,9 @@ internal class LeavingTest(
                     (dog.state.value as? DogPage)
                         ?.shown
                 in Place.aboutFood -> (food.state.value as? FoodPage)?.record
-                Place.BODY -> (body.state.value as? BodyPage)?.checks
+                Place.BODY ->
+                    body.state.value.ready
+                        ?.checks
                 else -> (day.state.value as? TodayPage)?.shown
             } != null
         }

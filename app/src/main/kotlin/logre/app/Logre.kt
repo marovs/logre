@@ -18,7 +18,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.data.LogKeeper
 import logre.app.data.SavedHousehold
 import logre.app.dog.BodyScreen
-import logre.app.dog.BodyState
 import logre.app.dog.BodyViewModel
 import logre.app.dog.DogPage
 import logre.app.dog.DogScreen
@@ -179,7 +178,7 @@ private fun hasBar(
         Page.BODY -> {
             val state by body.state.collectAsStateWithLifecycle()
             val form by body.form.collectAsStateWithLifecycle()
-            state != BodyState.AccessLost && form == null
+            state != PageState.AccessLost && form == null
         }
         Page.FOOD -> {
             val state by food.state.collectAsStateWithLifecycle()
