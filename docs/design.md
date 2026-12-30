@@ -364,7 +364,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Choice chips | Chosen, not chosen, off | At least 48 dp to touch. The chosen one has a check, an edge and `secondaryContainer`. Also switches between dogs. On Today another dog can have a sign in `error` and the words *to answer* |
 | List with explanations | Chosen, not chosen, wrong | One choice per row, each with a title and a few words. The whole row can be tapped. For the body check, where the words decide |
 | Check box with text | On, off | The whole row can be tapped |
-| Dialog | Question, removing, with a field, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
+| Dialog | Question, removing, with a field, a form with a message, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
 | Bottom sheet | | `surfaceContainerLow`. For toilet, treats and #12 (sleep) |
 | Small menu | | `surfaceContainer`, rows of 48 dp. *Eaten?* |
 | Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
