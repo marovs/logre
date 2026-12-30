@@ -2,6 +2,7 @@
 <!-- Only for pictures of the shared parts. -->
 <resources>
     <string name="sample_dog" translatable="false">Fido</string>
+    <string name="sample_other_dog" translatable="false">Bella</string>
     <string name="sample_person" translatable="false">Alexandra-Marie</string>
     <string name="sample_given">Given 07:05 by Bo</string>
     <string name="sample_not_logged">Not logged</string>

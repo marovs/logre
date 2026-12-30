@@ -40,7 +40,6 @@ import logre.app.today.AdultFormScreen
 import logre.app.today.DayQuestion
 import logre.app.today.MealFields
 import logre.app.today.MealForm
-import logre.app.today.TodayActions
 import logre.app.today.TodayContent
 import logre.app.today.TodayState
 import logre.app.today.at
@@ -274,7 +273,7 @@ internal class ScreenPicturesTest(
         question: DayQuestion? = null,
     ) = sheet("today-$id") {
         Frame(logs, @Composable { PartBar(Part.TODAY, "Ada") {} }) {
-            TodayContent(state, false, nothing<TodayActions>(), {}, {}, {}, question)
+            TodayContent(state, false, recordingActions { }, {}, {}, {}, question)
         }
     }
 

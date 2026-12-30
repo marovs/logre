@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -96,6 +97,7 @@ class MealNotSavedTest {
                 sessions,
                 phone.dogs(clock),
                 phone.meals(clock),
+                phone.events(clock),
                 FirestoreMemberRepository(phone.firestore, clock),
                 noNotices,
                 phone.follower(clock),
@@ -209,6 +211,30 @@ class MealNotSavedTest {
         compose.onNodeWithText(text(R.string.remove_from_list)).performClick()
         waitingFor("the list to be empty") { phone.writes.observe().first { it == Unsaved() } }
         assertTrue(!ready { true }.isLogged("a"))
+    }
+
+    @Test
+    fun aTripThatFailedIsToldAboutUntilItIsSaved() {
+        disk.fail()
+        compose.onNode(hasText(text(R.string.toilet)) and hasClickAction()).performScrollTo().performClick()
+        val answer = hasText(text(R.string.nothing_happened)) and hasClickAction()
+        compose.waitUntilAtLeastOneExists(answer, LIMIT)
+        compose.onNode(answer).performScrollTo().performClick()
+        assertSaid(text(R.string.not_saved_title), text(R.string.nothing_happened))
+
+        compose.onNode(hasText(text(R.string.see))).performClick()
+        compose.onNodeWithText(text(R.string.try_again)).performClick()
+        waitingFor("the list to be empty") { phone.writes.observe().first { it == Unsaved() } }
+        val stored = phone.stored(session, phone.events(clock).observe(session, "Test", session.tripsFrom(today)))
+        assertEquals(clock.instant(), stored?.single()?.startedAt)
+        ready {
+            it.shown
+                ?.trips
+                ?.last
+                ?.trip
+                ?.event
+                ?.id == stored?.single()?.id
+        }
     }
 
     private companion object {

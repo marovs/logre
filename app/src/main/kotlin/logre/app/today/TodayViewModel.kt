@@ -10,17 +10,20 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.data.AccessLostException
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
+import logre.app.data.EventRepository
 import logre.app.data.MealRepository
 import logre.app.data.MemberRepository
 import logre.app.data.NoConnectionException
@@ -66,6 +69,7 @@ import logre.domain.meal.isNight
 import logre.domain.meal.mayBeYesterday
 import logre.domain.meal.mealToLog
 import logre.domain.meal.mealsOn
+import logre.domain.meal.needsAnswer
 import logre.domain.meal.poorAppetite
 import logre.domain.meal.unansweredBefore
 import logre.domain.meal.yesterdaysMeals
@@ -77,6 +81,7 @@ class TodayViewModel(
     private val sessions: Sessions,
     private val dogs: DogRepository,
     private val meals: MealRepository,
+    private val events: EventRepository,
     private val members: MemberRepository,
     private val closedNotices: ClosedNotices,
     private val contacts: Contacts,
@@ -91,6 +96,7 @@ class TodayViewModel(
     private val openMeal = saved.savedValue<MealForm>("meal")
     private val openQuestion = saved.savedValue<DayQuestion>("question")
     private val openAdult = saved.savedValue<AdultForm>("adult")
+    override val trips = Trips(events, clock, saved, viewModelScope) { state.value as? TodayState.Ready }
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val mealForm: StateFlow<MealForm?> = openMeal.flow
@@ -386,7 +392,8 @@ class TodayViewModel(
         val list = dogs.observeDogs(session)
         val day =
             list.shown(selected).flatMapLatest { dog -> if (dog == null) flowOf(null) else observeDay(session, dog) }
-        return combine(list, day, members.observe(session)) { read, shown, everyone ->
+        val several = observeSeveral(session, list.map { it.value }.distinctUntilChanged())
+        return combine(list, day, members.observe(session), several) { read, shown, everyone, several ->
             TodayState.Ready(
                 session = session,
                 dogs = read.value,
@@ -396,9 +403,36 @@ class TodayViewModel(
                 sent = read.sent && shown?.sent != false,
                 contact = contact(read.current && everyone.current && (shown?.current ?: read.value.isEmpty())),
                 incomplete = read.incomplete || shown?.incomplete == true,
+                several = several,
             )
         }
     }
+
+    /**
+     * With several dogs, what the marks are worked out from. Starts with what was read before, so that Today never waits
+     * for it. Also reads the dog that is shown, which Firestore does once, so that another choice of dog on the same day
+     * reads only its trips anew.
+     */
+    private fun observeSeveral(
+        session: Session,
+        dogs: Flow<List<Dog>>,
+    ): Flow<Map<String, LoggedDog>> =
+        dogs.flatMapLatest { all ->
+            val isAlone = all.size < 2
+            if (isAlone) flowOf(emptyMap()) else combine(all.map { observeLogged(session, it) }) { it.toMapOfRead() }
+        }
+
+    private fun observeLogged(
+        session: Session,
+        dog: Dog,
+    ): Flow<Pair<String, LoggedDog?>> =
+        combine(
+            dogs.observeRecord(session, dog),
+            meals.observe(session, dog.id, firstDay(session)),
+        ) { record, logged -> LoggedDog(record.value, logged.value) as LoggedDog? }
+            .onStart { emit((state.value as? TodayState.Ready)?.several?.get(dog.id)) }
+            .distinctUntilChanged()
+            .map { dog.id to it }
 
     private fun TodayState.Ready.isFromAnotherDay() = shown != null && shown.date != clock.today(session)
 
@@ -407,42 +441,51 @@ class TodayViewModel(
      * day may take long to answer.
      */
     private fun TodayState.Ready.atThisTime(): TodayState.Ready {
-        val day = shown ?: return this
         val now = clock.instant()
-        val isSameDay = !isFromAnotherDay() && day.isNight == isNight(now, session.timeZone)
+        val isSameDay = !isFromAnotherDay() && shown?.isNight == isNight(now, session.timeZone)
         val moved =
             if (isSameDay) {
-                day
+                shown
             } else {
-                shownDay(day.record, day.logged, day.closed).copy(expected = day.expected, under = day.under)
+                shown?.run { shownDay(record, logged, closed, trips).copy(expected = expected, under = under) }
             }
-        return copy(shown = moved.at(now))
+        val today = clock.today(session)
+        return copy(
+            shown = moved?.at(now),
+            needsAnswer = several.mapValues { (_, dog) -> dog.record.needsAnswer(today, dog.logged) },
+        )
     }
+
+    private fun firstDay(session: Session) = clock.today(session).minusDays(DAYS_BACK)
 
     /** Reads on over midnight. [atThisTime] moves the day. */
     private fun observeDay(
         session: Session,
         dog: Dog,
-    ): Flow<Observed<ShownDay>> =
-        combine(
+    ): Flow<Observed<ShownDay>> {
+        val known = (state.value as? TodayState.Ready).day(dog.id)?.trips
+        return combine(
             dogs.observeRecord(session, dog),
-            meals.observe(session, dog.id, clock.today(session).minusDays(DAYS_BACK)),
+            meals.observe(session, dog.id, firstDay(session)),
+            events.observe(session, dog.id, session.tripsFrom(clock.today(session))),
             closedNotices.observe(),
-        ) { record, logged, closed ->
+        ) { record, logged, trips, closed ->
             Observed(
                 value =
-                    shownDay(record.value, logged.value, closed)
+                    shownDay(record.value, logged.value, closed, trips.shown(known))
                         .copy(expected = record.expected, under = record.under),
-                sent = record.sent && logged.sent,
-                current = record.current && logged.current,
+                sent = record.sent && logged.sent && trips.sent,
+                current = record.current && logged.current && trips.current,
                 incomplete = record.incomplete || logged.incomplete,
             )
         }
+    }
 
     private fun shownDay(
         record: DogRecord,
         logged: List<Meal>,
         closed: Set<String>,
+        trips: ShownTrips,
     ): ShownDay {
         val now = clock.instant()
         val date = now.atZone(record.householdZone).toLocalDate()
@@ -463,6 +506,7 @@ class TodayViewModel(
             foodsBefore = record.foodsBefore(changes, date, now),
             appetite = record.poorAppetite(logged, date),
             asksAboutAdultWeight = record.adultWeightQuestions(clock).isNotEmpty(),
+            trips = trips,
         )
     }
 
@@ -471,5 +515,8 @@ class TodayViewModel(
         private const val DAYS_BACK = APPETITE_DAYS
     }
 }
+
+private fun Array<Pair<String, LoggedDog?>>.toMapOfRead(): Map<String, LoggedDog> =
+    mapNotNull { (id, dog) -> dog?.let { id to it } }.toMap()
 
 private fun List<MealEntry>.covered() = map { it.covered }.toSet()

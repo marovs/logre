@@ -1,0 +1,113 @@
+package logre.app.data
+
+import com.google.firebase.Timestamp
+import logre.app.with
+import logre.domain.event.Event
+import logre.domain.event.Stool
+import logre.domain.event.Toilet
+import logre.domain.event.possible
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class EventFromFirestoreTest {
+    private val at = Instant.parse("2026-12-28T12:10:00Z")
+    private val trip =
+        Event("id", at, "bo", Toilet(pee = true, poop = true, stool = Stool.SOFT), at, "bo", note = "By the gate")
+    private val stamps = mapOf("updatedBy" to "bo", "updatedAt" to Timestamp(at))
+
+    private fun Event.read() = eventFrom(id, fields() + stamps)
+
+    private fun Event.corrected(change: Toilet.() -> Toilet) = copy(details = (details as Toilet).change())
+
+    @Test
+    fun `everything in a trip is read back the same`() {
+        for (stool in Stool.entries + null) {
+            for (accident in listOf(true, false)) {
+                val whole = trip.copy(details = Toilet(pee = false, poop = true, accident, stool), deletedAt = at)
+                assertEquals(whole, whole.read())
+            }
+        }
+        val bare = trip.copy(details = Toilet(pee = false, poop = false), note = null)
+        assertEquals(bare, bare.read())
+        assertTrue("stool" !in (bare.fields().getValue("details") as Map<*, *>))
+    }
+
+    @Test
+    fun `what this version can't read is no trip`() {
+        val stored = trip.fields() + stamps
+        val details = stored["details"] as Map<*, *>
+        for (wrong in listOf(
+            stored + ("type" to "swim"),
+            stored - "startedAt",
+            stored + ("details" to details - "pee"),
+            stored + ("details" to details + ("stool" to "green")),
+        )) {
+            assertNull(eventFrom("id", wrong))
+        }
+        assertNotNull(eventFrom("id", stored))
+    }
+
+    @Test
+    fun `a correction stores only what differs`() {
+        fun fields(after: Event) =
+            trip
+                .changesTo(after)
+                .keys
+                .map { it.joinToString(".") }
+                .toSet()
+        assertEquals(emptySet(), fields(trip))
+        assertEquals(setOf("startedAt"), fields(trip.copy(startedAt = at.minusSeconds(60))))
+        assertEquals(setOf("details.accident"), fields(trip.corrected { copy(accident = true) }))
+        assertEquals(setOf("doneBy", "note"), fields(trip.copy(doneBy = "ann", note = null)))
+        assertEquals(setOf("deletedAt"), fields(trip.copy(deletedAt = at)))
+        assertEquals(
+            setOf("details.pee", "details.poop", "details.accident", "details.stool"),
+            fields(trip.corrected { copy(poop = false, stool = null) }),
+        )
+    }
+
+    /** Ann says that it was only pee, and Bo that nothing happened. One of them counts, and never only poo. */
+    @Test
+    fun `two answers to what happened never become a third`() {
+        val onlyPee = trip.changesTo(trip.corrected { copy(poop = false, stool = null) })
+        val nothing = trip.changesTo(trip.corrected { copy(pee = false, poop = false, stool = null) })
+        val toilets = listOf(onlyPee + nothing, nothing + onlyPee).map { trip.with(it, "ann", at).details }
+        assertEquals(listOf(Toilet(pee = false, poop = false), Toilet(pee = true, poop = false)), toilets)
+    }
+
+    @Test
+    fun `two corrections never become something that can't have happened`() {
+        val answers =
+            listOf(
+                Toilet(pee = false, poop = false),
+                Toilet(pee = true, poop = false),
+                Toilet(pee = true, poop = true, accident = true, stool = Stool.SOFT),
+                Toilet(pee = true, poop = true, stool = Stool.LOOSE),
+                Toilet(pee = false, poop = true, accident = true),
+            )
+        for (first in answers) {
+            for (second in answers) {
+                val changes = listOf(first, second).map { trip.changesTo(trip.copy(details = it)) }
+                val made = changes.fold(trip) { event, change -> event.with(change, "bo", at) }.details as Toilet
+                assertEquals(made.possible(), made, "$first, then $second")
+            }
+        }
+    }
+
+    @Test
+    fun `a trip that one deletes and another corrects stays deleted, and undo brings the correction back`() {
+        val deleting = trip.changesTo(trip.copy(deletedAt = at))
+        val correcting = trip.changesTo(trip.copy(note = "By the door"))
+        for (all in listOf(listOf(deleting, correcting), listOf(correcting, deleting))) {
+            val now = all.fold(trip) { event, changes -> event.with(changes, "bo", at) }
+            assertTrue(now.deleted)
+            assertEquals("By the door", now.note)
+            val restored = now.with(now.changesTo(now.copy(deletedAt = null)), "ann", at)
+            assertEquals(trip.copy(note = "By the door", updatedBy = "ann"), restored)
+        }
+    }
+}

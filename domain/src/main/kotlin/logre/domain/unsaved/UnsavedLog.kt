@@ -60,7 +60,8 @@ data class NotedWrite(
     /** A setting replaces the last one of its kind. */
     val settingKind: String? get() = if (isIn("settings")) after["kind"] as? String else null
 
-    internal val isMeal: Boolean get() = isIn("meals")
+    /** Meals and events are logged one by one, and never worked out from what is on its way. */
+    internal val isLog: Boolean get() = isIn("meals") || isIn("events")
 
     private fun isIn(collection: String) = path.split("/").dropLast(1).last() == collection
 
@@ -232,11 +233,11 @@ private fun Map<String, Any?>.with(
     return this + (key to inner.with(path.drop(1), value))
 }
 
-/** The dog that forms read and build on. Meals are logged one by one, and never worked out from what is on its way. */
+/** The dog that forms read and build on. */
 private val NotedWrite.dog: String?
     get() {
         val parts = path.split("/")
-        return parts.take(4).joinToString("/").takeIf { parts[2] == "dogs" && parts.getOrNull(4) != "meals" }
+        return parts.take(4).joinToString("/").takeIf { parts[2] == "dogs" && !isLog }
     }
 
 /** Whether these may have been worked out from [earlier] ones, which must then be stored too. */
@@ -307,8 +308,8 @@ data class UnsavedLog(
 
     val isWaiting: Boolean get() = state == State.SENT || state == State.AGAIN
 
-    /** Meals are never worked out from each other, so one can be sent later without the others. */
-    val isAboutMeal: Boolean get() = writes.all { it.isMeal }
+    /** Not worked out from anything else, so it can be sent later without the others. */
+    val standsAlone: Boolean get() = writes.all { it.isLog }
 
     /** What is [stored] by path. Everything arrives together, so proof of one part is proof of all. */
     fun isIn(stored: Map<String, Map<String, Any?>?>): Boolean =

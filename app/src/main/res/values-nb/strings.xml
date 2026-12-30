@@ -467,6 +467,7 @@
     </plurals>
     <string name="one_needs_answer">%1$s, 1\u00A0trenger svar</string>
     <string name="asks_fed_twice">Fikk hunden mat to ganger?</string>
+    <string name="dog_needs_answer">%1$s, trenger\u00A0svar</string>
     <string name="and_more">%1$s +%2$d</string>
     <string name="loading">Laster</string>
     <string name="next_meal">Neste</string>
@@ -504,4 +505,45 @@
     <string name="today_and_date">I dag, %1$s</string>
     <string name="dog_incomplete_title">Alt kan ikke leses</string>
     <string name="change_log">Endre denne loggen</string>
+    <string name="toilet">Tur ut</string>
+    <string name="toilet_for">Tur ut: %1$s</string>
+    <string name="change_trip_for">Endre turen: %1$s</string>
+    <string name="pee">Tiss</string>
+    <string name="poo">Bæsj</string>
+    <string name="pee_and_poo">Tiss og bæsj</string>
+    <string name="nothing_happened">Var ute, ingenting skjedde</string>
+    <string name="accident">Uhell</string>
+    <string name="stool">Hvordan var bæsjen? (valgfritt)</string>
+    <string name="stool_firm">Fast</string>
+    <string name="stool_soft">Myk</string>
+    <string name="stool_loose">Løs</string>
+    <string name="trip_choose_first">Velg dette først, hvis det gjelder</string>
+    <string name="trip_where">Hvor?</string>
+    <string name="trip_outside">Ute</string>
+    <string name="trip_inside">Uhell inne</string>
+    <string name="trip_more">Annet tidspunkt, noen andre eller et notat</string>
+    <string name="what_happened">Hva skjedde?</string>
+    <string name="what_happened_problem">Velg hva som skjedde</string>
+    <string name="accident_problem">Det kan ikke være et uhell når ingenting skjedde. Velg hva hunden gjorde, eller at det var ute.</string>
+    <string name="trip_day">Dag</string>
+    <string name="who_was_out">Hvem var med hunden?</string>
+    <string name="note">Notat (valgfritt)</string>
+    <string name="note_problem">Bruk høyst 500 tegn</string>
+    <string name="trip_stays_undone">Turen er fortsatt angret etter at du har lagret. Gjenopprett den for å få den tilbake med endringene dine.</string>
+    <string name="time_and_person">%1$s av %2$s</string>
+    <string name="trip_now">akkurat nå</string>
+    <string name="trip_minutes_ago" tools:ignore="PluralsCandidate">for %1$d\u00A0min siden</string>
+    <string name="trip_hours_ago" tools:ignore="PluralsCandidate">for %1$d\u00A0t siden</string>
+    <string name="trip_hours_and_minutes_ago" tools:ignore="PluralsCandidate">for %1$d\u00A0t %2$d\u00A0min siden</string>
+    <string name="trip_and_before">%1$s. Før det, %2$s</string>
+    <string name="trip_known">Sist kjent: %1$s</string>
+    <string name="no_trips">Ingen turer logget nylig</string>
+    <string name="no_trips_known">Sist kjent: ingen turer</string>
+    <string name="trips_refused">Turene kan ikke leses akkurat nå</string>
+    <string name="trips_not_read">Siste tur er ikke kjent ennå</string>
+    <string name="others_may_have_been_out">Andre kan ha vært ute med hunden.</string>
+    <string name="trip_ahead">En tur er logget til %1$s, og det er ikke ennå. Sjekk tidspunktet og klokken på denne telefonen.</string>
+    <string name="trip_unreadable">Denne versjonen av Logre kan ikke lese en av turene. Se etter en oppdatering.</string>
+    <string name="show_trips">Vis de siste tre dagene</string>
+    <string name="hide_trips">Vis færre</string>
 </resources>
