@@ -58,11 +58,12 @@ import logre.domain.food.cancelledChange
 import logre.domain.food.check
 import logre.domain.food.isUndone
 import logre.domain.food.mixForFirstFood
+import logre.domain.food.needs
 import logre.domain.food.pausedChange
 import logre.domain.food.savedMealSlots
+import logre.domain.food.settledOn
 import logre.domain.food.undo
 import logre.domain.food.undoable
-import logre.domain.food.uses
 import logre.domain.food.with
 import java.io.Serializable
 import java.time.Clock
@@ -118,26 +119,37 @@ data class FoodForm(
     val under: Set<Versioned> = emptySet(),
     /** The newest that the person has been told about. */
     val seen: DogRecord = before,
+    val seenOn: LocalDate = openedOn,
     /** Becomes the ID of a new food, so that the same form can't add two. */
     val id: String = UUID.randomUUID().toString(),
 ) : Serializable {
     enum class Kind { FOOD, SHARES, MEALS, AMOUNT, START_CHANGE, CHANGE_DAYS, STOP_CHANGE }
 
     /** The person has pressed save once, and been told what has changed. */
-    val isWarned: Boolean get() = edited(seen) != edited(before)
+    val isWarned: Boolean get() = edited(seen, seenOn) != edited(before, openedOn)
 
-    /** What this form changes, as it is in [record]. */
-    fun edited(record: DogRecord): Any? =
+    /**
+     * What this form changes, as it is in [record]. When a food change is over, the share that was typed for the old
+     * food no longer means both of them, so the shares are others on another [day] although nobody has saved anything.
+     */
+    fun edited(
+        record: DogRecord,
+        day: LocalDate,
+    ): Any? =
         when (kind) {
             Kind.FOOD -> record.foods.find { it.id == food?.id }?.unstamped()
-            Kind.SHARES, Kind.START_CHANGE, Kind.CHANGE_DAYS, Kind.STOP_CHANGE -> record.foodMix
+            Kind.SHARES -> record.foodMix?.settledOn(day)
+            Kind.START_CHANGE, Kind.CHANGE_DAYS, Kind.STOP_CHANGE -> record.foodMix
             Kind.MEALS -> record.savedMealSlots
             Kind.AMOUNT -> record.amount
         }
 
     /** Null while it is as it was shown when the form was opened. */
-    fun changedBy(now: DogRecord): ChangedBy? {
-        if (edited(now) == edited(before)) return null
+    fun changedBy(
+        now: DogRecord,
+        today: LocalDate,
+    ): ChangedBy? {
+        if (edited(now, today) == edited(before, openedOn) || isOnlyOver(now, today)) return null
         return when (kind) {
             Kind.FOOD -> food?.let { now.foodChangedBy(before, under, session.uid, it.id) }
             Kind.SHARES, Kind.START_CHANGE, Kind.CHANGE_DAYS, Kind.STOP_CHANGE ->
@@ -147,10 +159,17 @@ data class FoodForm(
         }
     }
 
+    /** The food change was over while the form was open, and nobody has changed anything. */
+    fun isOnlyOver(
+        now: DogRecord,
+        today: LocalDate,
+    ): Boolean = kind == Kind.SHARES && now.foodMix == before.foodMix && edited(now, today) != edited(before, openedOn)
+
     private fun Food.unstamped() = copy(updatedAt = Instant.EPOCH, updatedBy = null)
 
     /** Only a food is stored field by field, and what the person sees of a lost change is stored too. */
-    fun keepsWhatIsStored(now: DogRecord): Boolean = kind == Kind.FOOD && foodBefore(now)?.unstamped() != edited(now)
+    fun keepsWhatIsStored(now: DogRecord): Boolean =
+        kind == Kind.FOOD && foodBefore(now)?.unstamped() != edited(now, openedOn)
 
     /** The food that what was typed is compared with. */
     fun foodBefore(now: DogRecord): Food? {
@@ -309,9 +328,10 @@ class FoodViewModel(
 
     /** Null while the dog is being read, and when the person must first be told what has changed. */
     private fun readyToSave(form: FoodForm): DogRecord? {
-        val now = (state.value as? FoodState.Ready)?.recordFor(form) ?: return null
-        if (form.edited(now) == form.edited(form.seen)) return now
-        openForm.value = form.copy(seen = now)
+        val ready = state.value as? FoodState.Ready
+        val now = ready?.recordFor(form) ?: return null
+        if (form.edited(now, ready.today) == form.edited(form.seen, form.seenOn)) return now
+        openForm.value = form.copy(seen = now, seenOn = ready.today)
         return null
     }
 
@@ -420,7 +440,7 @@ class FoodViewModel(
     ) {
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
-        if (deleted && record.uses(shown.id, ready.today)) return tellNotSaved()
+        if (deleted && record.needs(shown.id, ready.today)) return tellNotSaved()
         store { dogs.saveFood(ready.session, dogId, shown, shown.copy(deleted = deleted)) }
     }
 

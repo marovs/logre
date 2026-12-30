@@ -17,6 +17,7 @@ import logre.domain.dog.question
 import logre.domain.dryAndWet
 import logre.domain.fedPuppy
 import logre.domain.food
+import logre.domain.food.ChangeDaysDraft
 import logre.domain.food.FoodChangeDraft
 import logre.domain.food.StopAt
 import logre.domain.food.StopChangeDraft
@@ -246,7 +247,9 @@ class AppetiteTest {
         assertNotNull(changed(4).poorAppetite(logged, today))
         assertNull(changed(1, deleted = true).poorAppetite(logged, today))
         assertNull(changed(1, value = Amount.Calculated(0)).poorAppetite(logged, today))
-        assertNull(changed(1, value = dryAndWet).poorAppetite(logged, today))
+        val shares = assertNotNull(changed(1, value = dryAndWet).poorAppetite(logged, today))
+        assertNull(shares.proposed)
+        assertEquals(setOf(NoLessFood.FOOD_CHANGED_LATELY), shares.reasons)
         assertNotNull(changed(1, value = threeMeals).poorAppetite(logged, today))
     }
 
@@ -474,5 +477,30 @@ class AppetiteTest {
             )
         val dog = changing.copy(settings = changing.settings.dropLast(1) + later)
         assertNotNull(assertNotNull(dog.leaves(born.plusDays(changedOn + 4))).proposed)
+    }
+
+    /** The advice about the vet stands beside the leftovers, so they must not be forgotten when the plan is changed. */
+    @Test
+    fun `no change of a food change makes the leftovers go away, only the suggestion of less food`() {
+        val fifth = born.plusDays(changedOn + 4)
+        val day = changedOn + 4
+        val recent = food("recent", 4_000).copy(createdAt = dayOld(92), updatedAt = dayOld(92))
+        val plain = puppy.copy(foods = puppy.foods + recent, weights = changing.weights)
+        val changes =
+            mapOf(
+                "paused" to changing.saves(changing.pausedChange(fifth), day),
+                "slower" to changing.saves(ChangeDaysDraft("12").check(changing, fifth), day),
+                "stopped" to changing.saves(StopChangeDraft(StopAt.OLD_FOOD).check(changing, fifth), day),
+                "planned" to
+                    plain.saves(FoodChangeDraft("dry", "recent", fifth.plusDays(20), "10").check(plain, fifth), day),
+            )
+        for ((what, dog) in changes) {
+            for (later in 0L..3L) {
+                val poor = assertNotNull(dog.leaves(fifth.plusDays(later)), "$what, $later days later")
+                assertEquals(5, poor.countedDays)
+                assertNull(poor.proposed, "$what, $later days later")
+                assertTrue(NoLessFood.FOOD_CHANGED_LATELY in poor.reasons)
+            }
+        }
     }
 }

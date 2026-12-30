@@ -173,7 +173,7 @@ sealed interface FoodChange : Serializable {
         override fun wholePercentOn(date: LocalDate) =
             fromPercent + Math.ceilDiv((100 - fromPercent) * dayOn(date), days)
 
-        override fun isDoneOn(date: LocalDate) = date >= lastDay
+        override fun isDoneOn(date: LocalDate) = date >= lastDay || fromPercent == 100
     }
 
     data class Paused(
@@ -199,6 +199,10 @@ data class SettingsInForce(
     val treatShare: TreatShare,
 ) : Serializable
 
+/**
+ * The meals are those from when [date] began, so that a day never gets other meals halfway. The food is what it was
+ * when [date] ended, so that a change today never says that the dog got something else yesterday.
+ */
 fun settingsInForce(
     settings: List<Setting>,
     date: LocalDate,
@@ -209,8 +213,8 @@ fun settingsInForce(
         adultWeight = current.newest<AdultWeight>(),
         lifeStage = current.newest<LifeStage>(),
         amount = current.newest<Amount>() ?: Amount.Calculated(0),
-        foodMix = current.newest<FoodMix>(),
-        mealSlots = settings.slotsAt(date.atStartOfDay(householdZone).toInstant()),
+        foodMix = settings.inForceAt(date.plusDays(1).atStartOfDay(householdZone).toInstant()),
+        mealSlots = settings.inForceAt(date.atStartOfDay(householdZone).toInstant()),
         treatShare = current.newest<TreatShare>() ?: TreatShare(0),
     )
 }
@@ -230,8 +234,9 @@ internal fun List<Setting>.newestFoodMix(): FoodMix? = filter { it.deletedAt == 
 
 internal fun List<Setting>.newestMealSlots(): MealSlots? = filter { it.deletedAt == null }.newest<MealSlots>()
 
-private fun List<Setting>.slotsAt(midnight: Instant): MealSlots? {
+/** The oldest one also counts before it was saved, because nothing else says what was meant then. */
+private inline fun <reified T : SettingValue> List<Setting>.inForceAt(midnight: Instant): T? {
     val atMidnight = filter { it.effectiveFrom <= midnight && (it.deletedAt == null || it.deletedAt > midnight) }
-    return atMidnight.newest<MealSlots>()
-        ?: filter { it.value is MealSlots && it.deletedAt == null }.minWithOrNull(oldestFirst)?.value as MealSlots?
+    return atMidnight.newest<T>()
+        ?: filter { it.value is T && it.deletedAt == null }.minWithOrNull(oldestFirst)?.value as T?
 }

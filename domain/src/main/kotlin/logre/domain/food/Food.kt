@@ -7,6 +7,7 @@ import logre.domain.dog.Version
 import logre.domain.dog.Versioned
 import logre.domain.dog.kilosText
 import logre.domain.dog.parseWeight
+import logre.domain.dog.settingsInForce
 import java.io.Serializable
 import java.time.Instant
 import java.time.LocalDate
@@ -189,6 +190,16 @@ fun DogRecord.uses(
         val isReplaced = part.change?.isDoneOn(today.minusDays(1)) == true
         (part.foodId == foodId && !isReplaced) || part.change?.toFoodId == foodId
     }
+
+/** Whether it is in the plan, or in the food of a meal from yesterday that may still be given. */
+fun DogRecord.needs(
+    foodId: String,
+    today: LocalDate,
+): Boolean {
+    val yesterday = today.minusDays(1)
+    val mix = settingsInForce(settings, yesterday, householdZone).foodMix
+    return uses(foodId, today) || mix?.percentPerFood(yesterday)?.containsKey(foodId) == true
+}
 
 data class BagCheck(
     val food: Food,

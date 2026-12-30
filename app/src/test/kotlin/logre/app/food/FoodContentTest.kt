@@ -27,11 +27,15 @@ import logre.domain.dog.FoodPart
 import logre.domain.dog.MealSlots
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
+import logre.domain.food.DayPlan
 import logre.domain.food.Food
 import logre.domain.food.PlanChange
+import logre.domain.food.pausedChange
 import logre.domain.food.savedMealSlots
 import logre.domain.food.undoable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -256,5 +260,22 @@ class FoodContentTest {
         state = ready(puppy.with(mix(running(begunDaysAgo = -1))))
         tap(R.string.undo)
         assertEquals(listOf("undo new"), calls)
+    }
+
+    /** The share is held in whole percent, so a pause can move a few grams, and they are seen before it is tapped. */
+    @Test
+    fun thePauseShowsTodaysGramsBeforeItIsTapped() {
+        val changing = puppy.with(mix(FoodChange.Running("wet", today, 7)))
+        val paused = puppy.with(checkNotNull(changing.pausedChange(today)))
+        assertNotEquals(changing.plan(today), paused.plan(today))
+        val grams = (paused.plan(today) as DayPlan.Calculated).foods.map { it.grams }
+        state = ready(changing)
+        val said = text(R.string.pause_grams).substringBefore("%")
+        val line = compose.onNode(hasText(said, substring = true)).fetchSemanticsNode()
+        for (amount in grams) assertTrue("$amount" in line.config.toString())
+        val button = compose.onNode(hasText(text(R.string.pause)) and hasClickAction()).fetchSemanticsNode()
+        assertTrue(line.positionInRoot.y < button.positionInRoot.y)
+        state = ready(paused)
+        compose.onAllNodes(hasText(said, substring = true)).assertCountEquals(0)
     }
 }

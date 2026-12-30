@@ -39,7 +39,7 @@ private fun part(
         "meals" -> meal(write, log)
         "weights" -> weight(write)
         "foods" -> food(write)
-        "settings" -> setting(write)
+        "settings" -> setting(write, log)
         "dogs" -> dog(write)
         else -> null
     }
@@ -125,9 +125,12 @@ private fun food(write: NotedWrite): String? {
 }
 
 @Composable
-private fun setting(write: NotedWrite): String {
+private fun setting(
+    write: NotedWrite,
+    log: UnsavedLog,
+): String {
     val setting = settingFrom(write.id, write.after.stored()) ?: return stringResource(R.string.a_change)
-    return described(setting)
+    return described(setting, log.foodNames::get)
 }
 
 @Composable

@@ -59,9 +59,11 @@ internal fun FoodPage(
     mistake: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val by = now?.let { form.changedBy(it.record) }
+    val by = now?.let { form.changedBy(it.record, it.today) }
+    val isOver = now != null && form.isOnlyOver(now.record, now.today)
     val meanwhile: @Composable ColumnScope.() -> Unit = {
         if (now != null && by != null) ChangedMeanwhile(value(now.record), by)
+        if (now != null && isOver) ChangedMeanwhile(stringResource(R.string.change_over_meanwhile, value(now.record)))
     }
     val obstacle: @Composable ColumnScope.() -> Unit = { CannotSaveYet(onTryAgain) }
     Form(
@@ -75,7 +77,7 @@ internal fun FoodPage(
         obstacle = obstacle.takeIf { now == null },
         meanwhile = meanwhile,
     ) {
-        if (now != null && by != null) {
+        if (now != null && (by != null || isOver)) {
             MayStopSaving(form.isWarned && !isWrong) {
                 meanwhile()
                 Text(

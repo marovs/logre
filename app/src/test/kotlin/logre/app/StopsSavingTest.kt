@@ -211,6 +211,19 @@ class StopsSavingTest {
     }
 
     @Test
+    fun sharesWhenTheFoodChangeIsOverMeanwhile() {
+        val last = today.plusDays(4)
+        var form by mutableStateOf(FoodForm(FoodForm.Kind.SHARES, session, changing, today))
+        show { SharesForm(form, Now(changing, last), { form = form.copy(seenOn = last) }, {}, {}) }
+        compose.onNode(hasSetTextAction() and hasText("70")).performScrollTo().performTextReplacement("80")
+        compose.onNode(hasSetTextAction() and hasText("30")).performScrollTo().performTextReplacement("20")
+        tapSave()
+        compose.onNodeWithText(text(R.string.save_anyway)).assertIsDisplayed()
+        assertSeen(R.string.change_over_meanwhile)
+        assertSeen(R.string.save_again)
+    }
+
+    @Test
     fun anUnusualAmount() {
         show { AmountForm(foodForm(FoodForm.Kind.AMOUNT), Now(ada, today), { saves++ }, {}, {}) }
         compose.onNodeWithText(text(R.string.amount_pinned)).performScrollTo().performClick()

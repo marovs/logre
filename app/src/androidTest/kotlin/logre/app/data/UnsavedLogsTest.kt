@@ -827,6 +827,7 @@ class UnsavedLogsTest {
                 emptyList(),
                 State.OVERTAKEN,
                 "Ada",
+                mapOf("dry" to "Dry test"),
             )
         val logs =
             UnsavedLogs(State.entries.map { log.copy(state = it, dogName = null) } + log, setOf(RemovedFrom("a", "b")))

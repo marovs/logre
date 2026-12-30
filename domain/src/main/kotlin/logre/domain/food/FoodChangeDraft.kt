@@ -98,7 +98,7 @@ fun ChangeDaysDraft.problem(
     record: DogRecord,
     today: LocalDate,
 ): FoodChangeProblem? {
-    val mix = record.foodMix?.settledOn(today)
+    val mix = record.foodMix?.takeUnless { record.isChangeNearlyDone(today) }
     val step = mix?.changeOn(today)?.step
     val fewest = if (step is OngoingChange.Step.Starts) FEWEST_CHANGE_DAYS else 1
     val days = parseWhole(days)?.takeIf { it in fewest..MOST_CHANGE_DAYS }

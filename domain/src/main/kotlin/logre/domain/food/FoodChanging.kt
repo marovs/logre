@@ -45,7 +45,7 @@ private fun FoodChange.stepOn(date: LocalDate): OngoingChange.Step? =
         is FoodChange.Paused -> OngoingChange.Step.Paused.takeUnless { isDoneOn(date) }
         is FoodChange.Running ->
             when {
-                date > lastDay -> null
+                date > lastDay || fromPercent == 100 -> null
                 fromPercent > 0 ->
                     OngoingChange.Step.DaysLeft(
                         ChronoUnit.DAYS
@@ -72,19 +72,30 @@ private fun FoodMix.replacing(
     isMeant: (FoodPart) -> Boolean,
     by: (FoodPart) -> FoodPart,
 ): FoodMix {
-    val (changing, plain) = parts.map { if (isMeant(it)) by(it) else it }.partition { it.change != null }
+    val replaced = parts.map { if (isMeant(it)) by(it) else it }
     return FoodMix(
-        changing + plain.groupBy { it.foodId }.map { (id, same) -> FoodPart(id, same.sumOf { it.percent }) },
+        replaced.groupBy { it.foodId to it.change }.map { (_, same) ->
+            same.first().copy(percent = same.sumOf { it.percent })
+        },
     )
 }
 
-/** From this day on there is only the new food, so nothing is left to pause. */
-fun DogRecord.isLastDayOfChange(today: LocalDate): Boolean =
-    foodMix?.changeOn(today) != null && foodMix.settledOn(today).changeOn(today) == null
+/** What a change of plan today is built on. A share that would be rounded up to the whole is done. */
+private fun FoodMix.toChange(today: LocalDate): FoodMix =
+    settledOn(today).replacing({ it.change?.wholePercentOn(today) == 100 }) {
+        FoodPart(checkNotNull(it.change).toFoodId, it.percent)
+    }
 
-/** Holds today's shares. Null when there is nothing to hold, because the dog gets only one of the foods. */
+/** Whether the change is so near its end that nothing is left to pause or to spread over other days. */
+fun DogRecord.isChangeNearlyDone(today: LocalDate): Boolean =
+    foodMix?.changeOn(today) != null && foodMix.toChange(today).changeOn(today) == null
+
+/**
+ * Holds today's shares, in whole percent. Null when there is nothing to hold, because the dog gets only one of the
+ * foods, or almost only the new one.
+ */
 fun DogRecord.pausedChange(today: LocalDate): FoodMix? {
-    val mix = foodMix?.settledOn(today) ?: return null
+    val mix = foodMix?.takeUnless { isChangeNearlyDone(today) }?.settledOn(today) ?: return null
     val paused =
         mix.replacing({ it.change is FoodChange.Running && it.change.percentOn(today) > 0 }) { part ->
             val change = checkNotNull(part.change)
@@ -93,12 +104,12 @@ fun DogRecord.pausedChange(today: LocalDate): FoodMix? {
     return paused.takeIf { it != mix }
 }
 
-/** The same change over another number of [days]. Today stays as it is, and the next step comes tomorrow. */
+/** The same change over another number of [days]. Today's share is held in whole percent, and tomorrow is a new step. */
 internal fun FoodMix.continued(
     days: Int,
     today: LocalDate,
 ): FoodMix =
-    settledOn(today).replacing({ it.change != null }) { part ->
+    toChange(today).replacing({ it.change != null }) { part ->
         val change = checkNotNull(part.change)
         val tomorrow = today.plusDays(1)
         val startsOn = (change as? FoodChange.Running)?.startsOn?.coerceAtLeast(tomorrow) ?: tomorrow
@@ -119,6 +130,15 @@ internal fun FoodMix.stopped(
 /** A change that hasn't begun is taken off the plan. The food stays as it is. */
 fun DogRecord.cancelledChange(today: LocalDate): FoodMix? =
     foodMix?.takeIf { it.changeOn(today)?.step is OngoingChange.Step.Starts }?.stopped(StopAt.OLD_FOOD, today)
+
+/** The food change on its way that [setting] put an end to, by a stop or by saving something else. */
+fun DogRecord.changeEndedBy(setting: Setting): OngoingChange? {
+    val mix = setting.value as? FoodMix ?: return null
+    val date = setting.createdAt.atZone(householdZone).toLocalDate()
+    val before = settings.justBefore(setting.createdAt).newestFoodMix()?.changeOn(date) ?: return null
+    val after = mix.changeOn(date)
+    return before.takeUnless { it.fromId == after?.fromId && it.toId == after.toId }
+}
 
 /** The days that are left. After a pause it is as many as with the pace from before it. Null when nobody knows. */
 fun DogRecord.changeDaysLeft(today: LocalDate): Int? {

@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import logre.domain.dog.FoodMix
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.RemovedFrom
 import logre.domain.unsaved.ToldLog
@@ -188,7 +189,23 @@ class NotedWrites(
             householdZone = session.timeZone,
             writes = noted,
             dogName = dogName(noted),
+            foodNames = foodNames(noted),
         )
+    }
+
+    private suspend fun foodNames(writes: List<NotedWrite>): Map<String, String> {
+        val names = mutableMapOf<String, String>()
+        for (write in writes.filter { it.settingKind == "foodMix" }) {
+            val foods = checkNotNull(firestore.document(write.path).parent.parent).collection("foods")
+            val setting = settingFrom(write.path.substringAfterLast("/"), write.after.documentForFirestore())
+            val parts = (setting?.value as? FoodMix)?.parts.orEmpty()
+            for (id in parts.flatMap { listOfNotNull(it.foodId, it.change?.toFoodId) }.distinct()) {
+                val food = foods.document(id)
+                val stored = writes.find { it.path == food.path }?.after ?: food.known()
+                (stored?.get("name") as? String)?.let { names[id] = it }
+            }
+        }
+        return names
     }
 
     private suspend fun dogName(writes: List<NotedWrite>): String? {

@@ -27,10 +27,10 @@ private fun List<Food>.nameOf(id: String) = find { it.id == id }?.name
 private fun title(
     from: String,
     to: String,
-    foods: List<Food>,
+    nameOf: (String) -> String?,
 ): String {
-    val old = foods.nameOf(from)
-    val new = foods.nameOf(to)
+    val old = nameOf(from)
+    val new = nameOf(to)
     if (old == null || new == null) return stringResource(R.string.food_change)
     return stringResource(R.string.food_change_from_to, old, new)
 }
@@ -39,7 +39,7 @@ private fun title(
 internal fun title(
     change: OngoingChange,
     foods: List<Food>,
-): String = title(change.fromId, change.toId, foods)
+): String = title(change.fromId, change.toId, foods::nameOf)
 
 @Composable
 internal fun step(step: OngoingChange.Step): String =
@@ -73,24 +73,32 @@ internal fun takenOver(
     )
 }
 
-/** What somebody has saved, also when the change is over by now. */
+/** What somebody has saved, also when the change is over by now. A change that this put an end to is told about too. */
 @Composable
 internal fun described(
     mix: FoodMix,
-    foods: List<Food>,
+    nameOf: (String) -> String?,
+    ended: OngoingChange?,
 ): String {
     val part = mix.parts.find { it.change != null }
-    return when (val change = part?.change) {
-        null -> stringResource(R.string.change_shares_of)
-        is FoodChange.Paused -> {
-            val paused = stringResource(R.string.change_paused_at, change.holdPercent)
-            stringResource(R.string.label_and_value, title(part.foodId, change.toFoodId, foods), paused)
+    val saved =
+        when (val change = part?.change) {
+            null -> null
+            is FoodChange.Paused -> {
+                val paused = stringResource(R.string.change_paused_at, change.holdPercent)
+                stringResource(R.string.label_and_value, title(part.foodId, change.toFoodId, nameOf), paused)
+            }
+            is FoodChange.Running -> {
+                val plan = stringResource(R.string.change_plan, days(change.days), day(change.startsOn))
+                stringResource(R.string.label_and_value, title(part.foodId, change.toFoodId, nameOf), plan)
+            }
         }
-        is FoodChange.Running -> {
-            val plan = stringResource(R.string.change_plan, days(change.days), day(change.startsOn))
-            stringResource(R.string.label_and_value, title(part.foodId, change.toFoodId, foods), plan)
+    val over =
+        ended?.let {
+            val text = stringResource(R.string.change_ended)
+            stringResource(R.string.label_and_value, title(it.fromId, it.toId, nameOf), text)
         }
-    }
+    return listOfNotNull(over, saved).ifEmpty { listOf(stringResource(R.string.change_shares_of)) }.joinToString("\n")
 }
 
 /** How far a food change has come. */

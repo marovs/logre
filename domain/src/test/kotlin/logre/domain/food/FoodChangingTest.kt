@@ -310,4 +310,82 @@ class FoodChangingTest {
         )
         assertEquals(1, puppy.foodDayByDay(today).size)
     }
+
+    @Test
+    fun `a pause and another pace round the new food up to whole percent today, and never by more`() {
+        val dog = puppy.copy(foods = listOf(food("dry", 3_800), food("new", 800))).saves(Amount.Pinned(1_500))
+        for (days in 2..30) {
+            val changing = dog.starts(today, days)
+            for (day in 0L..days - 2L) {
+                val date = today.plusDays(day)
+                val before = changing.grams(date)
+                val exact = assertNotNull(changing.foodMix).percentPerFood(date)
+                for (mix in listOf(changing.pausedChange(date), ChangeDaysDraft("5").check(changing, date))) {
+                    val after = changing.with(assertNotNull(mix)).grams(date)
+                    assertTrue(after.getValue("new") >= before.getValue("new"))
+                    assertTrue((after["dry"] ?: 0) <= before.getValue("dry"))
+                    val share = assertNotNull(mix).percentPerFood(date).getValue("new")
+                    assertTrue(share - exact.getValue("new") in -1e-9..<1.0, "$days days, day $day: $share")
+                    if (exact.getValue("new") % 1 == 0.0) assertEquals(before, after)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a change that is rounded up to the whole is over, so nothing hangs at the end`() {
+        val change = FoodChange.Running("new", today, 30, fromPercent = 80)
+        val changing = puppy.with(FoodMix(listOf(FoodPart("dry", 100, change))))
+        val day = today.plusDays(28)
+        assertNotNull(changing.step(day))
+        assertTrue(changing.isChangeNearlyDone(day))
+        assertFalse(changing.isChangeNearlyDone(day.minusDays(1)) && changing.pausedChange(day.minusDays(1)) != null)
+        assertNull(changing.pausedChange(day))
+        assertNull(ChangeDaysDraft("10").check(changing, day))
+        assertNotNull(StopChangeDraft(StopAt.NEW_FOOD).check(changing, day))
+        val hanging = puppy.with(FoodMix(listOf(FoodPart("dry", 100, change.copy(fromPercent = 100)))))
+        assertNull(hanging.step(today))
+        assertEquals(FoodMix(listOf(FoodPart("new", 100))), hanging.foodMix?.settledOn(today))
+    }
+
+    /** Yesterday's dinner may be given until four, and what is stored then is what was planned for it. */
+    @Test
+    fun `a change after midnight leaves yesterday's dinner as it was`() {
+        val changing = puppy.starts(today, 4)
+        val yesterday = today.plusDays(1)
+        val night = today.plusDays(2)
+        val before = changing.grams(yesterday)
+        val changes =
+            listOf(
+                changing.pausedChange(night),
+                ChangeDaysDraft("5").check(changing, night),
+                StopChangeDraft(StopAt.NEW_FOOD).check(changing, night),
+                StopChangeDraft(StopAt.OLD_FOOD).check(changing, night),
+                FoodMix(listOf(FoodPart("wet", 100))),
+            )
+        for (mix in changes) {
+            val changed = changing.saves(assertNotNull(mix), 86)
+            assertEquals(before, changed.grams(yesterday))
+            assertEquals(changed.foodMix, mix)
+            val foods = changed.foods.map { if (changed.needs(it.id, night)) it else it.copy(deleted = true) }
+            assertEquals(before, changed.copy(foods = foods).grams(yesterday))
+        }
+        val stopped = changing.saves(FoodMix(listOf(FoodPart("wet", 100))), 86)
+        assertFalse(stopped.uses("dry", night))
+        assertTrue(stopped.needs("dry", night))
+        assertFalse(stopped.needs("dry", night.plusDays(1)))
+    }
+
+    @Test
+    fun `a change made yesterday without a connection counts for yesterday when it arrives`() {
+        val changing = puppy.starts(today, 4)
+        val yesterday = today.plusDays(1)
+        val late = changing.saves(assertNotNull(StopChangeDraft(StopAt.OLD_FOOD).check(changing, yesterday)), 85)
+        assertEquals(puppy.grams(yesterday), late.grams(yesterday))
+        assertEquals(changing.grams(today), late.grams(today))
+        val undone = late.settings.last().let { it.copy(deletedAt = dayOld(86, 1), updatedAt = dayOld(86, 1)) }
+        val restored = late.copy(settings = late.settings.dropLast(1) + undone)
+        assertEquals(puppy.grams(yesterday), restored.grams(yesterday))
+        assertEquals(changing.grams(yesterday.plusDays(1)), restored.grams(yesterday.plusDays(1)))
+    }
 }

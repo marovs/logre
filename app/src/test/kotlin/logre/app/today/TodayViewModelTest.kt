@@ -927,6 +927,34 @@ class TodayViewModelTest {
             assertEquals(emptyList(), viewModel.day().changes)
         }
 
+    /** What was in force yesterday can be taken back tomorrow for other grams than those that the notice says. */
+    @Test
+    fun `an undo tapped right after midnight is not made from yesterday's page, which moves instead`() =
+        runTest {
+            clock.now = Instant.parse("2026-12-28T22:59:50Z")
+            val viewModel = open()
+            dogs.addSetting(bo, "Ada", Amount.Calculated(-10))
+            runCurrent()
+            val change = viewModel.day().changes.single()
+            val before = dogs.records.value
+            clock.now = Instant.parse("2026-12-28T23:00:05Z")
+            assertEquals(today, viewModel.day().date)
+            viewModel.undo("Ada", change)
+            runCurrent()
+            assertEquals(before, dogs.records.value)
+            assertFalse(viewModel.refused.value)
+            assertEquals(tomorrow, viewModel.day().date)
+            viewModel.undo("Ada", change)
+            runCurrent()
+            assertNotNull(
+                dogs.records.value
+                    .single()
+                    .settings
+                    .last()
+                    .deletedAt,
+            )
+        }
+
     @Test
     fun `an amount that was saved again keeps the first notice, and can't be undone from it`() =
         runTest {

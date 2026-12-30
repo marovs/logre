@@ -23,8 +23,9 @@ import logre.domain.dog.Setting
 import logre.domain.dog.TreatShare
 import logre.domain.food.DayPlan
 import logre.domain.food.Estimate
-import logre.domain.food.Food
 import logre.domain.food.NotCalculatedReason
+import logre.domain.food.OngoingChange
+import logre.domain.food.changeEndedBy
 import logre.domain.food.changeOn
 import logre.domain.food.served
 import java.time.LocalDate
@@ -177,12 +178,20 @@ internal fun stage(stage: LifeStage?): String =
 @Composable
 internal fun described(
     setting: Setting,
-    foods: List<Food> = emptyList(),
+    record: DogRecord,
+): String = described(setting, { id -> record.foods.find { it.id == id }?.name }, record.changeEndedBy(setting))
+
+/** [ended] is the food change that the setting put an end to, when that is known. */
+@Composable
+internal fun described(
+    setting: Setting,
+    nameOf: (String) -> String?,
+    ended: OngoingChange? = null,
 ): String {
     val text =
         when (val value = setting.value) {
             is Amount -> amount(value)
-            is FoodMix -> described(value, foods)
+            is FoodMix -> described(value, nameOf, ended)
             LifeStage.Puppy -> stringResource(R.string.change_puppy)
             is LifeStage.Adult -> stringResource(R.string.change_adult, kilos(value.targetGrams))
             is AdultWeight -> stringResource(R.string.change_adult_weight, kilos(value))

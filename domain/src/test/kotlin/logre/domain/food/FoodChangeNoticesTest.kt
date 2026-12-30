@@ -12,6 +12,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -67,7 +68,11 @@ class FoodChangeNoticesTest {
         assertEquals(puppy.foodOn(monday).foods, change.before)
         assertEquals(changing.foodOn(monday.plusDays(1)).foods, change.after)
         val undone = assertNotNull(changing.undo(change, monday.plusDays(1), at(1, 18)))
-        assertEquals(puppy.foodOn(monday), changing.copy(settings = changing.settings.replacing(undone)).foodOn(monday))
+        val tuesday = monday.plusDays(1)
+        assertEquals(
+            puppy.foodOn(tuesday),
+            changing.copy(settings = changing.settings.replacing(undone)).foodOn(tuesday),
+        )
     }
 
     @Test
@@ -145,5 +150,91 @@ class FoodChangeNoticesTest {
         assertEquals(emptyList(), new.saves(puppy.foodMix, 0).told(0))
         val waiting = puppy.starts(on = 5).copy(weights = emptyList())
         assertEquals(emptyList(), waiting.told(0))
+    }
+
+    private fun DogRecord.ended(by: String) =
+        changeEndedBy(settings.last { it.updatedBy == by })?.let {
+            it.fromId to
+                it.toId
+        }
+
+    @Test
+    fun `whatever puts an end to a food change says so, also without knowing about it`() {
+        val changing = puppy.starts(on = 0)
+        val second = monday.plusDays(1)
+        val ended = "dry" to "new"
+        val stopped = changing.saves(StopChangeDraft(StopAt.OLD_FOOD).check(changing, second), 1, "bo")
+        val byHand = changing.saves(FoodMix(listOf(FoodPart("dry", 60), FoodPart("wet", 40))), 1, "bo")
+        val waiting = puppy.starts(on = 5)
+        val cancelled = waiting.saves(waiting.cancelledChange(monday), 0, "bo", hour = 13)
+        val other = changing.copy(foods = changing.foods + food("other", 3_500))
+        val another =
+            other.saves(
+                FoodChangeDraft("dry", "other", second, "4").check(puppy.copy(foods = other.foods), second),
+                1,
+                "bo",
+            )
+        for (dog in listOf(stopped, byHand, cancelled, another)) assertEquals(ended, dog.ended(by = "bo"))
+        assertNull(changing.ended(by = "ann"))
+        assertNull(changing.saves(changing.pausedChange(second), 1, "bo").ended(by = "bo"))
+        assertNull(changing.saves(ChangeDaysDraft("9").check(changing, second), 1, "bo").ended(by = "bo"))
+        assertNull(changing.saves(FoodMix(listOf(FoodPart("wet", 100))), 9, "bo").ended(by = "bo"))
+    }
+
+    @Test
+    fun `a new plan that gives the same food today never says that the food has changed`() {
+        val foods = listOf(food("wet", 900, FoodKind.WET), food("dry", 3_800), food("new", 4_000))
+        for (parts in listOf(listOf("wet" to 30, "dry" to 70), listOf("dry" to 70, "wet" to 30))) {
+            val mix = FoodMix(parts.map { (id, percent) -> FoodPart(id, percent) })
+            val dog = puppy.copy(foods = foods).saves(mix, -20)
+            val running = dog.saves(FoodChangeDraft("dry", "new", monday, "4").check(dog, monday), 0)
+            val second = monday.plusDays(1)
+            val waiting = dog.saves(FoodChangeDraft("dry", "new", monday.plusDays(5), "4").check(dog, monday), 0)
+            val changed =
+                mapOf(
+                    running.saves(running.pausedChange(second), 1, "bo") to 1L,
+                    running.saves(ChangeDaysDraft("9").check(running, second), 1, "bo") to 1L,
+                    waiting.saves(ChangeDaysDraft("9").check(waiting, monday), 0, "bo", hour = 13) to 0L,
+                )
+            for ((new, day) in changed) {
+                val before = new.copy(settings = new.settings.dropLast(1))
+                assertEquals(before.foodOn(monday.plusDays(day)), new.foodOn(monday.plusDays(day)))
+                assertIs<PlanChange.SharesAhead>(new.told(day).single { it.by == "bo" })
+            }
+            assertEquals(mix, waiting.cancelledChange(monday))
+            assertEquals(mix, dog.toFoodMixDraft(monday).check(dog, monday))
+        }
+    }
+
+    @Test
+    fun `what only changed the coming days is not taken back once that would change today`() {
+        val changing = puppy.starts(on = 0, days = 4)
+        val second = monday.plusDays(1)
+        val slower = changing.saves(ChangeDaysDraft("9").check(changing, second), 1, "bo")
+        val ahead = PlanChange.SharesAhead(slower.settings.last())
+        assertNotNull(slower.undo(ahead, second, at(1, 18)))
+        assertNull(slower.undo(ahead, second.plusDays(1), at(2, 9)))
+    }
+
+    @Test
+    fun `a food change is brought back only until its next step, and a start can be taken back for two days`() {
+        val changing = puppy.starts(on = 0, days = 4)
+        val second = monday.plusDays(1)
+
+        fun DogRecord.canUndo(day: Long) = undoable(monday.plusDays(day), at(day, 11)).changes.isNotEmpty()
+        val undoneStart = changing.settings.last().copy(deletedAt = at(1, 9), updatedAt = at(1, 9))
+        val jumps =
+            mapOf(
+                "old" to changing.saves(StopChangeDraft(StopAt.OLD_FOOD).check(changing, second), 1, hour = 9),
+                "new" to changing.saves(StopChangeDraft(StopAt.NEW_FOOD).check(changing, second), 1, hour = 9),
+                "pause" to changing.saves(changing.pausedChange(second), 1, hour = 9),
+                "undone start" to changing.copy(settings = changing.settings.dropLast(1) + undoneStart),
+            )
+        for ((what, dog) in jumps) {
+            assertTrue(dog.canUndo(1), what)
+            assertFalse(dog.canUndo(2), what)
+            assertTrue(dog.told(2, hour = 8).isNotEmpty(), what)
+        }
+        assertTrue(changing.canUndo(1))
     }
 }

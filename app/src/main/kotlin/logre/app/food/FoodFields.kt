@@ -27,6 +27,7 @@ import logre.domain.food.FoodKind
 import logre.domain.food.changesBag
 import logre.domain.food.check
 import logre.domain.food.energyQuestion
+import logre.domain.food.needs
 import logre.domain.food.parseWhole
 import logre.domain.food.problems
 import logre.domain.food.toDraft
@@ -132,6 +133,8 @@ internal fun FoodFields(
         if (food != null && now != null) {
             if (now.record.uses(food.id, now.today)) {
                 Small(stringResource(R.string.food_in_use))
+            } else if (now.record.needs(food.id, now.today)) {
+                Small(stringResource(R.string.food_used_yesterday))
             } else {
                 LogreButton(
                     stringResource(R.string.delete_food),

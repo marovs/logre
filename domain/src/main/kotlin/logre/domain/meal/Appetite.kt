@@ -3,6 +3,7 @@ package logre.domain.meal
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
+import logre.domain.dog.FoodMix
 import logre.domain.dog.LifeStage
 import logre.domain.dog.MealSlots
 import logre.domain.dog.Weight
@@ -14,10 +15,10 @@ import logre.domain.dog.question
 import logre.domain.food.DayPlan
 import logre.domain.food.Estimate
 import logre.domain.food.ServedFood
+import logre.domain.food.isCorrected
 import logre.domain.food.isUnusual
 import logre.domain.food.served
 import logre.domain.food.sharesChangedOn
-import logre.domain.food.uses
 import logre.domain.food.with
 import java.io.Serializable
 import java.time.Instant
@@ -70,20 +71,28 @@ fun DogRecord.poorAppetite(
     today: LocalDate,
 ): PoorAppetite? {
     val plan = plan(today) as? DayPlan.Calculated ?: return null
-    val changed = planChangedAt(today)?.atZone(householdZone)?.toLocalDate() ?: return null
+    val changed = planChangedAt(today)?.let { dateOf(it) } ?: return null
     val left =
         (1..APPETITE_DAYS)
             .map { today.minusDays(it) }
             .filter { it > changed }
-            .mapNotNull { date -> leftOn(logged.filter { it.key.date == date }, plan) }
-    val poor = left.filter { it.toPercent() >= CLEARLY_LESS_PERCENT }
-    if (poor.size < FEWEST_POOR_DAYS || left.average().toPercent() < CLEARLY_LESS_PERCENT) return null
-    val less = amount.times(1 - left.average())
+            .mapNotNull { date -> leftOn(logged.filter { it.key.date == date }, plan)?.let { date to it } }
+            .toMap()
+    val poorOn = left.filterValues { it.toPercent() >= CLEARLY_LESS_PERCENT }
+    val poor = poorOn.values
+    if (poor.size < FEWEST_POOR_DAYS || left.values.average().toPercent() < CLEARLY_LESS_PERCENT) return null
+    val less = amount.times(1 - left.values.average())
+    val mixSavedOn = settings.filter { it.value is FoodMix }.maxOfOrNull { it.updatedAt }?.let { dateOf(it) }
     val reasons =
         buildSet {
             val isTooMuch = poor.average().toPercent() > TOO_MUCH_LESS_PERCENT
             if (isTooMuch) add(NoLessFood.TOO_MUCH_LEFT)
-            if ((0..APPETITE_DAYS).any { sharesChangedOn(today.minusDays(it)) }) add(NoLessFood.FOOD_CHANGED_LATELY)
+            if (
+                (0..APPETITE_DAYS).any { sharesChangedOn(today.minusDays(it)) } ||
+                poorOn.keys.count { mixSavedOn == null || it > mixSavedOn } < FEWEST_POOR_DAYS
+            ) {
+                add(NoLessFood.FOOD_CHANGED_LATELY)
+            }
             addAll(weightReasons(plan, today))
             val estimate = plan.estimate
             when {
@@ -98,17 +107,26 @@ fun DogRecord.poorAppetite(
     return PoorAppetite(
         poorDays = poor.size,
         countedDays = left.size,
-        leftPercent = left.average().toPercent(),
+        leftPercent = left.values.average().toPercent(),
         amount = amount,
         proposed = less.takeIf { reasons.isEmpty() },
         reasons = reasons,
     )
 }
 
-/** When a person last changed what the plan is made of. A weight isn't counted, because it is no choice. */
+private fun DogRecord.dateOf(moment: Instant) = moment.atZone(householdZone).toLocalDate()
+
+/**
+ * When a person last changed how much food there is. A weight isn't counted, because it is no choice. Nor are the shares
+ * of the foods, because a dog that leaves its food during a food change must still give the advice about the vet.
+ */
 private fun DogRecord.planChangedAt(today: LocalDate): Instant? {
-    val choices = settings.filter { it.value !is AdultWeight && it.value !is MealSlots }.map { it.updatedAt }
-    return (choices + foods.filter { uses(it.id, today) }.map { it.updatedAt }).maxOrNull()
+    val choices =
+        settings
+            .filter { it.value !is AdultWeight && it.value !is MealSlots && it.value !is FoodMix }
+            .map { it.updatedAt }
+    val inUse = foodMix?.percentPerFood(today)?.keys.orEmpty()
+    return (choices + foods.filter { it.id in inUse && it.isCorrected }.map { it.updatedAt }).maxOrNull()
 }
 
 /**

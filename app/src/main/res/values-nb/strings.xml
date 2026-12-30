@@ -170,6 +170,7 @@
     <string name="change_food">Endre fôr</string>
     <string name="delete_food">Slett dette fôret</string>
     <string name="food_in_use">Dette fôret er med i planen og kan ikke slettes. Endre andelene eller stopp fôrbyttet først.</string>
+    <string name="food_used_yesterday">Dette fôret var med i går, så det kan slettes i morgen.</string>
     <string name="food_is_deleted">Slettet</string>
     <string name="show_deleted_foods">Vis slettet fôr</string>
     <string name="hide_deleted_foods">Skjul slettet fôr</string>
@@ -536,12 +537,12 @@
     <string name="not_changing">Det er ikke lenger noe fôrbytte i gang, så her er det ingenting å endre.</string>
     <string name="change_no_amounts">Logre kan ikke regne ut fôret for alle dagene, så det finnes ingen gram å vise. Siden for fôr og måltider sier hvorfor.</string>
     <string name="pause">Sett på pause</string>
-    <string name="pause_help">På pause beholder hunden dagens fordeling til dere fortsetter.</string>
+    <string name="pause_help">På pause får hunden like stor andel av det nye fôret som i dag, rundet opp til hele prosent, til dere fortsetter.</string>
     <string name="resume">Fortsett</string>
     <string name="resume_food_change">Fortsett fôrbyttet</string>
     <string name="change_days">Endre antall dager</string>
     <string name="days_left">Dager igjen</string>
-    <string name="next_step_tomorrow">Dagens fordeling blir som den er. Neste trinn kommer i morgen.</string>
+    <string name="next_step_tomorrow">Hunden får like stor andel av det nye fôret som i dag, rundet opp til hele prosent. Neste trinn kommer i morgen.</string>
     <string name="cancel_change">Avlys fôrbyttet</string>
     <string name="stop">Stopp</string>
     <string name="stop_food_change">Stopp fôrbyttet</string>
@@ -553,11 +554,14 @@
     <string name="shares_change_goes_on">Fôrbyttet fra %1$s til %2$s fortsetter innenfor andelen til %1$s.</string>
     <string name="shares_change_ends">Fôrbyttet fra %1$s til %2$s avsluttes når dere lagrer.</string>
     <string name="food_is_coming">Kommer med fôrbyttet</string>
-    <string name="no_less_food_changed">Fôret er endret nylig.</string>
+    <string name="no_less_food_changed">Fôret eller planen for det er endret nylig.</string>
     <plurals name="days">
         <item quantity="one">%1$d dag</item>
         <item quantity="other">%1$d dager</item>
     </plurals>
+    <string name="change_ended">avsluttet</string>
+    <string name="pause_grams">Dagens fôr på pause: %1$s</string>
+    <string name="change_over_meanwhile">Fôrbyttet ble ferdig mens dette var åpent. Nå: %1$s</string>
     <plurals name="change_days_left">
         <item quantity="one">%1$d dag igjen</item>
         <item quantity="other">%1$d dager igjen</item>

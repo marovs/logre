@@ -290,6 +290,8 @@ data class UnsavedLog(
     val state: State = State.SENT,
     /** Null when the phone didn't know the dog. */
     val dogName: String? = null,
+    /** By ID, for the foods in a food mix. Without those that the phone didn't know. */
+    val foodNames: Map<String, String> = emptyMap(),
 ) {
     enum class State {
         /** On its way, or there without this phone knowing. */

@@ -171,6 +171,7 @@
     <string name="change_food">Change food</string>
     <string name="delete_food">Delete this food</string>
     <string name="food_in_use">This food is in the plan and can\'t be deleted. Change the shares or stop the food change first.</string>
+    <string name="food_used_yesterday">This food was part of yesterday\'s food, so it can be deleted tomorrow.</string>
     <string name="food_is_deleted">Deleted</string>
     <string name="show_deleted_foods">Show deleted foods</string>
     <string name="hide_deleted_foods">Hide deleted foods</string>
@@ -537,12 +538,12 @@
     <string name="not_changing">No food change is on its way any more, so there is nothing to change here.</string>
     <string name="change_no_amounts">Logre can\'t work out the food for every day, so there are no grams to show. The page for food and meals says why.</string>
     <string name="pause">Pause</string>
-    <string name="pause_help">A pause keeps today\'s shares until you resume.</string>
+    <string name="pause_help">A pause keeps today\'s share of the new food, rounded up to whole percent, until you resume.</string>
     <string name="resume">Resume</string>
     <string name="resume_food_change">Resume the food change</string>
     <string name="change_days">Change the number of days</string>
     <string name="days_left">Days left</string>
-    <string name="next_step_tomorrow">Today\'s shares stay as they are. The next step comes tomorrow.</string>
+    <string name="next_step_tomorrow">Today\'s share of the new food is kept, rounded up to whole percent. The next step comes tomorrow.</string>
     <string name="cancel_change">Cancel the food change</string>
     <string name="stop">Stop</string>
     <string name="stop_food_change">Stop the food change</string>
@@ -554,11 +555,14 @@
     <string name="shares_change_goes_on">The food change from %1$s to %2$s goes on within the share of %1$s.</string>
     <string name="shares_change_ends">The food change from %1$s to %2$s ends when you save.</string>
     <string name="food_is_coming">Comes with the food change</string>
-    <string name="no_less_food_changed">The food has been changed lately.</string>
+    <string name="no_less_food_changed">The food, or the plan for changing it, has been changed lately.</string>
     <plurals name="days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
     </plurals>
+    <string name="change_ended">ended</string>
+    <string name="pause_grams">Today\'s food with a pause: %1$s</string>
+    <string name="change_over_meanwhile">The food change was over while this was open. Now: %1$s</string>
     <plurals name="change_days_left">
         <item quantity="one">%1$d day left</item>
         <item quantity="other">%1$d days left</item>

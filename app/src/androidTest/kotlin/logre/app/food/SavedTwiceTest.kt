@@ -321,6 +321,7 @@ class SavedTwiceTest {
                         ready { it.sent }
                     }.expected,
                 ),
+                form.openedOn,
             ),
         )
     }
@@ -343,7 +344,7 @@ class SavedTwiceTest {
 
     private fun openedChangedBy() =
         checkNotNull(viewModel.form.value).let { form ->
-            form.changedBy(checkNotNull(waitingFor("the dog") { ready { true } }.expected))
+            form.changedBy(checkNotNull(waitingFor("the dog") { ready { true } }.expected), form.openedOn)
         }
 
     private fun DogRecord.dry() = foods.first { it.id == "dry" }

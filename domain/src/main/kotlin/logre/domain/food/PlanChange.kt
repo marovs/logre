@@ -452,8 +452,20 @@ fun DogRecord.undo(
 ): Setting? {
     if (change.isKeptByLater || change.before == null) return null
     val setting = settings.find { it.id == change.setting.id && it.updatedAt == change.at } ?: return null
-    return setting.undone(now).takeIf { without(setting, now).foodOn(today).foods == change.before }
+    val without = without(setting, now)
+    if (setting.value is FoodMix && without.hasMovedSince(change.at, today)) return null
+    return setting.undone(now).takeIf { without.foodOn(today).foods == change.before }
 }
+
+/**
+ * A food change goes by the date, so one that was stopped or paused has come further when it is brought back later. The
+ * dog would then jump over the steps between, and somebody may have stopped it because of the dog's stomach.
+ */
+private fun DogRecord.hasMovedSince(
+    moment: Instant,
+    today: LocalDate,
+): Boolean =
+    foodMix?.run { percentPerFood(today) != percentPerFood(moment.atZone(householdZone).toLocalDate()) } == true
 
 /** Null when the meals would still be the same, because somebody has saved them again. */
 fun DogRecord.undo(

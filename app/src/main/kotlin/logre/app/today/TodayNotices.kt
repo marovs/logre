@@ -91,7 +91,7 @@ private fun Change(
             is PlanChange.BySetting -> {
                 isUndone = change.setting.deletedAt != null
                 canUndo = shown.record.undo(change, shown.date, change.at) != null
-                Text(described(change.setting, shown.record.foods))
+                Text(described(change.setting, shown.record))
                 BeforeAndAfter(beforeSetting(change), change.after)
             }
             is PlanChange.MealsTomorrow -> {
@@ -110,7 +110,7 @@ private fun Change(
             is PlanChange.SharesAhead -> {
                 isUndone = change.setting.deletedAt != null
                 canUndo = shown.record.undo(change, shown.date, change.at) != null
-                Text(described(change.setting, shown.record.foods))
+                Text(described(change.setting, shown.record))
                 Text(stringResource(R.string.food_today_same))
             }
             is PlanChange.ByWeight -> {
@@ -143,7 +143,7 @@ private fun Change(
             is PlanChange.SettingChanged -> {
                 isUndone = false
                 canUndo = false
-                Text(described(change.setting, shown.record.foods))
+                Text(described(change.setting, shown.record))
                 Text(stringResource(R.string.food_before_unknown))
                 if (shown.plan is DayPlan.Calculated) Text(stringResource(R.string.check_amounts))
             }

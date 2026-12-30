@@ -111,6 +111,7 @@ private fun UnsavedLog.toJson(): JSONObject =
         .put("zone", householdZone.id)
         .put("state", state.name)
         .putOpt("dogName", dogName)
+        .put("foodNames", JSONObject(foodNames))
         .put("writes", JSONArray(writes.map { it.toJson() }))
 
 private fun logFrom(json: JSONObject) =
@@ -123,6 +124,12 @@ private fun logFrom(json: JSONObject) =
         writes = json.getJSONArray("writes").items().map { writeFrom(it as JSONObject) },
         state = UnsavedLog.State.valueOf(json.getString("state")),
         dogName = if (json.has("dogName")) json.getString("dogName") else null,
+        foodNames =
+            json
+                .optJSONObject("foodNames")
+                ?.let { all ->
+                    all.keys().asSequence().associateWith(all::getString)
+                }.orEmpty(),
     )
 
 private fun NotedWrite.toJson(): JSONObject =

@@ -49,7 +49,8 @@ fun FoodMixDraft.check(
             .orEmpty()
     if (!available.containsAll(percents.keys)) return null
     return FoodMix(
-        percents.map { (foodId, percent) ->
+        (parts.map { it.foodId }.filter { it in percents } + percents.keys).distinct().map { foodId ->
+            val percent = percents.getValue(foodId)
             val change = parts.find { it.foodId == foodId }?.change
             FoodPart(foodId, percent, change?.takeIf { it.toFoodId in available })
         },

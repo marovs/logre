@@ -574,6 +574,53 @@ class FoodViewModelTest {
         }
 
     @Test
+    fun `a food change saved in the moment the day ends is not stored for another day than the one shown`() =
+        runTest {
+            val viewModel = open()
+            viewModel.start()
+            runCurrent()
+            val before = record()
+            viewModel.open("Ada", FoodForm.Kind.CHANGE_DAYS)
+            clock.now = clock.now.plusSeconds(86_400)
+            viewModel.save(ChangeDaysDraft("9"))
+            assertEquals(before, record())
+            assertNotNull(viewModel.form.value)
+            advanceTimeBy(60_001)
+            viewModel.save(ChangeDaysDraft("9"))
+            assertNull(viewModel.form.value)
+            assertEquals(
+                FoodChange.Running("wet", day().plusDays(1), 9, 50),
+                record()
+                    .foodMix
+                    ?.parts
+                    ?.first()
+                    ?.change,
+            )
+        }
+
+    @Test
+    fun `shares typed for both foods of a change are not saved for the old food alone when it is over`() =
+        runTest {
+            val viewModel = open()
+            dogs.addSetting(session, "Ada", FoodMix(listOf(FoodPart("dry", 100))))
+            viewModel.start(days = 2)
+            runCurrent()
+            val before = record()
+            viewModel.open("Ada", FoodForm.Kind.SHARES)
+            val typed = FoodMixDraft(mapOf("dry" to "100", "wet" to ""))
+            nextDay(viewModel)
+            val form = assertNotNull(viewModel.form.value)
+            assertTrue(form.isOnlyOver(record(), day()))
+            assertNull(form.changedBy(record(), day()))
+            viewModel.save(typed)
+            assertEquals(before, record())
+            assertTrue(assertNotNull(viewModel.form.value).isWarned)
+            viewModel.save(typed)
+            assertNull(viewModel.form.value)
+            assertEquals(FoodMix(listOf(FoodPart("dry", 100))), record().foodMix)
+        }
+
+    @Test
     fun `a food change that has not begun is cancelled without touching today's food`() =
         runTest {
             val before = grams()

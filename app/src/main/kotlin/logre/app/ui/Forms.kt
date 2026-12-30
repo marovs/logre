@@ -85,7 +85,7 @@ internal fun CannotSaveYet(
 @Composable
 internal fun ChangedMeanwhile(
     value: String,
-    by: ChangedBy = ChangedBy.SOMEBODY_ELSE,
+    by: ChangedBy,
 ) {
     val text =
         when (by) {
@@ -93,8 +93,11 @@ internal fun ChangedMeanwhile(
             ChangedBy.MYSELF -> R.string.changed_by_myself
             ChangedBy.NOBODY -> R.string.earlier_not_saved
         }
-    Text(stringResource(text, value), color = MaterialTheme.colorScheme.error)
+    ChangedMeanwhile(stringResource(text, value))
 }
+
+@Composable
+internal fun ChangedMeanwhile(text: String) = Text(text, color = MaterialTheme.colorScheme.error)
 
 /** What a form shows as "now" comes from here, never from when the form was opened. */
 internal class Now(
