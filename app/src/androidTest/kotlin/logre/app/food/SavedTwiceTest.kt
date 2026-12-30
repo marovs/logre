@@ -55,6 +55,7 @@ import logre.domain.food.toFoodMixDraft
 import logre.domain.unsaved.UnsavedLog
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -513,17 +514,19 @@ class SavedTwiceTest {
     @Test
     fun theSameDocumentsAreStoredWithAndWithoutTimeBetweenTheTaps() {
         val start = clock.instant().minusSeconds(3_600)
-        var answered = 0
-        for (seed in (1..20) union ANSWERING) {
+        val answeredAt = mutableListOf<Int>()
+
+        fun compare(seed: Int) {
             val slow = tapTwice("slow$seed", seed, start, isFast = false)
             val fast = tapTwice("fast$seed", seed, start, isFast = true)
             assertEquals("Seed $seed", slow, fast)
-            answered += slow.first.count { it == Tapping.ANSWER }
+            answeredAt += slow.first.indices.filter { slow.first[it] == Tapping.ANSWER }
         }
-        assertEquals("Answers about a weight", ANSWERING.size, answered)
-    }
 
-    private companion object {
-        val ANSWERING = setOf(13, 15, 39, 43, 47, 75)
+        fun hasEnough() = answeredAt.size >= 6 && answeredAt.toSet() == setOf(0, 1)
+        (1..20).forEach(::compare)
+        val asked = (21..1_000 step 2).filter { Tapping.mayAnswer(it, taps = 2) }.take(20).iterator()
+        while (!hasEnough() && asked.hasNext()) compare(asked.next())
+        assertTrue("Answers about a weight, by tap: $answeredAt", hasEnough())
     }
 }

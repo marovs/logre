@@ -58,14 +58,14 @@ class Tapping(
 
     /** What was tapped, for the message when a test fails. */
     fun tap(): String {
-        val number = random.nextInt(10_000)
+        val (number, kind) = random.draw()
         val weight =
             expected.weights
                 .filter { it.createdAt < clock.instant().minusSeconds(86_400) }
                 .sortedBy { it.createdAt }
                 .let { it[number % it.size] }
         val onScreen = shown.weights.first { it.id == weight.id }
-        return when (random.nextInt(17)) {
+        return when (kind) {
             0, 1 -> {
                 val draft = WeightDraft(kilosText(3_000 + number % 1_500, '.'), today.minusDays(number % 3L))
                 dogs.log(id, "logged ${clock.instant()}", draft)
@@ -133,7 +133,7 @@ class Tapping(
                 )
                 "meals"
             }
-            13 -> {
+            ANSWERING -> {
                 val question = expected.weightQuestion
                 val isOnScreen = question != null && question == before.weightQuestion
                 if (isOnScreen) dogs.answer(id, question, number % 2 == 0)
@@ -191,6 +191,16 @@ class Tapping(
 
     companion object {
         const val ANSWER = "answer"
+        private const val ANSWERING = 13
+        private const val KINDS = 17
+
+        private fun Random.draw() = nextInt(10_000) to nextInt(KINDS)
+
+        /** Whether one of the first [taps] is an answer about a weight, if the app still asks when it comes. */
+        fun mayAnswer(
+            seed: Int,
+            taps: Int,
+        ): Boolean = Random(seed).run { List(taps) { draw().second } }.contains(ANSWERING)
     }
 
     private fun DogRecord.bagCheck() =
