@@ -133,13 +133,17 @@ private class Guard(
 
 private const val OLDEST_TOUCH = 10_000L
 
-/** A menu has a window of its own, so its place isn't measured in the list. */
+/** For a menu or dialog, whose place can't be measured in the list. */
+@Composable
+internal fun InOwnWindow(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalCardList provides null, content = content)
+
 @Composable
 internal fun GuardedMenu(
     isOpen: Boolean,
     options: List<Pair<String, () -> Unit>>,
     onClose: () -> Unit,
-) = CompositionLocalProvider(LocalCardList provides null) {
+) = InOwnWindow {
     if (isOpen) SmallMenu(isOpen, options, onClose, Modifier.ignoresTapsForOthers(options.map { it.first }))
 }
 

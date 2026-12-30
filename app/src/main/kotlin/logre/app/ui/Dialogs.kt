@@ -1,5 +1,6 @@
 package logre.app.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -31,6 +32,7 @@ internal fun LogreDialog(
     modifier: Modifier = Modifier,
     dismiss: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) = AlertDialog(
     onDismissRequest = onClose,
@@ -38,7 +40,7 @@ internal fun LogreDialog(
     title = { Text(title, Modifier.semantics { heading() }) },
     text = {
         Column(
-            Modifier.verticalScroll(rememberScrollState()),
+            Modifier.verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.s),
             content = content,
         )
