@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import logre.app.R
 import logre.app.data.AccessLostException
+import logre.app.data.DamagedSettings
 import logre.app.data.Households
 import logre.app.data.JoinException
 import logre.app.data.NoConnectionException
@@ -59,6 +60,13 @@ private class FakeHouseholds(
         fails?.let { throw it }
         stored.value = household
         return household.session
+    }
+
+    override suspend fun repair() {
+        asked += "repair"
+        server.await()
+        fails?.let { throw it }
+        readFails = null
     }
 
     fun present() = SavedHousehold.Present(session, ++starts)
@@ -260,5 +268,55 @@ class StartViewModelTest {
             households.readFails = null
             viewModel.readAgain()
             assertEquals(StartState.Read(SavedHousehold.None), viewModel.state.value)
+        }
+
+    private fun damaged(hasCopy: Boolean) = StorageException(DamagedSettings(hasCopy))
+
+    @Test
+    fun `damaged settings are not a full phone, and nothing is repaired without a tap`() =
+        runTest {
+            val households = FakeHouseholds(SavedHousehold.Unfinished("Ann"))
+            households.readFails = damaged(hasCopy = true)
+            val viewModel = StartViewModel(households, saved)
+            assertEquals(StartState.Damaged(hasCopy = true), viewModel.state.value)
+            viewModel.readAgain()
+            assertEquals(StartState.Damaged(hasCopy = true), viewModel.state.value)
+            assertEquals(emptyList(), households.asked)
+            viewModel.repair()
+            assertEquals(listOf("repair"), households.asked)
+            assertEquals(StartState.Read(SavedHousehold.Unfinished("Ann")), viewModel.state.value)
+            assertEquals(StartStep.FOUND, viewModel.step.value)
+        }
+
+    @Test
+    fun `a phone too full to repair is told so and can try again`() =
+        runTest {
+            val households = FakeHouseholds()
+            households.readFails = damaged(hasCopy = false)
+            households.fails = StorageException(IOException())
+            val viewModel = StartViewModel(households, saved)
+            viewModel.repair()
+            assertEquals(StartState.Damaged(hasCopy = false), viewModel.state.value)
+            assertEquals(R.string.no_storage_problem, viewModel.problem.value)
+            households.fails = null
+            viewModel.repair()
+            assertNull(viewModel.problem.value)
+            assertEquals(StartState.Read(SavedHousehold.None), viewModel.state.value)
+        }
+
+    @Test
+    fun `damage found while joining is told about, and the form is there again afterwards`() =
+        runTest {
+            val households = FakeHouseholds()
+            households.fails = damaged(hasCopy = false)
+            val viewModel = StartViewModel(households, saved)
+            viewModel.open(StartStep.JOIN)
+            viewModel.join(code, "Bo")
+            assertEquals(StartState.Damaged(hasCopy = false), viewModel.state.value)
+            assertNull(viewModel.problem.value)
+            households.fails = null
+            viewModel.repair()
+            assertEquals(StartState.Read(SavedHousehold.None), viewModel.state.value)
+            assertEquals(StartStep.JOIN, viewModel.step.value)
         }
 }

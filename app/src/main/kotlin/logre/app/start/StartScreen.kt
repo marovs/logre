@@ -23,6 +23,7 @@ import logre.app.ui.ButtonKind
 import logre.app.ui.Failed
 import logre.app.ui.Field
 import logre.app.ui.FormPage
+import logre.app.ui.FormProblem
 import logre.app.ui.HiddenAmongRecentApps
 import logre.app.ui.LogreButton
 import logre.app.ui.StartLoading
@@ -66,6 +67,7 @@ private fun StartPage(
                     viewModel::readAgain,
                 )
             }
+        state is StartState.Damaged -> DamagedScreen(state.hasCopy, problem, isWorking, viewModel::repair)
         household == null -> StartLoading()
         step == StartStep.JOIN -> JoinScreen(name, problem, isWorking, viewModel::join, viewModel::close)
         step == StartStep.JOINED && household is SavedHousehold.Present -> JoinedScreen(viewModel::close)
@@ -94,6 +96,29 @@ fun ChooseScreen(onChoose: (StartStep) -> Unit) =
             )
         }
     }
+
+/** What was logged is in other files, which nothing here touches. */
+@Composable
+internal fun DamagedScreen(
+    hasCopy: Boolean,
+    problem: Int?,
+    isWorking: Boolean,
+    onRepair: () -> Unit,
+) = BarePage {
+    val help = if (hasCopy) R.string.settings_damaged_copy else R.string.settings_damaged_no_copy
+    WholePage(stringResource(R.string.settings_damaged), stringResource(help)) {
+        if (!hasCopy) Text(stringResource(R.string.settings_damaged_alone), textAlign = TextAlign.Center)
+        Text(stringResource(R.string.settings_damaged_logs), textAlign = TextAlign.Center)
+        FormProblem(problem?.let { stringResource(it) })
+        LogreButton(
+            stringResource(if (hasCopy) R.string.use_copy else R.string.set_up_again),
+            onRepair,
+            kind = ButtonKind.FILLED,
+            isLarge = true,
+            isSaving = isWorking,
+        )
+    }
+}
 
 /** Shown once, so that the person sees that it worked. */
 @Composable
