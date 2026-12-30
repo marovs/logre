@@ -218,7 +218,7 @@ Three limits are accepted for v1:
 - "Still right" tapped offline can put back a range that someone else just changed. The newest wins. The question shows when the range was last saved.
 - An answer given before an older offline weight arrives also counts for that weight.
 
-**2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range and life stage are required when adding a dog. Foods, food mix and meal slots are entered right after, and until then Today says what is missing.
+**2. The settings.** For each kind, the newest `effectiveFrom` that isn't deleted. Meal slots are read as they were at midnight, so a new schedule starts the next day. The food mix for a day that is over is the one from when that day ended. A new dog's first slots apply at once. Without a setting, the amount is calculated with 0%, and the treat share is 0%. Adult range and life stage are required when adding a dog. Foods, food mix and meal slots are entered right after, and until then Today says what is missing.
 
 **3. Kcal, foods and meals** as described in the plan.
 - **When it stops.** In the puppy stage, nothing is calculated while the dog weighs more than `highGrams`, until the range covers it. Saving the same range again is not enough. It also stops when the estimate is lower than for a low-activity adult of the same weight, which happens only when the range is wide. The app then asks for a narrower one.

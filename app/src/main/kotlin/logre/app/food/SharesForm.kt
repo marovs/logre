@@ -20,6 +20,7 @@ import logre.domain.food.FoodMixProblem
 import logre.domain.food.changeOn
 import logre.domain.food.check
 import logre.domain.food.problem
+import logre.domain.food.settledOn
 import logre.domain.food.toFoodMixDraft
 import logre.domain.food.with
 
@@ -66,7 +67,7 @@ internal fun SharesForm(
             }
         }
         draft.sum?.let { Text(stringResource(R.string.sum, it)) }
-        now?.record?.foodMix?.changeOn(now.today)?.let { change ->
+        now?.record?.foodMix?.settledOn(now.today)?.changeOn(now.today)?.let { change ->
             val from =
                 form.before.foods
                     .find { it.id == change.fromId }

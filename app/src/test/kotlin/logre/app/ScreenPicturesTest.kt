@@ -101,7 +101,8 @@ internal class ScreenPicturesTest(
     private val formsWithFields
         get() =
             setOf("food-new", "food-form", "food-shares", "food-meals", "food-amount", "food-amount-waits") +
-                setOf("food-change-start", "food-change-days", "food-change-resume", "food-change-shares") +
+                setOf("food-change-start", "food-change-days", "food-change-resume") +
+                setOf("food-change-shares", "food-change-over") +
                 setOf("meal-new", "meal-logged", "meal-change", "meal-waits", "adult")
 
     private val joined = Instant.parse("2026-12-28T12:00:00Z")
@@ -292,12 +293,23 @@ internal class ScreenPicturesTest(
     @Test
     fun aFoodChangeLooksAndWorksAsDecided() {
         val coming = changing(FoodChange.Running("wet", today.plusDays(2), 5))
-        val told = coming.recentChanges(today, joined.plusSeconds(60))
+        val stop = FoodMix(listOf(FoodPart("dry", 70), FoodPart("wet", 30)))
+        val at = joined.plusSeconds(1)
+        val stopped = secondDay.copy(settings = secondDay.settings + Setting("stop", stop, at, at))
+        val now = joined.plusSeconds(60)
+
+        @Composable
+        fun told(record: DogRecord) =
+            BarePage {
+                val state = day(record).run { copy(shown = shown?.copy(changes = record.recentChanges(today, now))) }
+                val shown = checkNotNull(state.shown)
+                MessageList(state, shown, Messages(state, shown, false), nothing<TodayActions>(), {}, Modifier)
+            }
         assertLookAndWorkAsDecided(
             listOf(
                 food("change", food(secondDay)),
                 food("change-paused", food(paused)),
-                food("change-waits", food(coming).copy(undoable = coming.undoable(today, joined.plusSeconds(60)))),
+                food("change-waits", food(coming).copy(undoable = coming.undoable(today, now))),
                 foodForm("change-start", FoodForm.Kind.START_CHANGE),
                 foodForm("change-days", FoodForm.Kind.CHANGE_DAYS, now = secondDay, before = secondDay),
                 foodForm("change-resume", FoodForm.Kind.CHANGE_DAYS, now = paused, before = paused),
@@ -310,12 +322,12 @@ internal class ScreenPicturesTest(
                         FoodChangeCard(paused, today)
                     }
                 },
-                sheet("today-change-told") {
-                    val state = day(coming).run { copy(shown = shown?.copy(changes = told)) }
-                    val shown = checkNotNull(state.shown)
-                    val messages = Messages(state, shown, false)
-                    BarePage { MessageList(state, shown, messages, nothing<TodayActions>(), {}, Modifier) }
+                sheet("food-change-over") {
+                    val form = FoodForm(FoodForm.Kind.SHARES, household.session, secondDay, today)
+                    SharesForm(form, Now(secondDay, today.plusDays(3)), {}, {}, {})
                 },
+                sheet("today-change-told") { told(coming) },
+                sheet("today-change-ended") { told(stopped) },
             ),
         )
     }
