@@ -27,6 +27,7 @@ internal object ViewModels {
                     app.sessions,
                     app.dogs,
                     app.meals,
+                    app.events,
                     app.members,
                     app.closedNotices,
                     app.contacts,

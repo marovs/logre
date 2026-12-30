@@ -191,6 +191,23 @@ service cloud.firestore {
             && changed().hasOnly(['deletedAt', 'updatedBy', 'updatedAt']);
         }
 
+        match /events/{id} {
+          function toiletOk(d) {
+            return d.keys().hasOnly(['pee', 'poop', 'accident', 'stool'])
+              && d.pee is bool && d.poop is bool && d.accident is bool
+              && d.get('stool', 'firm') in ['firm', 'soft', 'loose'];
+          }
+          function eventOk() {
+            return new().keys().hasOnly(['type', 'startedAt', 'doneBy', 'note', 'details'].concat(meta())) && deletedOk()
+              && new().type == 'toilet' && toiletOk(new().details)
+              && notFuture(new().startedAt) && new().doneBy is string
+              && optional('note', text(new().note, 500));
+          }
+          allow read: if active(h);
+          allow create: if active(h) && stamped() && eventOk();
+          allow update: if active(h) && restamped() && eventOk() && new().type == old().type;
+        }
+
         match /meals/{id} {
           function given(e, key, ok) { return e.get(key, null) == null || ok; }
           function entryOk(e) {

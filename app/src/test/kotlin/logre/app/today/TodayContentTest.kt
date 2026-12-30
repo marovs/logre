@@ -21,6 +21,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.R
 import logre.app.Samples
+import logre.app.recordingActions
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
@@ -78,6 +79,8 @@ class TodayContentTest {
 
     private val actions =
         object : TodayActions {
+            override val trips = recordingActions { record(it) }.trips
+
             override fun tryAgain() = record("again")
 
             override fun select(dogId: String) = record("select $dogId")

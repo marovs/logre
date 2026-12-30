@@ -89,6 +89,7 @@ class TodayRecreationTest {
                 sessions = sessions,
                 dogs = phone.dogs(clock),
                 meals = meals(),
+                events = phone.events(clock),
                 members = FirestoreMemberRepository(phone.firestore, clock),
                 closedNotices = noNotices,
                 contacts = phone.follower(),

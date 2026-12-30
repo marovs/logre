@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import logre.app.data.AppClock
 import logre.app.data.Contacts
 import logre.app.data.FirestoreDogRepository
+import logre.app.data.FirestoreEventRepository
 import logre.app.data.FirestoreMealRepository
 import logre.app.data.LocalCopy
 import logre.app.data.NotedWrites
@@ -65,6 +66,8 @@ class Phone(
     fun dogs(clock: Clock = AppClock()) = FirestoreDogRepository(firestore, clock, writes)
 
     fun meals(clock: Clock = AppClock()) = FirestoreMealRepository(firestore, clock, writes)
+
+    fun events(clock: Clock = AppClock()) = FirestoreEventRepository(firestore, clock, writes)
 
     fun follower(clock: Clock = AppClock()): Contacts {
         val context = InstrumentationRegistry.getInstrumentation().targetContext

@@ -28,6 +28,10 @@ const settingUpdate = "allow update: if active(h) && restamped() && deletedOk()"
 const foodKeyCheck = "new().keys().hasOnly(['name', 'kind', 'kcalPerKg', 'bag'].concat(meta()))";
 const foodKeys = `${foodKeyCheck} && deletedOk()`;
 const foodAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && foodOk()";
+const eventKeyCheck = "new().keys().hasOnly(['type', 'startedAt', 'doneBy', 'note', 'details'].concat(meta()))";
+const eventKeys = `${eventKeyCheck} && deletedOk()`;
+const eventAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && eventOk()";
+const eventUpdate = "allow update: if active(h) && restamped() && eventOk() && new().type == old().type";
 const foodUpdate = "allow update: if active(h) && restamped() && foodOk()";
 const restamp = `new().createdBy == old().createdBy && new().createdAt == old().createdAt
         && new().updatedBy == uid() && new().updatedAt is timestamp;`;
@@ -219,6 +223,28 @@ const holes = [
   ["foods in a mix", "v.parts is list && v.parts.size() >= 1 && v.parts.size() <= 4", "true"],
   ["meal slots", "v.slots is list && v.slots.size() >= 1 && v.slots.size() <= 10", "true"],
   ["treat share", "whole(v.percent, 0, 50)", "true"],
+
+  within("outsiders read events", eventAccess, "active(h)", signedIn),
+  within("outsiders log an event", eventAccess, "create: if active(h)", `create: if ${signedIn}`),
+  within("an event logged in someone else's name", eventAccess, " && stamped()"),
+  within("an event with invalid fields", eventAccess, " && eventOk()"),
+  within("outsiders change an event", eventUpdate, "active(h)", signedIn),
+  within("an event changed without a stamp", eventUpdate, " && restamped()"),
+  within("an event changed to invalid fields", eventUpdate, " && eventOk()"),
+  within("an event changed to another type", eventUpdate, " && new().type == old().type"),
+  within("event deletion", eventAccess, "read:", "read, delete:"),
+  within("unknown event fields", eventKeys, eventKeyCheck, "true"),
+  within("event deletedAt", eventKeys, " && deletedOk()"),
+  without("unknown event types", "new().type == 'toilet' && "),
+  without("invalid trips", " && toiletOk(new().details)"),
+  without("event startedAt", "&& notFuture(new().startedAt) "),
+  without("event without doneBy", " && new().doneBy is string"),
+  ["event note", "optional('note', text(new().note, 500));", "true;"],
+  ["unknown trip fields", "d.keys().hasOnly(['pee', 'poop', 'accident', 'stool'])", "true"],
+  without("pee that isn't yes or no", "&& d.pee is bool "),
+  without("poop that isn't yes or no", "&& d.poop is bool "),
+  without("accident that isn't yes or no", "&& d.accident is bool"),
+  ["unknown stool", "d.get('stool', 'firm') in ['firm', 'soft', 'loose']", "true"],
 
   ["outsiders read meals", mealAccess, mealAccess.replace("active(h)", signedIn)],
   ["outsiders log a first entry", mealAccess, mealAccess.replace("create: if active(h)", `create: if ${signedIn}`)],

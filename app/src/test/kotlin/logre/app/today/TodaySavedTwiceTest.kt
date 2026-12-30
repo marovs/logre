@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.setMain
 import logre.app.FakeClosedNotices
 import logre.app.FakeContacts
 import logre.app.FakeDogs
+import logre.app.FakeEvents
 import logre.app.FakeMeals
 import logre.app.FakeMembers
 import logre.app.FakeSessions
@@ -73,6 +74,7 @@ class TodaySavedTwiceTest {
             FakeSessions(session),
             dogs,
             meals,
+            FakeEvents(clock),
             FakeMembers(),
             FakeClosedNotices(),
             FakeContacts(clock) { testScheduler.currentTime }.follow(),
