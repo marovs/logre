@@ -87,7 +87,7 @@ class TodaySavedTwiceTest {
 
     private fun record() = dogs.records.value.first()
 
-    private fun TodayViewModel.ready() = assertIs<TodayPage>(state.value)
+    private fun TodayViewModel.ready() = assertNotNull(state.value.ready)
 
     private fun TodayViewModel.day() = assertNotNull(ready().shown)
 

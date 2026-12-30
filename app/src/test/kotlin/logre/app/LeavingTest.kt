@@ -31,7 +31,6 @@ import logre.app.dog.WeightScreen
 import logre.app.food.FoodForm
 import logre.app.food.FoodScreen
 import logre.app.food.FoodViewModel
-import logre.app.today.TodayPage
 import logre.app.today.TodayScreen
 import logre.app.today.TodayViewModel
 import logre.app.ui.LogreTheme
@@ -173,7 +172,7 @@ internal class LeavingTest(
             else -> TodayScreen({}, {}, {}, day)
         }
 
-    private fun shownMeal() = checkNotNull((day.state.value as TodayPage).shown).meals.first()
+    private fun shownMeal() = checkNotNull(checkNotNull(day.state.value.ready).shown).meals.first()
 
     @Before
     fun setUp() {
@@ -191,7 +190,9 @@ internal class LeavingTest(
                 Place.BODY ->
                     body.state.value.ready
                         ?.checks
-                else -> (day.state.value as? TodayPage)?.shown
+                else ->
+                    day.state.value.ready
+                        ?.shown
             } != null
         }
         if (place == Place.MEAL) {

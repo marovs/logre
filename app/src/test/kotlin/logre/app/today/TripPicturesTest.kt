@@ -18,6 +18,7 @@ import logre.app.ui.PhoneSetup
 import logre.app.ui.Pictures
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.event.Event
 import logre.domain.event.EventToLog
 import logre.domain.event.Stool
@@ -77,7 +78,7 @@ internal class TripPicturesTest(
         form: EventForm? = null,
     ) = PartSheet("trip-$id", id, isWindow = true) {
         Frame(nothingLost, { PartBar(Part.TODAY, "Ada") {} }) {
-            TodayContent(state, false, actions, {}, {}, {}, trip = form)
+            TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, trip = form)
         }
     }
 

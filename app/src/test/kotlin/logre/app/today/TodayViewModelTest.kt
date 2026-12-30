@@ -29,6 +29,7 @@ import logre.app.fedPuppy
 import logre.domain.contact.Contact
 import logre.domain.contact.ContactWatch
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.Amount
@@ -104,7 +105,7 @@ class TodayViewModelTest {
 
     private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }.follow()
 
-    private fun TodayViewModel.ready() = assertIs<TodayPage>(state.value)
+    private fun TodayViewModel.ready() = assertNotNull(state.value.ready)
 
     private fun TodayViewModel.day() = assertNotNull(ready().shown)
 
@@ -115,7 +116,7 @@ class TodayViewModelTest {
         runTest {
             sessions.fails = NoConnectionException()
             val viewModel = open()
-            assertEquals(TodayState.CannotStart, viewModel.state.value)
+            assertEquals(PageState.CannotStart, viewModel.state.value)
             sessions.fails = null
             viewModel.tryAgain()
             runCurrent()
@@ -126,10 +127,10 @@ class TodayViewModelTest {
     fun `a phone without access is told so`() =
         runTest {
             sessions.fails = AccessLostException()
-            assertEquals(TodayState.AccessLost, open().state.value)
+            assertEquals(PageState.AccessLost, open().state.value)
             sessions.fails = null
             meals.observeFails = AccessLostException()
-            assertEquals(TodayState.AccessLost, open().state.value)
+            assertEquals(PageState.AccessLost, open().state.value)
         }
 
     @Test

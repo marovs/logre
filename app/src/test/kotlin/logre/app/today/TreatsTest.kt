@@ -78,7 +78,7 @@ class TreatsTest {
             runCurrent()
         }
 
-    private fun TodayViewModel.day() = assertNotNull(assertIs<TodayPage>(state.value).shown)
+    private fun TodayViewModel.day() = assertNotNull(assertNotNull(state.value.ready).shown)
 
     private fun TodayViewModel.today() = day().run { events.stored.treatsOf(date, session.timeZone, plan) }
 

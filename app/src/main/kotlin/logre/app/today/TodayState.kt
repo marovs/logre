@@ -124,16 +124,6 @@ data class AdultForm(
     val isWarned: Boolean get() = seen != before.lifeStage
 }
 
-sealed interface TodayState {
-    data object Loading : TodayState
-
-    data object CannotStart : TodayState
-
-    data object AccessLost : TodayState
-
-    data object NoStorage : TodayState
-}
-
 data class TodayPage(
     val session: Session,
     val dogs: List<Dog>,
@@ -151,7 +141,7 @@ data class TodayPage(
     val several: Map<String, LoggedDog> = emptyMap(),
     /** By dog ID, worked out from [several]. A dog without anything here may just not have been read. */
     val needsAnswer: Map<String, Set<NeedsAnswer>> = emptyMap(),
-) : TodayState {
+) {
     /** Everything was read from the server. Otherwise something may be missing or out of date. */
     val current: Boolean get() = contact == Contact.UpToDate
 }

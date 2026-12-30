@@ -23,9 +23,9 @@ import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 import logre.app.Phone
 import logre.app.Phones
 import logre.app.R
@@ -134,7 +134,7 @@ class MealNotSavedTest {
     ) = compose.onNode(button(meal, button)).performScrollTo().performClick()
 
     private fun ready(until: (TodayPage) -> Boolean) =
-        waitingFor("Today") { viewModel.state.filterIsInstance<TodayPage>().first(until) }
+        waitingFor("Today") { viewModel.state.mapNotNull { it.ready }.first(until) }
 
     private fun TodayPage.isLogged(slot: String) =
         shown?.meals?.any { it.meal.key.slotId == slot && it.meal.status is MealStatus.Logged } == true

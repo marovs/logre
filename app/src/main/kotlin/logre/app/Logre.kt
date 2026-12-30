@@ -26,9 +26,7 @@ import logre.app.food.FoodScreen
 import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdScreen
 import logre.app.household.HouseholdViewModel
-import logre.app.today.TodayPage
 import logre.app.today.TodayScreen
-import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
 import logre.app.ui.rememberSaved
 import logre.domain.contact.PageState
@@ -56,7 +54,7 @@ internal fun Logre(
     fun go(to: Place) {
         if (place.part == Part.DOG) dogs.selectedId?.let(today::select)
         val onToday =
-            (today.state.value as? TodayPage)
+            today.state.value.ready
                 ?.shown
                 ?.record
                 ?.dog
@@ -118,7 +116,11 @@ private fun dogName(
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val read =
         when (page) {
-            Page.TODAY -> (today.state.collectAsStateWithLifecycle().value as? TodayPage)?.dogs
+            Page.TODAY ->
+                today.state
+                    .collectAsStateWithLifecycle()
+                    .value.ready
+                    ?.dogs
             Page.DOG, Page.WEIGHT ->
                 dogs.state
                     .collectAsStateWithLifecycle()
@@ -142,7 +144,7 @@ private fun isTimeForTheBar(
         if (isTime) return@LaunchedEffect
         withTimeoutOrNull(1.seconds) {
             today.state.first {
-                if (it is TodayPage) it.shown != null || it.dogs.isEmpty() else it != TodayState.Loading
+                it.ready?.run { shown != null || dogs.isEmpty() } ?: (it != PageState.Loading)
             }
         }
         repeat(2) { withFrameNanos {} }
@@ -169,7 +171,7 @@ private fun hasBar(
             val trip by today.trips.form.collectAsStateWithLifecycle()
             val treat by today.treats.form.collectAsStateWithLifecycle()
             val isOnPage = trip?.isPage == true || treat?.isPage == true
-            state != TodayState.AccessLost && meal == null && adult == null && !isOnPage
+            state != PageState.AccessLost && meal == null && adult == null && !isOnPage
         }
         Page.DOG, Page.WEIGHT -> {
             val state by dogs.state.collectAsStateWithLifecycle()

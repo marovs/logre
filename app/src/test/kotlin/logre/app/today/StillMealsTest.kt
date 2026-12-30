@@ -38,6 +38,7 @@ import logre.app.data.Unsaved
 import logre.app.recordingActions
 import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
+import logre.domain.contact.PageState
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
@@ -82,7 +83,7 @@ class StillMealsTest {
     private val later = puppy.dog.createdAt.plusSeconds(86_400)
 
     private val actions = recordingActions { }
-    private var state: TodayState by mutableStateOf(ready())
+    private var state: TodayPage by mutableStateOf(ready())
     private var refused by mutableStateOf(false)
     private var unsaved by mutableStateOf(Unsaved())
 
@@ -201,7 +202,7 @@ class StillMealsTest {
                         DeviceConfigurationOverride.FontScale(fontScale),
                 ) {
                     Column {
-                        Box(Modifier.weight(1f)) { TodayContent(state, refused, actions, {}, {}, {}) }
+                        Box(Modifier.weight(1f)) { TodayContent(PageState.Ready(state), refused, actions, {}, {}, {}) }
                         UnsavedBar(unsaved, {}, {})
                     }
                 }
@@ -355,7 +356,7 @@ class StillMealsTest {
 
     private fun assertSignSays(
         text: String,
-        state: TodayState,
+        state: TodayPage,
     ) {
         this.state = state
         compose.onNode(hasText(text) and hasClickAction() and hasAnyAncestor(sign)).assertIsDisplayed()
@@ -390,7 +391,7 @@ class StillMealsTest {
                 DeviceConfigurationOverride(
                     DeviceConfigurationOverride.ForcedSize(DpSize(phone.first, 786.dp)) then
                         DeviceConfigurationOverride.FontScale(phone.second),
-                ) { TodayContent(state, refused, actions, {}, {}, {}) }
+                ) { TodayContent(PageState.Ready(state), refused, actions, {}, {}, {}) }
             }
         }
 

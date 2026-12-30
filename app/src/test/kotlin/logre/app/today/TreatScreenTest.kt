@@ -22,6 +22,7 @@ import logre.app.R
 import logre.app.Samples
 import logre.app.recordingActions
 import logre.app.ui.LogreTheme
+import logre.domain.contact.PageState
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Setting
 import logre.domain.dog.TreatShare
@@ -88,7 +89,7 @@ class TreatScreenTest {
                 if (open?.isPage == true) {
                     TreatFormScreen(open, state, actions.treats) { calls += "again" }
                 } else {
-                    TodayContent(state, false, actions, {}, {}, {}, treat = open)
+                    TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, treat = open)
                 }
             }
         }

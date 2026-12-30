@@ -3,12 +3,10 @@ package logre.app.today
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import logre.app.data.EventRepository
-import logre.app.data.NotNotedException
 import logre.app.data.Observed
-import logre.app.data.RefusedException
 import logre.app.data.Session
+import logre.app.data.store
 import logre.app.ui.savedValue
 import logre.domain.dog.Versioned
 import logre.domain.event.Event
@@ -211,14 +209,6 @@ abstract class Events(
 
     override fun now(): Instant = clock.instant()
 
-    /** Never waits for the server. The list of unsaved logs tells about one that failed, however it failed. */
-    private fun store(write: suspend () -> Unit) {
-        scope.launch {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-            } catch (_: RefusedException) {
-            }
-        }
-    }
+    /** The bar for what wasn't saved has an event also when it couldn't be noted. */
+    private fun store(write: suspend () -> Unit) = scope.store(onNotNoted = {}, write = write)
 }

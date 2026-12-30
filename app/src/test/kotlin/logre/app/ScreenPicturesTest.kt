@@ -56,7 +56,6 @@ import logre.app.today.Messages
 import logre.app.today.TodayActions
 import logre.app.today.TodayContent
 import logre.app.today.TodayPage
-import logre.app.today.TodayState
 import logre.app.today.at
 import logre.app.ui.BarePage
 import logre.app.ui.FoodChangeCard
@@ -418,12 +417,12 @@ internal class ScreenPicturesTest(
 
     private fun today(
         id: String,
-        state: TodayState,
+        page: TodayPage,
         logs: LogKeeper = nothingLost,
         question: DayQuestion? = null,
     ) = sheet("today-$id") {
         Frame(logs, @Composable { PartBar(Part.TODAY, "Ada") {} }) {
-            TodayContent(state, false, recordingActions { }, {}, {}, {}, question)
+            TodayContent(PageState.Ready(page), false, recordingActions { }, {}, {}, {}, question)
         }
     }
 

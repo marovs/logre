@@ -26,6 +26,7 @@ import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
@@ -153,7 +154,8 @@ class TodayContentTest {
             }
         }
 
-    private var state: TodayState by mutableStateOf(ready())
+    private var state: TodayPage by mutableStateOf(ready())
+    private var failure: PageState<Nothing>? by mutableStateOf(null)
     private var refused by mutableStateOf(false)
     private var question by mutableStateOf<DayQuestion?>(null)
 
@@ -162,7 +164,7 @@ class TodayContentTest {
         compose.setContent {
             LogreTheme {
                 TodayContent(
-                    state = state,
+                    state = failure ?: PageState.Ready(state),
                     refused = refused,
                     actions = actions,
                     onDogs = { calls += "dogs $it" },
@@ -226,14 +228,15 @@ class TodayContentTest {
         assertOnlyWarning(R.string.others_may_have_fed)
         state = ready().copy(incomplete = true)
         assertOnlyWarning(R.string.dog_incomplete)
-        state = TodayState.CannotStart
+        failure = PageState.CannotStart
         assertOnlyWarning(R.string.cannot_start)
-        state = TodayState.AccessLost
+        failure = PageState.AccessLost
         assertOnlyWarning(R.string.access_lost)
         compose.onNodeWithText(text(R.string.have_invite)).performClick()
         assertEquals(listOf("join"), calls)
-        state = TodayState.NoStorage
+        failure = PageState.NoStorage
         assertOnlyWarning(R.string.no_storage)
+        failure = null
         state = ready()
         refused = true
         assertOnlyWarning(R.string.not_saved)
@@ -353,7 +356,7 @@ class TodayContentTest {
         val places = (questions + R.string.food_changed).map { top(it) }
         assertEquals(places.sorted(), places)
         showNo(waiting)
-        state = (state as TodayPage).shown!!.with { it.copy(appetite = poor, asksAboutAdultWeight = true) }
+        state = state.shown!!.with { it.copy(appetite = poor, asksAboutAdultWeight = true) }
         val withNo =
             listOf(
                 R.string.adult_weight_question,
@@ -801,18 +804,16 @@ class TodayContentTest {
         assertShown(text(R.string.not_logged), 0)
         state = dayAt(hour = 23)
         assertNext(checkNotNull(state.nextName()))
-        assertShown(text(R.string.not_given_yet), checkNotNull(state.shownDay()).notYet.size)
-        assertShown(text(R.string.not_logged), 3 - checkNotNull(state.shownDay()).notYet.size)
+        assertShown(text(R.string.not_given_yet), checkNotNull(state.shown).notYet.size)
+        assertShown(text(R.string.not_logged), 3 - checkNotNull(state.shown).notYet.size)
         val all = listOf("a", "b", "c").map { logged("bo").copy(key = MealKey(today, it)) }
         state = dayAt(hour = 23, *all.toTypedArray())
         assertNext(null)
         assertShown(text(R.string.not_logged), 0)
     }
 
-    private fun TodayState.shownDay() = (this as TodayPage).shown
-
-    private fun TodayState.nextName() =
-        when (shownDay()?.next?.slotId) {
+    private fun TodayPage.nextName() =
+        when (shown?.next?.slotId) {
             "a" -> R.string.breakfast
             "b" -> R.string.lunch
             "c" -> R.string.dinner

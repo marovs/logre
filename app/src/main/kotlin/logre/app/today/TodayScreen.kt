@@ -40,7 +40,6 @@ import logre.app.R
 import logre.app.ui.ButtonKind
 import logre.app.ui.DialogButton
 import logre.app.ui.DogChips
-import logre.app.ui.Failed
 import logre.app.ui.FoodChangeCard
 import logre.app.ui.GuardedCards
 import logre.app.ui.KeepsHeight
@@ -48,11 +47,11 @@ import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreDialog
 import logre.app.ui.LogreTheme
-import logre.app.ui.LostAccess
 import logre.app.ui.NoDogYet
 import logre.app.ui.PageFrame
 import logre.app.ui.SectionHeading
 import logre.app.ui.StatusLine
+import logre.app.ui.WhenReady
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.day
 import logre.app.ui.holds
@@ -62,6 +61,7 @@ import logre.app.ui.rememberPageScroll
 import logre.app.ui.shortDay
 import logre.app.ui.shows
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.Dog
 import logre.domain.food.DayPlan
 import logre.domain.meal.MealKey
@@ -81,7 +81,7 @@ fun TodayScreen(
     val question by viewModel.question.collectAsStateWithLifecycle()
     val meal = viewModel.mealForm.collectAsStateWithLifecycle().value
     val adult = viewModel.adultForm.collectAsStateWithLifecycle().value
-    val ready = state as? TodayPage
+    val ready = state.ready
     val open =
         viewModel.trips.form
             .collectAsStateWithLifecycle()
@@ -95,13 +95,13 @@ fun TodayScreen(
     val treat = openTreat?.takeUnless { it.isStoredIn(ready.day(it.dogId)) }
     if (openTreat != null && treat == null) ClosesWhenStored(openTreat, viewModel.treats)
     when {
-        state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin)
-        meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayPage, viewModel) }
+        state is PageState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin)
+        meal != null -> key(meal.id) { MealFormScreen(meal, ready, viewModel) }
         adult != null ->
             key(adult.id) {
                 AdultFormScreen(
                     adult,
-                    state as? TodayPage,
+                    ready,
                     viewModel::save,
                     viewModel::tryAgain,
                     viewModel::closeAdult,
@@ -117,7 +117,7 @@ fun TodayScreen(
 
 @Composable
 fun TodayContent(
-    state: TodayState,
+    state: PageState<TodayPage>,
     refused: Boolean,
     actions: TodayActions,
     onDogs: (String?) -> Unit,
@@ -127,11 +127,12 @@ fun TodayContent(
     trip: EventForm? = null,
     treat: EventForm? = null,
 ) {
-    val shown = (state as? TodayPage)?.shown
+    val ready = state.ready
+    val shown = ready?.shown
     if (trip != null && trip.dogId == shown?.record?.dog?.id) TripSheet(trip, actions.trips)
     if (treat != null && treat.dogId == shown?.record?.dog?.id) TreatSheet(treat, shown, actions.treats)
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
-    val isOld = (state as? TodayPage)?.contact is Contact.NotUpToDate
+    val isOld = ready?.contact is Contact.NotUpToDate
     val page = rememberPageScroll(warnsAtOnce = isOld)
     val scroll = page.state
     PageFrame(
@@ -149,8 +150,8 @@ fun TodayContent(
                     .then(if (shown == null) Modifier else Modifier.staysWhenShorter(scroll))
                     .holds(cards),
             ) {
-                if (state is TodayPage && shown != null) {
-                    key(shown.record.dog.id) { Day(state, shown, refused, actions, onDogs, onFood, scroll) }
+                if (shown != null) {
+                    key(shown.record.dog.id) { Day(ready, shown, refused, actions, onDogs, onFood, scroll) }
                 } else {
                     NoDay(state, refused, actions, onDogs, onJoin)
                 }
@@ -162,43 +163,32 @@ fun TodayContent(
 /** While there is no dog to show, or none that can be read. */
 @Composable
 private fun ColumnScope.NoDay(
-    state: TodayState,
+    state: PageState<TodayPage>,
     refused: Boolean,
     actions: TodayActions,
     onDogs: (String?) -> Unit,
     onJoin: () -> Unit,
 ) {
-    val isIncomplete = (state as? TodayPage)?.incomplete == true
+    val isIncomplete = state.ready?.incomplete == true
     if (refused || isIncomplete) {
         MealList {
             if (refused) NotSaved()
             if (isIncomplete) Incomplete()
         }
     }
-    when (state) {
-        TodayState.Loading -> LoadingPage()
-        TodayState.CannotStart ->
-            Failed(
-                stringResource(R.string.cannot_start),
-                stringResource(R.string.cannot_start_help),
-                actions::tryAgain,
-            )
-        TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-        TodayState.NoStorage ->
-            Failed(stringResource(R.string.no_storage), stringResource(R.string.no_storage_help), actions::tryAgain)
-        is TodayPage ->
-            if (state.dogs.isEmpty()) {
-                if (state.current) {
-                    NoDogYet(hasLogresDog = state.sent && !isIncomplete && !refused) { onDogs(null) }
-                } else {
-                    MealList {
-                        Text(stringResource(R.string.no_dogs_here))
-                        LogreButton(stringResource(R.string.dogs), { onDogs(null) }, isLarge = true)
-                    }
-                }
+    WhenReady(state, actions::tryAgain, onJoin) { page ->
+        if (page.dogs.isEmpty()) {
+            if (page.current) {
+                NoDogYet(hasLogresDog = page.sent && !isIncomplete && !refused) { onDogs(null) }
             } else {
-                LoadingPage()
+                MealList {
+                    Text(stringResource(R.string.no_dogs_here))
+                    LogreButton(stringResource(R.string.dogs), { onDogs(null) }, isLarge = true)
+                }
             }
+        } else {
+            LoadingPage()
+        }
     }
 }
 

@@ -40,6 +40,7 @@ import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.dog.DogRecord
 import logre.domain.food.ServedFood
 import logre.domain.meal.Meal
@@ -104,7 +105,7 @@ class MealsOnAPhoneTest {
             DeviceConfigurationOverride(
                 DeviceConfigurationOverride.ForcedSize(DpSize(width.dp, HEIGHT.dp)) then
                     DeviceConfigurationOverride.FontScale(fontScale),
-            ) { LogreTheme { TodayContent(state, false, recordingActions { }, {}, {}, {}) } }
+            ) { LogreTheme { TodayContent(PageState.Ready(state), false, recordingActions { }, {}, {}, {}) } }
         }
 
     private val meals = listOf(R.string.breakfast, R.string.lunch, R.string.dinner)

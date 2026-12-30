@@ -35,6 +35,7 @@ import logre.app.ui.LocalMillisToReact
 import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.Activity
 import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
@@ -121,7 +122,7 @@ class TapGuardTest {
                 when {
                     meal != null -> MealFields(meal, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
                     adult != null -> AdultFormScreen(adult, state, { calls += "save" }, {}, {})
-                    else -> TodayContent(state, false, actions, {}, {}, {}, question, trip, treat)
+                    else -> TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, question, trip, treat)
                 }
             }
             UnsavedBar(unsaved, {}, {})

@@ -8,7 +8,6 @@ import logre.app.data.Session
 import logre.app.today.ShownDay
 import logre.app.today.TodayActions
 import logre.app.today.TodayPage
-import logre.app.today.TodayState
 import logre.app.today.TreatActions
 import logre.app.today.TripActions
 import logre.app.today.at
