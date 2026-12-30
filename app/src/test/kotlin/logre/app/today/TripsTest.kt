@@ -558,6 +558,17 @@ class TripsTest {
         }
 
     @Test
+    fun `only the trips of the dog on the screen are read`() =
+        runTest {
+            val viewModel = open()
+            assertEquals(setOf("Ada", "Bob"), viewModel.ready().needsAnswer.keys)
+            assertEquals(listOf("Ada"), events.observed)
+            viewModel.select("Bob")
+            runCurrent()
+            assertEquals(listOf("Ada", "Bob"), events.observed)
+        }
+
+    @Test
     fun `the trips are still there when Today moves to a new day and nothing answers`() =
         runTest {
             clock.now = Instant.parse("2026-12-28T22:50:00Z")

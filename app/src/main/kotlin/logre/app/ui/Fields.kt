@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -154,7 +155,7 @@ internal fun ChipRow(
     verticalArrangement = Arrangement.spacedBy(if (isTextLarge()) LogreTheme.spacing.s else 0.dp),
 ) { content() }
 
-/** One of several, such as one of the dogs. */
+/** One of several, such as one of the dogs. With [asks] it has a red sign, and that is what is read aloud. */
 @Composable
 internal fun Chip(
     text: String,
@@ -162,6 +163,7 @@ internal fun Chip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     isEnabled: Boolean = true,
+    asks: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     FilterChip(
@@ -170,13 +172,20 @@ internal fun Chip(
         label = {
             Text(
                 text,
-                Modifier.padding(vertical = LogreTheme.spacing.s),
+                Modifier
+                    .padding(vertical = LogreTheme.spacing.s)
+                    .semantics { if (asks != null) contentDescription = asks },
                 style = MaterialTheme.typography.labelLarge,
             )
         },
         modifier = modifier.ignoresTapsWhenKeyboardMoves(),
         enabled = isEnabled,
-        leadingIcon = if (isChosen) ({ Sign(R.drawable.ic_check) }) else null,
+        leadingIcon =
+            when {
+                asks != null -> ({ Sign(R.drawable.ic_error, tint = colors.error) })
+                isChosen -> ({ Sign(R.drawable.ic_check) })
+                else -> null
+            },
         shape = LogreTheme.corners.field,
         colors = FilterChipDefaults.filterChipColors(labelColor = colors.onSurface),
         border =

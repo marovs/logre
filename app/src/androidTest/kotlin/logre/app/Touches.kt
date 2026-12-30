@@ -10,8 +10,8 @@ private const val STILL_MILLIS = 500L
 private const val LIMIT = 10_000L
 
 /**
- * For a button that moves with the keyboard, such as the one at the bottom of a form. A click goes to where the button
- * was when the test looked, and the test rule doesn't wait for the keyboard.
+ * For what moves with the keyboard, such as the button at the bottom of a form, or when something above it goes away. A
+ * click goes to where it was when the test looked, and the test rule waits for neither.
  */
 fun ComposeTestRule.clickWhenStill(matcher: SemanticsMatcher) {
     var place: Rect? = null
