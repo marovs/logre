@@ -19,6 +19,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import logre.app.data.AppClock
 import logre.app.data.Contacts
+import logre.app.data.FirestoreBodyCheckRepository
 import logre.app.data.FirestoreDogRepository
 import logre.app.data.FirestoreEventRepository
 import logre.app.data.FirestoreMealRepository
@@ -66,6 +67,8 @@ class Phone(
     fun dogs(clock: Clock = AppClock()) = FirestoreDogRepository(firestore, clock, writes)
 
     fun meals(clock: Clock = AppClock()) = FirestoreMealRepository(firestore, clock, writes)
+
+    fun bodyChecks(clock: Clock = AppClock()) = FirestoreBodyCheckRepository(firestore, clock, writes)
 
     fun events(clock: Clock = AppClock()) = FirestoreEventRepository(firestore, clock, writes)
 

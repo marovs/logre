@@ -23,6 +23,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import logre.app.data.Session
+import logre.app.dog.BodyScreen
+import logre.app.dog.BodyState
+import logre.app.dog.BodyViewModel
 import logre.app.dog.DogScreen
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
@@ -87,6 +90,7 @@ internal class LeavingTest(
         NEW_MEAL(R.string.grams_of_food, "", "21", R.string.already_logged, of = "Wet test"),
         MEAL(R.string.grams_of_food, "20", "21", of = "Dry test"),
         ADULT(R.string.target_weight, "8", "8.5"),
+        BODY(R.string.note, "", "New", news = null),
         START_CHANGE(R.string.number_of_days, "", "7"),
         CHANGE_DAYS(R.string.days_left, "4", "8"),
         ;
@@ -107,10 +111,12 @@ internal class LeavingTest(
     private val today = LocalDate.of(2026, 12, 28)
     private val dogs = FakeDogs(clock)
     private val meals = FakeMeals()
-    private var saved = List(3) { SavedStateHandle() }
+    private var saved = List(4) { SavedStateHandle() }
     private lateinit var dog: DogViewModel
     private lateinit var food: FoodViewModel
     private lateinit var day: TodayViewModel
+    private lateinit var body: BodyViewModel
+    private val checks = FakeBodyChecks(clock)
     private val restoration by lazy { StateRestorationTester(compose) }
 
     private val logged =
@@ -142,6 +148,7 @@ internal class LeavingTest(
     private fun start() {
         dog = DogViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, saved[0])
         food = FoodViewModel(FakeSessions(session), dogs, FakeContacts(clock).follow(), clock, saved[1])
+        body = BodyViewModel(FakeSessions(session), dogs, checks, FakeContacts(clock).follow(), clock, saved[3])
         day =
             TodayViewModel(
                 FakeSessions(session),
@@ -159,9 +166,10 @@ internal class LeavingTest(
     @Composable
     private fun Screen() =
         when (place) {
-            Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT -> DogScreen({}, {}, {}, dog)
+            Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT -> DogScreen({}, {}, {}, {}, dog)
             Place.WEIGHT -> WeightScreen({}, {}, dog)
             in Place.aboutFood -> FoodScreen({}, {}, food)
+            Place.BODY -> BodyScreen({}, {}, body)
             else -> TodayScreen({}, {}, {}, day)
         }
 
@@ -178,6 +186,7 @@ internal class LeavingTest(
                     (dog.state.value as? DogState.Ready)
                         ?.shown
                 in Place.aboutFood -> (food.state.value as? FoodState.Ready)?.record
+                Place.BODY -> (body.state.value as? BodyState.Ready)?.checks
                 else -> (day.state.value as? TodayState.Ready)?.shown
             } != null
         }
@@ -211,6 +220,7 @@ internal class LeavingTest(
             }
             Place.MEAL -> day.open("Ada", shownMeal(), logged)
             Place.ADULT -> day.openAdultForm("Ada")
+            Place.BODY -> body.open("Ada")
         }
         compose.waitForIdle()
     }
@@ -370,7 +380,7 @@ internal class LeavingTest(
 
     @Test
     fun whatWasTypedIsKeptUntilSomebodySaysDiscard() {
-        val before = dogs.records.value to meals.stored.value
+        val before = Triple(dogs.records.value, meals.stored.value, checks.stored.value)
         type(place.typed)
         swipeAndLetGo()
         for ((index, stay) in waysToStay.withIndex()) {
@@ -384,7 +394,7 @@ internal class LeavingTest(
         answer(R.string.discard)
         assertAsks(false)
         assertOpen(false)
-        assertEquals(before, dogs.records.value to meals.stored.value)
+        assertEquals(before, Triple(dogs.records.value, meals.stored.value, checks.stored.value))
         open()
         compose.onAllNodes(field() and hasText(place.typed)).assertCountEquals(0)
         back()

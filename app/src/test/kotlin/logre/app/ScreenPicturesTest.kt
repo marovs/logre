@@ -11,6 +11,11 @@ import logre.app.data.Session
 import logre.app.data.Unsaved
 import logre.app.data.fields
 import logre.app.data.plain
+import logre.app.dog.BodyActions
+import logre.app.dog.BodyContent
+import logre.app.dog.BodyForm
+import logre.app.dog.BodyFormScreen
+import logre.app.dog.BodyState
 import logre.app.dog.DogActions
 import logre.app.dog.DogContent
 import logre.app.dog.DogForm
@@ -62,12 +67,14 @@ import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Amount
+import logre.domain.dog.BodyCheck
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
+import logre.domain.dog.sorted
 import logre.domain.food.BagCheck
 import logre.domain.food.BagReading
 import logre.domain.food.Food
@@ -86,6 +93,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -103,7 +111,7 @@ internal class ScreenPicturesTest(
             setOf("food-new", "food-form", "food-shares", "food-meals", "food-amount", "food-amount-waits") +
                 setOf("food-change-start", "food-change-days", "food-change-resume") +
                 setOf("food-change-shares", "food-change-over") +
-                setOf("meal-new", "meal-logged", "meal-change", "meal-waits", "adult")
+                setOf("meal-new", "meal-logged", "meal-change", "meal-waits", "adult", "body-new", "body-waits")
 
     private val joined = Instant.parse("2026-12-28T12:00:00Z")
     private val household =
@@ -178,7 +186,7 @@ internal class ScreenPicturesTest(
         notice: DogNotice? = null,
     ) = sheet("dog-$id") {
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { DogContent(state, false, DogNews(notice), nothing<DogActions>(), {}, {}, {}) }
+        Frame(nothingLost, bar) { DogContent(state, false, DogNews(notice), nothing<DogActions>(), {}, {}, {}, {}) }
     }
 
     private fun weights(
@@ -188,6 +196,46 @@ internal class ScreenPicturesTest(
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
         Frame(nothingLost, bar) { WeightContent(state, false, DogNews(), nothing<DogActions>(), {}, {}) }
     }
+
+    private fun check(
+        score: Int,
+        daysAgo: Long,
+        note: String? = null,
+        deleted: Boolean = false,
+    ) = joined.minus(Duration.ofDays(daysAgo)).let { at ->
+        BodyCheck("$score", score, at, note, createdAt = at, deleted = deleted, changedAt = joined)
+    }
+
+    private fun body(
+        id: String,
+        vararg checks: BodyCheck,
+        change: BodyState.Ready.() -> BodyState.Ready = { this },
+    ) = sheet("body-$id") {
+        val all = checks.toList().sorted(joined)
+        val state = BodyState.Ready(household.session, ada, all, today, sent = true, contact = Contact.UpToDate)
+        val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
+        Frame(nothingLost, bar) { BodyContent(state.change(), nothing<BodyActions>(), {}, {}) }
+    }
+
+    private fun bodyForm(
+        id: String,
+        record: DogRecord?,
+    ) = sheet("body-$id") {
+        BodyFormScreen(BodyForm(household.session, "Ada", today, "id"), record, today, {}, {}, {})
+    }
+
+    @Test
+    fun theBodyCheckLooksAndWorksAsDecided() =
+        assertLookAndWorkAsDecided(
+            listOf(
+                body("page", check(5, 1, note = "After grooming"), check(6, 40), check(7, 70, deleted = true)),
+                body("none"),
+                body("offline") { copy(sent = false, contact = old) },
+                body("unreadable") { copy(checks = null, incomplete = true) },
+                bodyForm("new", ada),
+                bodyForm("waits", record = null),
+            ),
+        )
 
     private fun dogForm(
         id: String,

@@ -33,6 +33,12 @@ const eventKeys = `${eventKeyCheck} && deletedOk()`;
 const eventAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && eventOk()";
 const eventUpdate = "allow update: if active(h) && restamped() && eventOk() && new().type == old().type";
 const foodUpdate = "allow update: if active(h) && restamped() && foodOk()";
+const checkKeyCheck = "new().keys().hasOnly(['score', 'checkedAt', 'note'].concat(meta()))";
+const checkKeys = `${checkKeyCheck} && deletedOk()`;
+const checkNote = "\n              && optional('note', text(new().note, 500))";
+const checkValues = `&& whole(new().score, 1, 9) && notFuture(new().checkedAt)${checkNote}`;
+const checkAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && checkOk()";
+const checkUpdate = "allow update: if active(h) && restamped() && checkOk()";
 const restamp = `new().createdBy == old().createdBy && new().createdAt == old().createdAt
         && new().updatedBy == uid() && new().updatedAt is timestamp;`;
 const mealStamp = "&& new().updatedBy == uid() && new().updatedAt is timestamp\n";
@@ -200,6 +206,20 @@ const holes = [
   ["bag grams", "whole(bag.gramsPerDay, 1, 5000)", "true"],
   ["bag weight", "whole(bag.dogGrams, 50, 120000)", "true"],
   without("bag day", " && day(bag.readOn)"),
+
+  within("outsiders read body checks", checkAccess, "active(h)", signedIn),
+  within("outsiders add a body check", checkAccess, "create: if active(h)", `create: if ${signedIn}`),
+  within("a body check added in someone else's name", checkAccess, " && stamped()"),
+  within("a body check added with invalid fields", checkAccess, " && checkOk()"),
+  within("outsiders change a body check", checkUpdate, "active(h)", signedIn),
+  within("a body check changed without a stamp", checkUpdate, " && restamped()"),
+  within("a body check changed to invalid fields", checkUpdate, " && checkOk()"),
+  within("body check deletion", checkAccess, "read:", "read, delete:"),
+  within("unknown body check fields", checkKeys, checkKeyCheck, "true"),
+  within("body check deletedAt", checkKeys, " && deletedOk()"),
+  without("body check score", "&& whole(new().score, 1, 9) "),
+  without("body check time", "&& notFuture(new().checkedAt)"),
+  within("body check note", checkValues, checkNote),
 
   within("outsiders read settings", settingAccess, "active(h)", signedIn),
   within("outsiders add a setting", settingAccess, "create: if active(h)", `create: if ${signedIn}`),

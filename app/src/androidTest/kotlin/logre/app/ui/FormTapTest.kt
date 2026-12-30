@@ -60,6 +60,7 @@ class FormTapTest {
                         ListRow("Row", onClick = { calls += "row" })
                         SwitchRow("Switch", false, { calls += "switch" })
                         Choice("Choice", listOf(1 to "One"), null, { calls += "choice" })
+                        DescribedChoice("Described", listOf(Described(1, "Best", "")), null, { calls += "described" })
                         PickerField("Picker", "", { calls += "picker" })
                         Confirmation("Confirm", false, { calls += "confirm" })
                     }
@@ -155,7 +156,7 @@ class FormTapTest {
     fun whatIsInTheFormIgnoresATapWhicheverWayTheKeyboardMoves() {
         show()
         val parts =
-            listOf("Button", "Text button", "Card", "Quick", "Row", "Switch", "One", "Picker", "Confirm")
+            listOf("Button", "Text button", "Card", "Quick", "Row", "Switch", "One", "Best", "Picker", "Confirm")
                 .associateWith { hasText(it, substring = it == "Picker") } + ("Icon" to hasContentDescription("Icon"))
         for ((name, part) in parts) {
             for (height in listOf(LOW, 0)) {

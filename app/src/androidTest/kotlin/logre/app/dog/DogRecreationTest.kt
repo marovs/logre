@@ -122,7 +122,7 @@ class DogRecreationTest {
 
     @Composable
     private fun Screen() =
-        if (showsWeights) WeightScreen({}, {}, viewModel) else DogScreen({ showsWeights = true }, {}, {}, viewModel)
+        if (showsWeights) WeightScreen({}, {}, viewModel) else DogScreen({ showsWeights = true }, {}, {}, {}, viewModel)
 
     /** The view model is lost, and what was saved has been written out and read back. */
     private fun endTheProcess() {

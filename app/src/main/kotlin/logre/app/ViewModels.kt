@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import logre.app.data.Session
+import logre.app.dog.BodyViewModel
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdViewModel
@@ -45,6 +46,20 @@ internal object ViewModels {
     val food =
         viewModelFactory {
             initializer { FoodViewModel(app.sessions, app.dogs, app.contacts, app.clock, createSavedStateHandle()) }
+        }
+
+    val body =
+        viewModelFactory {
+            initializer {
+                BodyViewModel(
+                    app.sessions,
+                    app.dogs,
+                    app.bodyChecks,
+                    app.contacts,
+                    app.clock,
+                    createSavedStateHandle(),
+                )
+            }
         }
 
     val household =

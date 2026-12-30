@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +24,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
@@ -141,6 +143,53 @@ internal fun <T> Choice(
         for ((option, text) in options) Chip(text, option == chosen, { onChoose(option) }, isEnabled = isEnabled)
     }
     FormProblem(problem)
+}
+
+/** One of several that must be described before anybody can choose. */
+internal class Described<T>(
+    val value: T,
+    val title: String,
+    val text: String,
+)
+
+/** The problem stands above them, because they can be higher than the screen. */
+@Composable
+internal fun <T> DescribedChoice(
+    label: String,
+    options: List<Described<T>>,
+    chosen: T?,
+    onChoose: (T) -> Unit,
+    problem: String? = null,
+) {
+    Column(Modifier.showsMistake(problem), Arrangement.spacedBy(LogreTheme.spacing.xs)) {
+        SectionHeading(label)
+        FormProblem(problem)
+    }
+    val rows =
+        options.map<_, @Composable () -> Unit> { option ->
+            { DescribedRow(option, option.value == chosen) { onChoose(option.value) } }
+        }
+    RowCard(*rows.toTypedArray(), modifier = Modifier.selectableGroup())
+}
+
+@Composable
+private fun DescribedRow(
+    option: Described<*>,
+    isChosen: Boolean,
+    onChoose: () -> Unit,
+) = Row(
+    Modifier
+        .fillMaxWidth()
+        .ignoresTapsWhenKeyboardMoves()
+        .selectable(isChosen, role = Role.RadioButton, onClick = onChoose)
+        .padding(horizontal = LogreTheme.spacing.l, vertical = LogreTheme.spacing.m),
+    horizontalArrangement = Arrangement.spacedBy(LogreTheme.spacing.m),
+) {
+    RadioButton(isChosen, onClick = null)
+    Column {
+        Text(option.title, style = MaterialTheme.typography.titleMedium)
+        Text(option.text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** With ordinary text, the room to touch a chip already keeps the rows apart. */

@@ -55,6 +55,15 @@ class PlaceTest {
     }
 
     @Test
+    fun `the body check is a page in the dog`() {
+        val body = dog.openBody()
+        assertEquals(Page.BODY, body.page)
+        assertEquals(dog, body.back())
+        assertEquals(dog, body.choose(Part.DOG))
+        assertEquals(body, body.choose(Part.TODAY).choose(Part.DOG))
+    }
+
+    @Test
     fun `back past the household does not close the food`() {
         val food = dog.openFood()
         assertEquals(

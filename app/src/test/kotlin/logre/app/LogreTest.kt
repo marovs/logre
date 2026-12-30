@@ -44,6 +44,8 @@ import logre.app.data.NotNotedException
 import logre.app.data.SavedHousehold
 import logre.app.data.Session
 import logre.app.data.Unsaved
+import logre.app.dog.BodyState
+import logre.app.dog.BodyViewModel
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
@@ -97,11 +99,12 @@ class LogreTest {
     private val meals = FakeMeals()
     private val events = FakeEvents(clock)
     private val members = FakeMembers()
-    private var saved = List(4) { SavedStateHandle() }
+    private var saved = List(5) { SavedStateHandle() }
     private lateinit var today: TodayViewModel
     private lateinit var dogs: DogViewModel
     private lateinit var food: FoodViewModel
     private lateinit var household: HouseholdViewModel
+    private lateinit var body: BodyViewModel
     private val screen by lazy { StateRestorationTester(compose) }
 
     private fun start() {
@@ -111,6 +114,7 @@ class LogreTest {
         dogs = DogViewModel(sessions, stored, contacts, clock, saved[1])
         food = FoodViewModel(sessions, stored, contacts, clock, saved[2])
         household = HouseholdViewModel(sessions, members, contacts, clock, saved[3])
+        body = BodyViewModel(sessions, stored, FakeBodyChecks(clock), contacts, clock, saved[4])
     }
 
     @Before
@@ -119,7 +123,7 @@ class LogreTest {
     private fun show() {
         val present = SavedHousehold.Present(session, joinedAt = 1)
         screen.setContent {
-            LogreTheme { Logre(present, logs, {}, "home", today, dogs, food, household) }
+            LogreTheme { Logre(present, logs, {}, "home", today, dogs, food, body, household) }
         }
         waitFor { shownToday() != null }
     }
@@ -295,6 +299,23 @@ class LogreTest {
     }
 
     @Test
+    fun theBodyCheckIsAboutTheDogItWasOpenedFor() {
+        stored.records.value += fedPuppy("Bea", day)
+        show()
+        choose(Part.DOG)
+        tap("Bea")
+        waitFor { shownDog()?.dog?.name == "Bea" }
+        tap(text(R.string.body_check))
+        waitFor { (body.state.value as? BodyState.Ready)?.record?.dog?.name == "Bea" }
+        tap(text(R.string.check_body))
+        compose.onNodeWithText(text(R.string.body_check_of, "Bea")).assertExists()
+        back()
+        back()
+        assertIsOn(Part.DOG)
+        assertEquals("Bea", shownDog()?.dog?.name)
+    }
+
+    @Test
     fun theSameDogIsShownInEveryPart() {
         stored.records.value += fedPuppy("Bea", day)
         show()
@@ -364,6 +385,11 @@ class LogreTest {
         tap(text(R.string.weight_and_growth))
         assertHiddenWhile({ dogs.startEditing("Ada", reviewsAdultWeight = true) }, ::back)
         assertWeightsAreShown()
+        back()
+        tap(text(R.string.body_check))
+        waitFor { (body.state.value as? BodyState.Ready)?.checks != null }
+        assertHiddenWhile({ body.open("Ada") }, ::back)
+        compose.onNodeWithText(text(R.string.body_scale)).assertExists()
         back()
         tap(text(R.string.food_and_meals))
         waitFor { shownFood() != null }
@@ -799,7 +825,7 @@ class LogreTest {
         sessions.fails = AccessLostException()
         val present = SavedHousehold.Present(session, joinedAt = 1)
         screen.setContent {
-            LogreTheme { Logre(present, logs, {}, "home", today, dogs, food, household) }
+            LogreTheme { Logre(present, logs, {}, "home", today, dogs, food, body, household) }
         }
         waitFor { today.state.value == TodayState.AccessLost }
         compose.waitForIdle()

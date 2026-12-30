@@ -355,6 +355,16 @@ private fun FieldsSheet() =
         Choice(given, options, 0, {}, isEnabled = false)
         val meals = listOf(R.string.breakfast, R.string.lunch, R.string.dinner, R.string.supper, R.string.other_meal)
         Choice(stringResource(R.string.sample_meal), meals.map { it to stringResource(it) }, R.string.lunch, {})
+        val scores = listOf(4 to R.string.body_4, 5 to R.string.body_5)
+        val described = scores.map { (score, text) -> Described(score, "$score", stringResource(text)) }
+        DescribedChoice(stringResource(R.string.which_fits), described, 5, {})
+        DescribedChoice(
+            stringResource(R.string.which_fits),
+            described,
+            null,
+            {},
+            problem = stringResource(R.string.which_fits_problem),
+        )
         Confirmation(stringResource(R.string.sample_sure), true) {}
         Confirmation(stringResource(R.string.sample_sure), false) {}
     }

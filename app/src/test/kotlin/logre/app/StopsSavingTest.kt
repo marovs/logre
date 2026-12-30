@@ -19,6 +19,8 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.data.Session
+import logre.app.dog.BodyForm
+import logre.app.dog.BodyFormScreen
 import logre.app.food.AmountForm
 import logre.app.food.ChangeDaysForm
 import logre.app.food.FoodFields
@@ -342,6 +344,16 @@ class StopsSavingTest {
         tapSave()
         compose.onNodeWithText(text(R.string.log_anyway)).assertIsDisplayed()
         assertSeen(R.string.already_logged)
+    }
+
+    @Test
+    fun aBodyCheckWithoutAScore() {
+        val form = BodyForm(session, "Ada", today, "id")
+        show { BodyFormScreen(form, ada, today, { saves++ }, {}, {}) }
+        field(R.string.note)
+        tapSave()
+        assertSeen(R.string.which_fits_problem)
+        assertEquals(0, saves)
     }
 
     @Test
