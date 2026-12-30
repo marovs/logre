@@ -12,6 +12,7 @@ import logre.domain.dog.Growth
 import logre.domain.dog.LifeStage
 import logre.domain.dog.MealSlots
 import logre.domain.dog.SettingValue
+import logre.domain.dog.TreatShare
 import logre.domain.dog.growthAt
 import logre.domain.dog.question
 import logre.domain.dryAndWet
@@ -501,6 +502,96 @@ class AppetiteTest {
                 assertNull(poor.proposed, "$what, $later days later")
                 assertTrue(NoLessFood.FOOD_CHANGED_LATELY in poor.reasons)
             }
+        }
+    }
+
+    private fun DogRecord.sets(
+        percent: Int,
+        daysAgo: Long,
+        undoneDaysAgo: Long? = null,
+    ): DogRecord {
+        val undone = undoneDaysAgo?.let(::nineOClock)
+        return copy(settings = settings + setting(TreatShare(percent), nineOClock(daysAgo), deletedAt = undone))
+    }
+
+    /** What the dog left on the days before the share was changed was measured against the meals it had then. */
+    @Test
+    fun `no change of what is set aside for treats makes the advice about the vet go away`() {
+        val half = days(1, 2, 3, 4, 5, percent = 50)
+        val changes =
+            (0L..5L).map { puppy.sets(1, it) } + (0L..3L).map { puppy.sets(20, 4, undoneDaysAgo = it) } +
+                puppy.sets(20, 3).sets(0, 1)
+        for (dog in changes) {
+            val poor = assertNotNull(dog.poorAppetite(half, today))
+            assertEquals(5 to 50, poor.poorDays to poor.leftPercent)
+            assertNull(poor.proposed)
+            assertEquals(NoLessFood.TOO_MUCH_LEFT, poor.reasons.first())
+        }
+    }
+
+    @Test
+    fun `leftovers are measured against the meals of that day, whichever way the share was changed`() {
+        for ((then, now) in listOf(0 to 20, 20 to 0, 0 to 50, 50 to 0)) {
+            val before = puppy.sets(then, daysAgo = 30)
+            val after = before.sets(now, daysAgo = 0)
+            for (eaten in listOf(50, 75, 85)) {
+                val poor = assertNotNull(after.poorAppetite(days(1, 2, 3, 4, 5, percent = eaten, dog = before), today))
+                assertEquals(100 - eaten, poor.leftPercent, "$then to $now")
+                assertNull(poor.proposed)
+                assertTrue(NoLessFood.TREATS_CHANGED_LATELY in poor.reasons)
+            }
+            assertNull(after.poorAppetite(days(1, 2, 3, 4, 5, percent = 95, dog = before), today), "$then to $now")
+        }
+    }
+
+    @Test
+    fun `less food is suggested again when all the counted days had the share that applies now`() {
+        val before = puppy.sets(0, daysAgo = 30)
+        for (daysAgo in 0L..6L) {
+            val after = before.sets(10, daysAgo)
+            val logged =
+                (1L..5L).flatMap { day(it, 85, 85, 85, dog = if (it < daysAgo) after else before) }
+            val poor = assertNotNull(after.poorAppetite(logged, today))
+            assertEquals(if (daysAgo == 6L) emptySet() else setOf(NoLessFood.TREATS_CHANGED_LATELY), poor.reasons)
+            assertEquals(if (daysAgo == 6L) Amount.Calculated(-15) else null, poor.proposed)
+        }
+    }
+
+    @Test
+    fun `exactly thirty percent less may be suggested whatever the dog weighs`() {
+        for (grams in 3_400..3_900 step 7) {
+            val dog = puppy.copy(weights = listOf(weight(grams, dayOld(84))))
+            val poor = assertNotNull(dog.poorAppetite(days(1, 2, 3, 4, 5, percent = 70, dog = dog), today))
+            assertEquals(emptySet(), poor.reasons, "$grams g")
+            assertEquals(Amount.Calculated(-30), poor.proposed, "$grams g")
+        }
+    }
+
+    /** The meals were logged with the share that applies now, although it was another one in between. */
+    @Test
+    fun `less food is suggested again only after three poor days since the share was saved`() {
+        val logged = days(1, 2, 3, 4, 5, percent = 85)
+        for (daysAgo in 0L..4L) {
+            for (dog in listOf(puppy.sets(20, 5, undoneDaysAgo = daysAgo), puppy.sets(0, daysAgo))) {
+                val poor = assertNotNull(dog.poorAppetite(logged, today))
+                assertEquals(if (daysAgo < 4) setOf(NoLessFood.TREATS_CHANGED_LATELY) else emptySet(), poor.reasons)
+            }
+        }
+    }
+
+    @Test
+    fun `less food is never suggested when the meals would be far below the estimate after the share for treats`() {
+        fun poor(
+            share: Int,
+            eaten: Int,
+        ) = wide(TreatShare(share)).let {
+            assertNotNull(it.poorAppetite(days(1, 2, 3, 4, 5, percent = eaten, dog = it), today))
+        }
+        assertEquals(Amount.Calculated(-10), poor(share = 20, eaten = 90).proposed)
+        assertEquals(Amount.Calculated(-30), poor(share = 0, eaten = 70).proposed)
+        for ((share, eaten) in listOf(50 to 85, 30 to 90, 20 to 85)) {
+            assertEquals(setOf(NoLessFood.AT_THE_LIMIT), poor(share, eaten).reasons)
+            assertNull(poor(share, eaten).proposed)
         }
     }
 }

@@ -386,7 +386,7 @@
     <string name="no_less_new_weight">Hunden må veies på nytt først.</string>
     <string name="no_less_nothing_to_compare">Appen kan ikke beregne hvor mye hunden trenger nå, og har derfor ingenting å sammenligne en lavere mengde med.</string>
     <string name="no_less_far_above">Mengden er allerede langt over den beregnede. Sjekk den under Fôr og måltider.</string>
-    <string name="no_less_limit">En lavere mengde ville vært for langt unna den beregnede, eller for liten til å deles på måltidene.</string>
+    <string name="no_less_limit">Med en lavere mengde ville måltidene blitt for langt under den beregnede, eller for små til å deles opp.</string>
     <string name="use_proposal">Bytt til denne mengden</string>
     <string name="keep_amount">Behold mengden</string>
     <string name="has_turned_one">%1$s har fylt ett år</string>
@@ -595,6 +595,7 @@
     <string name="shares_change_goes_on">Fôrbyttet fra %1$s til %2$s fortsetter innenfor andelen til %1$s.</string>
     <string name="shares_change_ends">Fôrbyttet fra %1$s til %2$s avsluttes når dere lagrer.</string>
     <string name="food_is_coming">Kommer med fôrbyttet</string>
+    <string name="no_less_treats_changed">Det som er satt av til godbiter, er endret nylig.</string>
     <string name="no_less_food_changed">Fôret eller planen for det er endret nylig.</string>
     <plurals name="days">
         <item quantity="one">%1$d dag</item>
@@ -669,6 +670,7 @@
     <string name="treats_of_share" tools:ignore="PluralsCandidate">%1$d av %2$d kcal i dag</string>
     <string name="treats_over" tools:ignore="PluralsCandidate">%1$d kcal i dag, %2$d mer enn dere har satt av</string>
     <string name="no_treats">Ingen i dag</string>
+    <string name="treat_ahead">En godbit er logget til %1$s, og det er ikke ennå. Sjekk tidspunktet og klokken på denne telefonen.</string>
     <string name="treats_refused">Godbitene kan ikke leses akkurat nå</string>
     <string name="treats_not_read">Dagens godbiter er ikke kjent ennå</string>
     <string name="others_may_have_given">Andre kan ha gitt godbiter.</string>

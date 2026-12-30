@@ -63,12 +63,17 @@ fun AmountDraft.problem(
     val amount = amount() ?: return AmountProblem.NUMBER
     val plan = record.with(amount).plan(today)
     return when {
-        plan is DayPlan.NotCalculated && NotCalculatedReason.TOO_LITTLE_FOOD in plan.reasons ->
-            AmountProblem.TOO_LITTLE_FOOD
+        record.with(amount).hasTooLittleFood(today) -> AmountProblem.TOO_LITTLE_FOOD
         confirmation != confirmation(plan.estimate) && amount.isUnusual(plan.estimate) -> AmountProblem.UNUSUAL
         else -> null
     }
 }
+
+/** Tomorrow too, because that is when new meals begin. */
+internal fun DogRecord.hasTooLittleFood(today: LocalDate): Boolean =
+    listOf(today, today.plusDays(1)).any { date ->
+        (plan(date) as? DayPlan.NotCalculated)?.reasons.orEmpty().contains(NotCalculatedReason.TOO_LITTLE_FOOD)
+    }
 
 fun AmountDraft.check(
     record: DogRecord,

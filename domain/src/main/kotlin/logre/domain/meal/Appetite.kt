@@ -1,11 +1,11 @@
 package logre.domain.meal
 
-import logre.domain.dog.AdultWeight
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.LifeStage
-import logre.domain.dog.MealSlots
+import logre.domain.dog.SettingValue
+import logre.domain.dog.TreatShare
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.amountInForce
@@ -17,7 +17,6 @@ import logre.domain.food.Estimate
 import logre.domain.food.ServedFood
 import logre.domain.food.isCorrected
 import logre.domain.food.isUnusual
-import logre.domain.food.served
 import logre.domain.food.sharesChangedOn
 import logre.domain.food.with
 import java.io.Serializable
@@ -58,6 +57,7 @@ enum class NoLessFood {
     FAR_ABOVE,
     AT_THE_LIMIT,
     FOOD_CHANGED_LATELY,
+    TREATS_CHANGED_LATELY,
 }
 
 private fun Double.toPercent() = (this * 100).roundToInt()
@@ -82,16 +82,25 @@ fun DogRecord.poorAppetite(
     val poor = poorOn.values
     if (poor.size < FEWEST_POOR_DAYS || left.values.average().toPercent() < CLEARLY_LESS_PERCENT) return null
     val less = amount.times(1 - left.values.average())
-    val mixSavedOn = settings.filter { it.value is FoodMix }.maxOfOrNull { it.updatedAt }?.let { dateOf(it) }
+
+    fun hasFewSince(isKind: (SettingValue) -> Boolean): Boolean {
+        val savedOn = settings.filter { isKind(it.value) }.maxOfOrNull { it.updatedAt }?.let { dateOf(it) }
+        return poorOn.keys.count { savedOn == null || it > savedOn } < FEWEST_POOR_DAYS
+    }
+    val sharesThen =
+        logged.filter { it.key.date in left }.flatMap { meal -> meal.entries.mapNotNull { it.planned?.treatPercent } }
     val reasons =
         buildSet {
             val isTooMuch = poor.average().toPercent() > TOO_MUCH_LESS_PERCENT
             if (isTooMuch) add(NoLessFood.TOO_MUCH_LEFT)
             if (
                 (0..APPETITE_DAYS).any { sharesChangedOn(today.minusDays(it)) } ||
-                poorOn.keys.count { mixSavedOn == null || it > mixSavedOn } < FEWEST_POOR_DAYS
+                hasFewSince { it is FoodMix }
             ) {
                 add(NoLessFood.FOOD_CHANGED_LATELY)
+            }
+            if (sharesThen.any { it != treatShare.percent } || hasFewSince { it is TreatShare }) {
+                add(NoLessFood.TREATS_CHANGED_LATELY)
             }
             addAll(weightReasons(plan, today))
             val estimate = plan.estimate
@@ -100,7 +109,7 @@ fun DogRecord.poorAppetite(
                 isTooMuch -> Unit
                 less != null && less.isUnusual(estimate) && less.kcal(estimate.kcal) > estimate.kcal ->
                     add(NoLessFood.FAR_ABOVE)
-                less == null || less.isUnusual(estimate) || with(less).plan(today) !is DayPlan.Calculated ->
+                less == null || less.isUnusual(estimate) || with(less).leavesTooSmallMeals(estimate, today) ->
                     add(NoLessFood.AT_THE_LIMIT)
             }
         }
@@ -114,16 +123,27 @@ fun DogRecord.poorAppetite(
     )
 }
 
+/** What is set aside for treats is taken from the meals, so they can be far below the estimate although the amount isn't. */
+private fun DogRecord.leavesTooSmallMeals(
+    estimate: Estimate.Calculated,
+    today: LocalDate,
+): Boolean {
+    val plan = plan(today) as? DayPlan.Calculated ?: return true
+    val least = estimate.kcal * (100 - TOO_MUCH_LESS_PERCENT) / 100
+    return plan.dailyKcal - plan.treatKcal < least
+}
+
 private fun DogRecord.dateOf(moment: Instant) = moment.atZone(householdZone).toLocalDate()
 
 /**
  * When a person last changed how much food there is. A weight isn't counted, because it is no choice. Nor are the shares
- * of the foods, because a dog that leaves its food during a food change must still give the advice about the vet.
+ * of the foods and of treats, because a dog that leaves its food after they are changed must still give the advice about
+ * the vet.
  */
 private fun DogRecord.planChangedAt(today: LocalDate): Instant? {
     val choices =
         settings
-            .filter { it.value !is AdultWeight && it.value !is MealSlots && it.value !is FoodMix }
+            .filter { it.value is Amount || it.value is LifeStage }
             .map { it.updatedAt }
     val inUse = foodMix?.percentPerFood(today)?.keys.orEmpty()
     return (choices + foods.filter { it.id in inUse && it.isCorrected }.map { it.updatedAt }).maxOrNull()
@@ -133,7 +153,7 @@ private fun DogRecord.planChangedAt(today: LocalDate): Instant? {
  * How much of the day's food was left, from 0 to 1. A meal that nobody knows about counts as eaten, and so does the
  * whole day when the dog may have been fed twice. Null when nothing is known about the day.
  */
-private fun DogRecord.leftOn(
+private fun leftOn(
     meals: List<Meal>,
     plan: DayPlan.Calculated,
 ): Double? {
@@ -144,7 +164,7 @@ private fun DogRecord.leftOn(
 }
 
 /** Null when the amounts aren't known, or when the plan was so different that it says nothing about today's. */
-private fun DogRecord.leftOf(
+private fun leftOf(
     log: MealStatus.Logged,
     plan: DayPlan.Calculated,
 ): Double? {
@@ -155,9 +175,12 @@ private fun DogRecord.leftOf(
     val given = entry.foods.kcal()
     if (planned <= 0 || given <= 0) return null
     val eaten = log.eatenPercent?.let { given * it / 100 } ?: given
-    val foodThatDay = then.dailyKcal * served(plan.foods).kcal() / plan.dailyKcal
+    val foodThatDay = then.dailyKcal * (100 - then.treatPercent) / 100.0
     return (minOf(planned, given) - eaten).coerceAtLeast(0.0) / foodThatDay
 }
+
+/** Set aside when the meal was logged. */
+private val PlannedServing.treatPercent get() = settings.filterIsInstance<TreatShare>().firstOrNull()?.percent ?: 0
 
 private fun List<ServedFood>.kcal() = sumOf { it.grams * it.kcalPerKg / 1000.0 }
 

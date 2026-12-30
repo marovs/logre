@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
@@ -126,6 +127,29 @@ class TreatScreenTest {
         assertSays("Last known: 45 kcal today", events(ShownEvents(listOf(chew), isRead = false).at(now)))
         val unreadable = events(ShownEvents(listOf(chew), incomplete = true).at(now))
         assertSays("Last known: 45 kcal today. " + text(R.string.event_unreadable), unreadable)
+    }
+
+    /** Bo's phone may be fast, and then the treat is given already although it is logged for tomorrow. */
+    @Test
+    fun aTreatForATimeThatHasNotComeMakesTheSumUncertain() {
+        show()
+        val tomorrow = chew.copy(startedAt = Instant.parse("2026-12-29T00:30:00Z"))
+        state = ready(tomorrow, record = setAside)
+        val button = hasText(text(R.string.treats)) and hasText("Last known: 0 of 50 kcal today", substring = true)
+        compose.onNode(button and hasText("hasn't come yet", substring = true)).assertExists()
+        val later = "Last known: 45 of 50 kcal today. " + text(R.string.treat_ahead, "6:00\u202FPM")
+        assertSays(later, ready(chew.copy(startedAt = Instant.parse("2026-12-28T18:00:00Z")), record = setAside))
+        assertSays("45 of 50 kcal today", ready(chew.copy(startedAt = now.plusSeconds(300)), record = setAside))
+    }
+
+    @Test
+    fun theDayThatWasChosenIsStillShownAfterMidnight() {
+        form = form(chew)
+        show()
+        compose.onNode(hasText("Dec 26")).performScrollTo().performClick()
+        state = Samples.ready(puppy, today.plusDays(2)) { copy(events = ShownEvents(listOf(chew)).at(now)) }
+        compose.onNode(hasText("Dec 26") and isSelected()).assertExists()
+        compose.onNode(hasText("Dec 28")).assertExists()
     }
 
     @Test

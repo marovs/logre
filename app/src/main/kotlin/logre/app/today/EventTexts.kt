@@ -21,7 +21,8 @@ internal fun treatStatus(
     val events = shown.events
     val treats = events.stored.treatsOf(shown.date, state.session.timeZone, shown.plan)
     val (given, setAside) = treats
-    val isCertain = state.current && events.isRead && !events.incomplete
+    val ahead = events.treatAhead
+    val isCertain = state.current && events.isRead && !events.incomplete && ahead == null
     val known =
         when {
             !events.isRead && given == 0 ->
@@ -40,6 +41,7 @@ internal fun treatStatus(
         }
     val warning =
         when {
+            ahead != null -> stringResource(R.string.treat_ahead, onDay(state, shown, ahead))
             events.incomplete && events.isRead -> stringResource(R.string.event_unreadable)
             state.contact is Contact.NotUpToDate -> stringResource(R.string.others_may_have_given)
             else -> null

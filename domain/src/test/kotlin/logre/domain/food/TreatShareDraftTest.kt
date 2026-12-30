@@ -2,8 +2,12 @@ package logre.domain.food
 
 import logre.domain.born
 import logre.domain.dog.Amount
+import logre.domain.dog.MealSlots
 import logre.domain.dog.TreatShare
 import logre.domain.fedPuppy
+import logre.domain.oslo
+import logre.domain.setting
+import logre.domain.slot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -40,6 +44,34 @@ class TreatShareDraftTest {
         val draft = TreatShareDraft("50", confirmed = 50)
         assertEquals(TreatShareProblem.TOO_LITTLE_FOOD, draft.problem(tiny, today))
         assertNull(draft.check(tiny, today))
+    }
+
+    /** New meals begin tomorrow, and one of them is much smaller than those of today. */
+    private val withSmallMealTomorrow =
+        puppy.copy(
+            settings =
+                puppy.settings +
+                    setting(
+                        MealSlots(listOf(slot("a", 90), slot("b", 5), slot("c", 5))),
+                        today.atTime(8, 0).atZone(oslo).toInstant(),
+                    ),
+        )
+
+    @Test
+    fun `a share or an amount that leaves a meal without food tomorrow is refused today`() {
+        val tomorrow = today.plusDays(1)
+        val least =
+            (1..1_000).first { withSmallMealTomorrow.with(Amount.Pinned(it)).plan(tomorrow) is DayPlan.Calculated }
+        val dog = withSmallMealTomorrow.with(Amount.Pinned(least))
+        val half = TreatShareDraft("50", confirmed = 50)
+        assertIs<DayPlan.Calculated>(dog.with(TreatShare(50)).plan(today))
+        assertEquals(TreatShareProblem.TOO_LITTLE_FOOD, half.problem(dog, today))
+        assertNull(half.problem(puppy.with(Amount.Pinned(least)), today))
+
+        val less = AmountDraft(AmountKind.PINNED, "${least - 1}")
+        assertIs<DayPlan.Calculated>(dog.with(Amount.Pinned(least - 1)).plan(today))
+        assertEquals(AmountProblem.TOO_LITTLE_FOOD, less.problem(dog, today))
+        assertEquals(AmountProblem.UNUSUAL, less.problem(puppy, today))
     }
 
     @Test

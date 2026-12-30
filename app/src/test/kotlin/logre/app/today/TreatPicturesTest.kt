@@ -109,6 +109,7 @@ internal class TreatPicturesTest(
                 list("none", Samples.ready(ada, today)),
                 list("more", ready(more)),
                 list("offline", ready(treats).copy(contact = old)),
+                list("ahead", ready(treats + Samples.treat("ahead", now.plusSeconds(7_200)))),
                 page("new", form()),
                 page("food", form(treats[1])),
                 page("changed", form(treats[0]), ready(listOf(changed) + treats.drop(1))),

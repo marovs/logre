@@ -34,7 +34,7 @@ internal fun ColumnScope.EventNews(
     Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
 }
 
-/** The days that Today shows, and the one that the event already has. */
+/** The days that Today shows, the one that the event already has, and the chosen one, also after midnight. */
 @Composable
 internal fun DayChoice(
     chosen: LocalDate,
@@ -42,7 +42,7 @@ internal fun DayChoice(
     today: LocalDate,
     onChoose: (LocalDate) -> Unit,
 ) {
-    val days = (0 until EVENT_DAYS).map { today.minusDays(it) } + before
+    val days = (0 until EVENT_DAYS).map { today.minusDays(it) } + before + chosen
     Choice(
         stringResource(R.string.trip_day),
         days.distinct().map { date ->

@@ -101,4 +101,16 @@ class TreatsTest {
         assertEquals("a", both.treats().single().id)
         assertEquals("b", both.trips().single().id)
     }
+
+    @Test
+    fun `a treat for a time that hasn't come is told about, whatever day it is for`() {
+        val now = at("23:30")
+        val tomorrow = treat("tomorrow", now.plusSeconds(3_600))
+        val later = treat("later", now.plusSeconds(301))
+        val almost = treat("almost", now.plusSeconds(300))
+        assertEquals("tomorrow", listOf(later, tomorrow, almost).ahead(now)?.id)
+        assertEquals("later", listOf(later, almost).ahead(now)?.id)
+        assertNull(listOf(almost, treat("undone", now.plusSeconds(3_600), deleted = true)).ahead(now))
+        assertNull(listOf(tomorrow).ahead(tomorrow.startedAt))
+    }
 }

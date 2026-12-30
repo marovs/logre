@@ -29,10 +29,8 @@ fun TreatShareDraft.problem(
     today: LocalDate,
 ): TreatShareProblem? {
     val share = share() ?: return TreatShareProblem.NUMBER
-    val plan = record.with(share).plan(today)
     return when {
-        plan is DayPlan.NotCalculated && NotCalculatedReason.TOO_LITTLE_FOOD in plan.reasons ->
-            TreatShareProblem.TOO_LITTLE_FOOD
+        record.with(share).hasTooLittleFood(today) -> TreatShareProblem.TOO_LITTLE_FOOD
         share.percent > USUAL_TREAT_PERCENT && confirmed != share.percent -> TreatShareProblem.LARGE
         else -> null
     }

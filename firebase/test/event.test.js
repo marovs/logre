@@ -126,7 +126,7 @@ test("treats with invalid fields are refused, also as corrections", async () => 
     ...each({ name: ["", "x".repeat(81), 1, null], kcal: [-1, 5001, 4.5, "45", null], pee: true }),
     { foodId: "dry" },
     { grams: 12 },
-    ...each({ foodId: ["", 1], grams: [0, 1001, 1.5, "12"] }).map((change) => ({ ...food, ...change })),
+    ...each({ foodId: ["", 1, "x".repeat(101)], grams: [0, 1001, 1.5, "12"] }).map((change) => ({ ...food, ...change })),
   ];
   for (const details of bad) await assertFails(give("ann", details));
   await assertFails(setDoc(doc(as("ann"), TREAT), { ...treat("ann"), type: "toilet" }));

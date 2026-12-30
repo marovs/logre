@@ -388,7 +388,7 @@
     <string name="no_less_new_weight">The dog must be weighed again first.</string>
     <string name="no_less_nothing_to_compare">The app can\'t calculate how much this dog needs now, so it has nothing to compare a lower amount with.</string>
     <string name="no_less_far_above">The amount is already far above the calculated one. Check it under Food and meals.</string>
-    <string name="no_less_limit">A lower amount would be too far from the calculated one, or too small to divide between the meals.</string>
+    <string name="no_less_limit">With a lower amount, the meals would be too far below the calculated one, or too small to divide.</string>
     <string name="use_proposal">Change to this amount</string>
     <string name="keep_amount">Keep the amount</string>
     <string name="has_turned_one">%1$s has turned one</string>
@@ -597,6 +597,7 @@
     <string name="shares_change_goes_on">The food change from %1$s to %2$s goes on within the share of %1$s.</string>
     <string name="shares_change_ends">The food change from %1$s to %2$s ends when you save.</string>
     <string name="food_is_coming">Comes with the food change</string>
+    <string name="no_less_treats_changed">What is set aside for treats has been changed lately.</string>
     <string name="no_less_food_changed">The food, or the plan for changing it, has been changed lately.</string>
     <plurals name="days">
         <item quantity="one">%1$d day</item>
@@ -671,6 +672,7 @@
     <string name="treats_of_share" tools:ignore="PluralsCandidate">%1$d of %2$d kcal today</string>
     <string name="treats_over" tools:ignore="PluralsCandidate">%1$d kcal today, %2$d more than you set aside</string>
     <string name="no_treats">None today</string>
+    <string name="treat_ahead">A treat is logged for %1$s, which hasn\'t come yet. Check that time, and the clock on this phone.</string>
     <string name="treats_refused">The treats can\'t be read right now</string>
     <string name="treats_not_read">Today\'s treats aren\'t known yet</string>
     <string name="others_may_have_given">Others may have given treats.</string>

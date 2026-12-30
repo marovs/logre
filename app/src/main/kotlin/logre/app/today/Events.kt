@@ -15,6 +15,7 @@ import logre.domain.event.Event
 import logre.domain.event.EventToLog
 import logre.domain.event.LastTrip
 import logre.domain.event.Stool
+import logre.domain.event.ahead
 import logre.domain.event.comparedWith
 import logre.domain.event.lastTrip
 import logre.domain.event.recent
@@ -39,6 +40,8 @@ data class ShownEvents(
     val trips: List<Event> = emptyList(),
     val treats: List<Event> = emptyList(),
     val lastTrip: LastTrip = LastTrip(),
+    /** Logged for a time that hasn't come. It may have been given already, by somebody whose clock is ahead. */
+    val treatAhead: Event? = null,
     /** Without it, [stored] is only what was on the screen before. */
     val isRead: Boolean = true,
     val incomplete: Boolean = false,
@@ -63,6 +66,7 @@ internal fun ShownEvents.at(now: Instant) =
         trips = stored.trips().recent(now),
         treats = stored.treats().recent(now),
         lastTrip = stored.trips().lastTrip(now),
+        treatAhead = stored.treats().ahead(now),
     )
 
 /** The sheet, and the page for what isn't in it. */
