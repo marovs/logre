@@ -30,16 +30,16 @@ import logre.domain.event.Sleep
 import logre.domain.event.SpanDraft
 import logre.domain.event.SpanField
 import logre.domain.event.check
-import logre.domain.event.isOpenNap
 import logre.domain.event.length
-import logre.domain.event.napsToEnd
 import logre.domain.event.problems
+import logre.domain.event.sleepNow
 import logre.domain.event.suggestedEndDate
 import logre.domain.event.toSpanDraft
 
 /**
  * One tap starts a nap or ends one. Each open nap has a button of its own, because nothing tells whether two are the
- * same. One that somebody else ends meanwhile keeps its place, so that no other button comes under the finger.
+ * same. For one that may have ended long ago it opens the page, where the person says when. One that somebody else ends
+ * meanwhile keeps its place, so that no other button comes under the finger.
  */
 @Composable
 internal fun NapSheet(
@@ -49,22 +49,28 @@ internal fun NapSheet(
     actions: NapActions,
 ) = key(form.event.id) {
     val events = shown.events.expected
-    val toEnd = events.napsToEnd(actions.now()).map { it.id }
+    val sleep = events.sleepNow(actions.now())
+    val toEnd = sleep.open.map { it.id }
+    val asleep = sleep.asleep.map { it.event.id }
     val offered by rememberSaved { ArrayList(toEnd) }
     val naps = (offered + (toEnd - offered.toSet())).mapNotNull { id -> events.find { it.id == id } }
     BottomSheet(
         stringResource(R.string.sleep_for, form.dogName),
         actions::close,
-        Modifier.ignoresTapsForOthers(form.event.id to naps.map { it.id to it.isOpenNap }),
+        Modifier.ignoresTapsForOthers(form.event.id to naps.map { Triple(it.id, it.id in toEnd, it.id in asleep) }),
     ) {
         for (nap in naps) {
             val from = onDay(nap.startedAt, shown.date, state.session.timeZone)
             LogreButton(
-                if (nap.isOpenNap) stringResource(R.string.end_nap, from) else wholeEvent(state, shown, nap),
+                when (nap.id) {
+                    !in toEnd -> wholeEvent(state, shown, nap)
+                    in asleep -> stringResource(R.string.end_nap, from)
+                    else -> stringResource(R.string.say_when_nap_ended, from)
+                },
                 { actions.end(nap) },
                 Modifier.fillMaxWidth(),
                 ButtonKind.TONAL,
-                isEnabled = nap.isOpenNap,
+                isEnabled = nap.id in toEnd,
             )
         }
         LogreButton(stringResource(R.string.start_nap), actions::start, Modifier.fillMaxWidth(), ButtonKind.TONAL)

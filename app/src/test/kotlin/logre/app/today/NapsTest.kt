@@ -211,11 +211,13 @@ class NapsTest {
                 "anns",
                 viewModel
                     .shownEvents()
-                    .sleep.unsure
-                    ?.event
-                    ?.id,
+                    .sleep.doubted
+                    .single()
+                    .event
+                    .id,
             )
-            end(viewModel, anns)
+            viewModel.naps.undo("Ada", anns)
+            runCurrent()
             assertEquals(
                 0,
                 viewModel
@@ -240,18 +242,78 @@ class NapsTest {
                 "a",
                 viewModel
                     .shownEvents()
-                    .sleep.unsure
-                    ?.event
-                    ?.id,
+                    .sleep.doubted
+                    .single()
+                    .event
+                    .id,
             )
-            val draft = viewModel.openCorrection(nap)
-            assertEquals(today, draft.endDate)
-            viewModel.naps.save(
-                draft.copy(hasEnd = true, endDate = today.minusDays(1), endTime = LocalTime.of(17, 0)),
-            )
+            end(viewModel, nap)
+            val form = assertNotNull(viewModel.naps.form.value)
+            assertTrue(form.isPage)
+            val draft = form.event.toSpanDraft(null)
+            assertTrue(draft.hasEnd)
+            viewModel.naps.save(draft)
+            assertNotNull(viewModel.naps.form.value)
+            assertEquals(0, events.writes)
+            assertEquals(today.minusDays(1), draft.endDate)
+            viewModel.naps.save(draft.copy(endTime = LocalTime.of(17, 0)))
             runCurrent()
             assertEquals(Instant.parse("2026-12-27T16:00:00Z"), stored().single().endedAt)
             assertFalse(viewModel.shownEvents().sleep.isAwake)
+        }
+
+    @Test
+    fun `with one nap that goes on and one forgotten, one tap ends only the first`() =
+        runTest {
+            val forgotten = Samples.nap("forgotten", clock.now.minus(Duration.ofHours(26)))
+            val new = Samples.nap("new", clock.now.minusSeconds(600))
+            for (nap in listOf(forgotten, new)) events.put("Ada", nap)
+            val viewModel = open()
+            assertEquals(listOf("new" to 10L), viewModel.asleep())
+            end(viewModel, forgotten)
+            assertEquals(
+                "forgotten",
+                viewModel.naps.form.value
+                    ?.event
+                    ?.id,
+            )
+            assertEquals(0, events.writes)
+            end(viewModel, new)
+            assertNull(viewModel.naps.form.value)
+            assertEquals(mapOf("forgotten" to null, "new" to clock.now), stored().associate { it.id to it.endedAt })
+        }
+
+    @Test
+    fun `a nap that stops being believed while the sheet is open isn't ended now`() =
+        runTest {
+            val nap = Samples.nap("a", clock.now.minus(Duration.ofMinutes(719)))
+            events.put("Ada", nap)
+            val viewModel = open()
+            viewModel.naps.open("Ada")
+            clock.now += Duration.ofMinutes(2)
+            viewModel.naps.end(nap)
+            runCurrent()
+            assertEquals(0, events.writes)
+            assertEquals(
+                true,
+                viewModel.naps.form.value
+                    ?.isPage,
+            )
+        }
+
+    @Test
+    fun `a correction of a forgotten nap doesn't suggest that it ended now`() =
+        runTest {
+            val nap = Samples.nap("a", clock.now.minus(Duration.ofHours(26)))
+            events.put("Ada", nap)
+            val viewModel = open()
+            val draft = viewModel.openCorrection(nap)
+            assertFalse(draft.hasEnd)
+            viewModel.naps.save(draft.copy(hasEnd = true))
+            assertEquals(0, events.writes)
+            viewModel.naps.save(draft.copy(note = "Sofa"))
+            runCurrent()
+            assertEquals("Sofa" to null, stored().single().run { note to endedAt })
         }
 
     @Test

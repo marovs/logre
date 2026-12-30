@@ -129,6 +129,18 @@ class SpanDraftTest {
     }
 
     @Test
+    fun `a nap that is asked when it ended can't be saved before somebody has said it`() {
+        val asked = EventToLog("id", stored, stored.startedAt, "ann", zone, end = stored.startedAt, asksForEnd = true)
+        val draft = asked.toSpanDraft(null)
+        assertTrue(draft.hasEnd)
+        assertEquals(setOf(SpanField.END), asked.problems(draft, now))
+        assertNull(asked.check(draft, now))
+        val said = draft.copy(endTime = LocalTime.of(14, 40))
+        assertEquals(now.at("14:40"), asked.check(said, now)?.endedAt)
+        assertEquals(stored, asked.check(draft.copy(hasEnd = false), now))
+    }
+
+    @Test
     fun `a time that hasn't come is refused, unless it was logged so`() {
         val draft = new.toSpanDraft(Sleep).copy(time = LocalTime.of(13, 0))
         assertEquals(setOf(SpanField.END_AHEAD), new.problems(draft.copy(endTime = LocalTime.of(23, 0)), now))

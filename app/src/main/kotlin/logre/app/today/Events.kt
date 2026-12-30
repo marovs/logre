@@ -160,12 +160,24 @@ abstract class Events(
     override fun correct(
         dogId: String,
         event: Event,
+    ) = correct(dogId, event, asksForEnd = false)
+
+    /** What the page suggests for an event without an end. */
+    protected open fun suggestedEnd(
+        day: ShownDay,
+        event: Event,
+    ): Instant = clock.instant()
+
+    protected fun correct(
+        dogId: String,
+        event: Event,
+        asksForEnd: Boolean,
     ) {
         val day = ready().day(dogId) ?: return
         val session = ready()?.session ?: return
         val shown = day.eventWith(event.id) ?: event
-        val end = shown.endedAt ?: clock.instant()
-        val correction = EventToLog(event.id, shown, shown.startedAt, session.uid, session.timeZone, end)
+        val end = shown.endedAt ?: suggestedEnd(day, shown)
+        val correction = EventToLog(event.id, shown, shown.startedAt, session.uid, session.timeZone, end, asksForEnd)
         opened.value =
             EventForm(session, dogId, day.record.dog.name, correction, under = day.events.under, isPage = true)
     }

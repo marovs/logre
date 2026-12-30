@@ -65,7 +65,13 @@ class SleepingTest {
     fun `when one of two open naps is ended, the other may be over too`() {
         val one = sleep(nap("ann", 60), nap("bo", 50, 5))
         assertEquals(emptyList(), one.asleep)
-        assertEquals("ann", one.unsure?.event?.id)
+        assertEquals(
+            "ann",
+            one.doubted
+                .firstOrNull()
+                ?.event
+                ?.id,
+        )
         assertNull(one.woke)
         assertEquals("bo", sleep(nap("ann", 60, deleted = true), nap("bo", 50, 5)).woke?.event?.id)
     }
@@ -82,7 +88,13 @@ class SleepingTest {
         assertEquals(listOf("night" to 719L), sleep(nap("night", 719)).asleep.told())
         val forgotten = sleep(nap("forgotten", 720))
         assertEquals(emptyList(), forgotten.asleep)
-        assertEquals("forgotten", forgotten.unsure?.event?.id)
+        assertEquals(
+            "forgotten",
+            forgotten.doubted
+                .firstOrNull()
+                ?.event
+                ?.id,
+        )
         assertEquals(listOf("new"), sleep(nap("forgotten", 2_880), nap("new", 10)).asleep.map { it.event.id })
     }
 
@@ -98,13 +110,27 @@ class SleepingTest {
     fun `anything logged after the nap began says that it may be over`() {
         val pee = Toilet(pee = true, poop = false)
         for (details in listOf(pee, Treat("Chew", 45), Exercise(ExerciseKind.WALK))) {
-            assertEquals("a", sleep(nap("a", 60), nap("later", 30, details = details)).unsure?.event?.id)
+            assertEquals(
+                "a",
+                sleep(nap("a", 60), nap("later", 30, details = details))
+                    .doubted
+                    .firstOrNull()
+                    ?.event
+                    ?.id,
+            )
             assertEquals(1, sleep(nap("a", 60), nap("earlier", 90, details = details)).asleep.size)
             assertEquals(1, sleep(nap("a", 60), nap("undone", 30, details = details, deleted = true)).asleep.size)
         }
         val asHeFellAsleep = nap("trip", 57, details = pee)
         assertEquals(1, sleep(nap("a", 60), asHeFellAsleep).asleep.size)
-        assertEquals("a", sleep(nap("a", 60), nap("walk", 90, 30, Exercise(ExerciseKind.WALK))).unsure?.event?.id)
+        assertEquals(
+            "a",
+            sleep(nap("a", 60), nap("walk", 90, 30, Exercise(ExerciseKind.WALK)))
+                .doubted
+                .firstOrNull()
+                ?.event
+                ?.id,
+        )
     }
 
     @Test
@@ -130,10 +156,15 @@ class SleepingTest {
     }
 
     @Test
-    fun `only a nap that has begun and isn't ended can be ended`() {
-        val naps =
-            listOf(nap("a", 60), nap("b", 50), nap("over", 90, 80), nap("undone", 40, deleted = true), nap("ahead", -6))
-        assertEquals(listOf("b", "a"), naps.napsToEnd(now).map { it.id })
+    fun `only a nap that has begun and isn't ended can be ended, and a doubted one never now`() {
+        val over = listOf(nap("over", 90, 80), nap("undone", 40, deleted = true), nap("ahead", -6))
+        val both = (over + nap("a", 60) + nap("b", 50)).sleepNow(now)
+        assertEquals(listOf("b", "a"), both.open.map { it.id })
+        assertEquals(emptyList(), both.doubted)
+        val one = sleep(nap("forgotten", 2_880), nap("new", 10), nap("night", 1_500, -90))
+        assertEquals(listOf("new", "forgotten"), one.open.map { it.id })
+        assertEquals(listOf("new" to 10L), one.asleep.told())
+        assertEquals(listOf("night", "forgotten"), one.doubted.map { it.event.id })
         assertEquals(now, nap("a", 60).ended(now).endedAt)
         assertEquals(ago(-3), nap("a", -3).ended(now).endedAt)
     }

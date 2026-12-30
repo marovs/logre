@@ -199,6 +199,21 @@ class SpanScreenTest {
     }
 
     @Test
+    fun aForgottenNapIsNeverOfferedToEndNow() {
+        napForm = form()
+        state = ready(nap, nap.copy(id = "old", startedAt = ago(2_880)))
+        show()
+        val from = text(R.string.name_and_day, "Dec 26", "2:00\u202FPM")
+        button(text(R.string.end_nap, from)).assertDoesNotExist()
+        button(text(R.string.say_when_nap_ended, from)).performScrollTo().performClick()
+        button(text(R.string.end_nap, "1:20\u202FPM")).assertExists()
+        assertEquals(listOf("end old"), calls)
+        state = ready(nap, Samples.walk("walk", ago(10)))
+        button(text(R.string.end_nap, "1:20\u202FPM")).assertDoesNotExist()
+        button(text(R.string.say_when_nap_ended, "1:20\u202FPM")).assertIsEnabled()
+    }
+
+    @Test
     fun aNapThatSomebodyElseEndsKeepsItsPlaceInTheSheet() {
         napForm = form()
         state = ready(nap)

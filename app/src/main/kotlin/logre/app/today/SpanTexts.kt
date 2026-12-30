@@ -1,11 +1,13 @@
 package logre.app.today
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.ui.lengthText
 import logre.app.ui.onDay
 import logre.domain.event.SleepNow
+import logre.domain.event.TimedEvent
 
 private val napWords =
     KnownWords(
@@ -42,28 +44,29 @@ private fun asleepOrAwake(
     sleep: SleepNow,
 ): String? {
     val zone = state.session.timeZone
-    val (asleep, unsure, woke) = sleep
+    val (asleep, doubted, woke) = sleep
     return when {
         asleep.size > 1 -> {
             val times = asleep.reversed().map { onDay(it.event.startedAt, shown.date, zone) }
             stringResource(R.string.asleep_in_several, asleep.size, times.joinToString())
         }
-        asleep.size == 1 -> {
-            val minutes = asleep.single().minutesAgo
-            if (minutes <
-                1
-            ) {
-                stringResource(R.string.asleep_now)
-            } else {
-                stringResource(R.string.asleep, lengthText(minutes))
-            }
-        }
-        unsure != null -> stringResource(R.string.nap_unsure, onDay(unsure.event.startedAt, shown.date, zone))
+        asleep.size == 1 -> sinceText(asleep.single(), R.string.asleep, R.string.asleep_now)
+        doubted.isNotEmpty() ->
+            stringResource(R.string.nap_unsure, onDay(doubted.first().event.startedAt, shown.date, zone))
         woke == null -> null
         !sleep.isAwake -> stringResource(R.string.last_nap, onDay(woke.event.lastMoment, shown.date, zone))
-        woke.minutesAgo < 1 -> stringResource(R.string.awake_now)
-        else -> stringResource(R.string.awake, lengthText(woke.minutesAgo))
+        else -> sinceText(woke, R.string.awake, R.string.awake_now)
     }
+}
+
+@Composable
+private fun sinceText(
+    nap: TimedEvent,
+    @StringRes since: Int,
+    @StringRes now: Int,
+): String {
+    val minutes = nap.minutesAgo
+    return if (minutes < 1) stringResource(now) else stringResource(since, lengthText(minutes))
 }
 
 /** Such as "1 h ago: walk, 40 min". Only as certain as what the phone has read. */

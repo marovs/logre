@@ -706,6 +706,7 @@
     <string name="not_ended">not ended</string>
     <string name="start_nap">Start a nap now</string>
     <string name="end_nap">End the nap from %1$s now</string>
+    <string name="say_when_nap_ended">Say when the nap from %1$s ended</string>
     <string name="asleep">Asleep for %1$s</string>
     <string name="asleep_now">Fell asleep just now</string>
     <string name="asleep_in_several" tools:ignore="PluralsCandidate">Asleep. %1$d naps have no end, from %2$s</string>

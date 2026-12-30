@@ -10,13 +10,18 @@ import logre.domain.event.begins
 import logre.domain.event.check
 import logre.domain.event.ended
 import logre.domain.event.isOpenNap
+import logre.domain.event.sleepNow
 import java.time.Clock
+import java.time.Instant
 
 interface NapActions : EventActions {
     /** One tap in the sheet. */
     fun start()
 
-    /** One tap in the sheet. Stores nothing when somebody has ended or undone the nap already. */
+    /**
+     * One tap in the sheet. Opens the page for a nap that the logs don't say goes on, because it may have ended long
+     * ago. Does nothing when somebody has ended or undone it already.
+     */
     fun end(nap: Event)
 
     fun openPage()
@@ -38,7 +43,26 @@ class Naps(
         add(form, form.event.begins(Sleep, clock.instant()))
     }
 
-    override fun end(nap: Event) = change(nap) { takeIf { it.isOpenNap }?.ended(clock.instant()) }
+    override fun end(nap: Event) {
+        val dogId = form.value?.dogId ?: return
+        val day = ready().day(dogId) ?: return
+        when {
+            day.doubts(nap) -> correct(dogId, nap, asksForEnd = true)
+            else -> change(nap) { takeIf { it.isOpenNap }?.ended(clock.instant()) }
+        }
+    }
+
+    /** The start for a nap that is doubted. It can't be saved, so the person must say when the nap ended. */
+    override fun suggestedEnd(
+        day: ShownDay,
+        event: Event,
+    ): Instant = if (day.doubts(event)) event.startedAt else super.suggestedEnd(day, event)
+
+    private fun ShownDay.doubts(nap: Event) =
+        events.expected
+            .sleepNow(clock.instant())
+            .doubted
+            .any { it.event.id == nap.id && it.event.isOpenNap }
 
     override fun openPage() = change { copy(isPage = true) }
 

@@ -39,7 +39,7 @@ fun EventToLog.toSpanDraft(details: EventDetails?): SpanDraft =
         details = before?.details ?: details,
         date = suggestedDate,
         time = suggestedTime,
-        hasEnd = if (before == null) details is Sleep else before.endedAt != null,
+        hasEnd = if (before == null) details is Sleep else asksForEnd || before.endedAt != null,
         endDate = suggestedEndDate,
         endTime = suggestedEndTime,
         doneBy = before?.doneBy ?: by,
@@ -83,7 +83,7 @@ fun EventToLog.problems(
         val end = endOf(draft)
         if (draft.details == null) add(SpanField.KIND)
         if (isAhead(draft, now)) add(SpanField.TIME)
-        if (end != null && (end < start || (end == start && before == null))) add(SpanField.END)
+        if (end != null && (end < start || (end == start && before?.endedAt == null))) add(SpanField.END)
         if (end != null && end > now && !isEndAsSuggested(draft)) add(SpanField.END_AHEAD)
         if (draft.isNoteTooLong) add(SpanField.NOTE)
     }

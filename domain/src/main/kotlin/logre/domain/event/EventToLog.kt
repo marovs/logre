@@ -21,6 +21,8 @@ data class EventToLog(
     val householdZone: ZoneId,
     /** The end that is suggested, or that was logged. Only for what can have one. */
     val end: Instant = before?.endedAt ?: at,
+    /** It is opened to say when a nap ended, so the end is there although nobody has given one. */
+    val asksForEnd: Boolean = false,
 ) : Serializable {
     val suggestedDate: LocalDate get() = at.atZone(householdZone).toLocalDate()
     val suggestedTime: LocalTime get() = at.atZone(householdZone).toLocalTime().truncatedTo(ChronoUnit.MINUTES)

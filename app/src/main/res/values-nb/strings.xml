@@ -704,6 +704,7 @@
     <string name="not_ended">ikke avsluttet</string>
     <string name="start_nap">Start en lur nå</string>
     <string name="end_nap">Avslutt luren fra %1$s nå</string>
+    <string name="say_when_nap_ended">Oppgi når luren fra %1$s sluttet</string>
     <string name="asleep">Sover, sovnet for %1$s siden</string>
     <string name="asleep_now">Sovnet akkurat nå</string>
     <string name="asleep_in_several" tools:ignore="PluralsCandidate">Sover. %1$d lurer er ikke avsluttet, fra %2$s</string>

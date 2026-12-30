@@ -124,6 +124,7 @@ internal class SpanPicturesTest(
         assertLookAndWorkAsDecided(
             listOf(
                 today("nap-sheet", ready(naps + nap + bos), nap = sheet),
+                today("nap-sheet-forgotten", ready(naps + nap.copy(startedAt = ago(2_000))), nap = sheet),
                 today("activity-sheet", ready(walks), exercise = sheet),
                 list("nap-asleep", ready(naps + nap)),
                 list("nap-awake", ready(naps)),
