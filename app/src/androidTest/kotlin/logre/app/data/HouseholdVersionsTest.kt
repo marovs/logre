@@ -63,6 +63,7 @@ class HouseholdVersionsTest {
         test {
             val old = bo.versions(boSettings, version = 0)
             val following = launch { old.follow(boSession) }
+            boSettings.data.first { 0L in it.asMap().values }
             assertEquals(false, old.isTooOld(boSession).first())
 
             val new = ann.versions(annSettings, version = 1)
@@ -84,7 +85,7 @@ class HouseholdVersionsTest {
             val members = FirestoreMemberRepository(ann.firestore, clock)
             val old = bo.versions(boSettings, version = 0)
             val following = launch { old.follow(boSession) }
-            boSettings.data.first { it.asMap().isNotEmpty() }
+            boSettings.data.first { 0L in it.asMap().values }
             members.remove(annSession, bo.uid)
             Admin.setMinAppVersion(annSession.householdId, 1)
             following.join()

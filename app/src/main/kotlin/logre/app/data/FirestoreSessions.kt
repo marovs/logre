@@ -35,6 +35,13 @@ import java.time.DateTimeException
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.seconds
 
+private val UID = stringPreferencesKey("uid")
+private val HOUSEHOLD_ID = stringPreferencesKey("householdId")
+private val TIME_ZONE = stringPreferencesKey("timeZone")
+
+/** Also one that hasn't been founded yet. Once saved, it is only ever replaced by another one. */
+internal fun Preferences.hasHousehold(): Boolean = listOf(UID, HOUSEHOLD_ID, TIME_ZONE).all { it in this }
+
 private sealed interface Start {
     data class Found(
         val name: String,
@@ -51,6 +58,7 @@ class FirestoreSessions(
     private val firestore: FirebaseFirestore,
     private val settings: DataStore<Preferences>,
     private val clock: Clock,
+    private val repairSettings: suspend () -> Unit = {},
     /** The phone may have been removed from this household before. */
     private val onJoined: suspend (Session) -> Unit = {},
 ) : Sessions,
@@ -102,6 +110,8 @@ class FirestoreSessions(
         } catch (e: FirebaseException) {
             throw if (e.whileReading() is AccessLostException) AccessLostException() else NoConnectionException()
         }
+
+    override suspend fun repair() = storing(repairSettings)
 
     private suspend fun waitFor(request: Start): Session =
         withTimeoutOrNull(TIMEOUT) { starts.join(request) } ?: throw NoConnectionException()
@@ -292,9 +302,6 @@ class FirestoreSessions(
 
     private companion object {
         val TIMEOUT = 30.seconds
-        val UID = stringPreferencesKey("uid")
-        val HOUSEHOLD_ID = stringPreferencesKey("householdId")
-        val TIME_ZONE = stringPreferencesKey("timeZone")
         val NAME = stringPreferencesKey("name")
 
         /** The household was founded, and is in use. */

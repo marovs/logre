@@ -1,8 +1,8 @@
 package logre.app.data
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +24,7 @@ import logre.app.Phone
 import logre.app.Phones
 import logre.app.Samples
 import logre.app.newFile
+import logre.app.newList
 import logre.app.newSettings
 import logre.domain.dog.Amount
 import logre.domain.dog.BodyCheck
@@ -41,10 +42,10 @@ import logre.domain.meal.MealStatus
 import logre.domain.meal.Resolution
 import logre.domain.unsaved.RemovedFrom
 import logre.domain.unsaved.ToldLog
+import logre.domain.unsaved.UnknownLog
 import logre.domain.unsaved.UnsavedLog
 import logre.domain.unsaved.UnsavedLog.State
 import logre.domain.unsaved.UnsavedLogs
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -216,13 +217,7 @@ class UnsavedLogsTest {
                 assertEquals(State.SENT, note.state)
             }
             assertEquals(steps.size, ann.phone.timesAskedToConfirm - 3)
-            val read =
-                unsavedLogsFrom(
-                    JSONObject(
-                        ann.all().toJson().toString(),
-                    ),
-                )
-            assertEquals(ann.phone.saved.now(), read)
+            assertEquals(ann.phone.saved.now(), unsavedLogsFrom(ann.all().toText()))
 
             ann.online()
             assertTrue(sent.awaitAll().all { it.isSuccess })
@@ -407,6 +402,45 @@ class UnsavedLogsTest {
         }
 
     @Test
+    fun aPhoneThatForgotItsHouseholdSendsWhatItHadAndGetsInAgainWithoutSpendingTheInvite() =
+        test { ann, bo ->
+            val joined = bo.sessions(newSettings()).join(ann.members().invite(ann.session).code, "Bo")
+            bo.readDogs()
+            bo.offline()
+            coroutineScope {
+                val left = async { runCatching { bo.give() } }
+                bo.cachedMeal { it.status is MealStatus.Logged }
+                left.cancel()
+            }
+            val again = bo.restarted()
+            val file = newFile("preferences_pb").apply { writeText("not a file of settings") }
+            val settings = CopiedSettings(newSettings()) { PreferenceDataStoreFactory.create(it) { file } }
+            val phone = again.phone
+            val sessions =
+                FirestoreSessions(phone.auth, phone.firestore, settings, clock, settings::repair) {
+                    phone.writes.isRemoved(it)
+                }
+            val error = runCatching { sessions.open() }.exceptionOrNull()
+            assertFalse(checkNotNull((error as StorageException).damage).hasCopy)
+
+            sessions.repair()
+            assertEquals(1, again.logs().size)
+            assertTrue(phone.writes.confirm())
+            assertTrue(again.logs().isEmpty())
+            assertEquals(1, ann.meal { it.status is MealStatus.Logged }.entries.size)
+
+            val code = ann.members().invite(ann.session).code
+            assertEquals(joined, sessions.join(code, "Bo"))
+            val invite = ann.phone.firestore.document("invites/${code.secret}")
+            val usedBy =
+                ann.phone.firestore
+                    .runTransaction { it.get(invite) }
+                    .await()
+                    .getString("usedBy")
+            assertNull(usedBy)
+        }
+
+    @Test
     fun aRemovedPhoneThatJoinsAnotherHouseholdSendsNothingThereAndClearsTheOldCopy() =
         test { ann, bo ->
             val eve = phones.start()
@@ -516,10 +550,10 @@ class UnsavedLogsTest {
     fun aLogThatAFullPhoneCannotNoteIsNotSent() =
         test { ann, bo ->
             val full =
-                object : DataStore<Preferences> {
-                    override val data = flowOf(emptyPreferences())
+                object : DataStore<UnsavedLogs> {
+                    override val data = flowOf(UnsavedLogs())
 
-                    override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                    override suspend fun updateData(transform: suspend (UnsavedLogs) -> UnsavedLogs) =
                         throw IOException("No space left on device")
                 }
             val phone = Phone(bo.phone.auth, bo.phone.firestore, SavedLogs(full))
@@ -559,12 +593,12 @@ class UnsavedLogsTest {
             ann.offline()
             val left = async { runCatching { ann.give() } }
             ann.cachedMeal { it.status is MealStatus.Logged }
-            val store = newSettings()
+            val store = newList()
             val logs = ann.all()
             SavedLogs(store).change { logs }
             var isBroken = true
             val broken =
-                object : DataStore<Preferences> by store {
+                object : DataStore<UnsavedLogs> by store {
                     override val data =
                         flow {
                             if (isBroken) throw IOException("Can't read")
@@ -584,6 +618,36 @@ class UnsavedLogsTest {
             isBroken = false
             assertTrue(phone.writes.confirm())
             assertEquals(emptyList<UnsavedLog>(), phone.saved.now()?.logs)
+        }
+
+    @Test
+    fun whatWasInTheQueueIsStillSentAndNeverClearedWhenItsNoteCannotBeRead() =
+        test { ann, bo ->
+            ann.phone
+                .dogs()
+                .observeDogs(ann.session)
+                .first { it.current && it.value.isNotEmpty() }
+            ann.offline()
+            val left = async { runCatching { ann.give() } }
+            ann.cachedMeal { it.status is MealStatus.Logged }
+            left.cancel()
+            val again = ann.restarted()
+            val unknown = UnknownLog("damaged")
+            again.phone.saved.change { UnsavedLogs(removedFrom = setOf(ann.home)).finding(unknown) }
+            again.phone.localCopy.clearOnNextStart()
+            again.phone.localCopy.clearIfAsked(again.phone.firestore, again.phone.saved)
+            assertTrue(again.phone.localCopy.isToBeCleared)
+
+            assertTrue(again.phone.writes.confirm())
+            assertTrue(bo.meal().status is MealStatus.Logged)
+            val told =
+                again.phone.writes
+                    .observe()
+                    .first()
+            assertEquals(listOf(unknown), told.unknown)
+            assertFalse(told.isUnreadable)
+            again.phone.writes.forget(unknown.id)
+            again.until { it.unknown.isEmpty() }
         }
 
     @Test
@@ -836,6 +900,6 @@ class UnsavedLogsTest {
             )
         val logs =
             UnsavedLogs(State.entries.map { log.copy(state = it, dogName = null) } + log, setOf(RemovedFrom("a", "b")))
-        assertEquals(logs, unsavedLogsFrom(JSONObject(logs.toJson().toString())))
+        assertEquals(logs, unsavedLogsFrom(logs.toText()))
     }
 }

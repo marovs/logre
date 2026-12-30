@@ -594,6 +594,33 @@ class UnsavedLogTest {
         assertTrue(logs.removed(from, emptySet()).hasWaiting)
     }
 
+    @Test
+    fun `what cannot be read may be waiting, and nothing but a person's yes removes it`() {
+        val from = RemovedFrom("ann", "home")
+        val unknown = UnknownLog("x", dogName = "Ada")
+        val logs = UnsavedLogs().finding(unknown)
+        val changed =
+            logs
+                .noted(log("w", weight("w", at(0))))
+                .with("w", UnsavedLog.State.LOST)
+                .again("w", at(1))
+                .neverSent(log("v", weight("v", at(2))))
+                .removed(from, setOf("w"))
+                .without("w")
+        assertEquals(listOf(unknown), changed.unknown)
+        assertEquals(listOf("v"), changed.told("ann").map { it.log.id })
+        assertTrue(changed.hasWaiting)
+        assertFalse(changed.isWaitingFor("ann", "home"))
+        assertFalse(changed.without("x").hasWaiting)
+    }
+
+    @Test
+    fun `what says nothing about itself is one, and what does is kept apart`() {
+        val named = UnknownLog("x", dogName = "Ada")
+        val logs = listOf(UnknownLog("a"), named, UnknownLog("b"), named).fold(UnsavedLogs(), UnsavedLogs::finding)
+        assertEquals(listOf(named, UnknownLog("a\nb")), logs.unknown)
+    }
+
     private val refusal =
         NotedWrite(
             "$DOG/weights/w",

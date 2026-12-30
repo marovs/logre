@@ -1,10 +1,13 @@
 package logre.app.unsaved
 
 import android.content.Context
+import android.os.SystemClock
+import android.view.MotionEvent
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -37,6 +40,7 @@ import logre.domain.meal.PlannedServing
 import logre.domain.meal.Resolution
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.RemovedFrom
+import logre.domain.unsaved.UnknownLog
 import logre.domain.unsaved.UnsavedLog
 import logre.domain.unsaved.UnsavedLog.State
 import logre.domain.unsaved.UnsavedLogs
@@ -219,6 +223,72 @@ class UnsavedBarTest {
         unsaved = Unsaved(isUnreadable = true)
         assertShown(R.string.unsaved_unreadable, 1)
         assertShown(R.string.see, 0)
+    }
+
+    private fun touchFirstRemove() {
+        val button = compose.onAllNodesWithText(text(R.string.remove_from_list))[0].fetchSemanticsNode()
+        val at = button.boundsInRoot.center
+        val now = SystemClock.uptimeMillis()
+        compose.runOnUiThread {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(now, now, action, at.x, at.y, 0)
+                (button.root as ViewRootForTest).view.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun pass() = SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 1_000)
+
+    @Test
+    fun aSecondTapOnRemoveDoesNotHitWhatMovesUp() {
+        val lost = log(new("dog/foods/dry", Samples.dry.fields(now)))
+        val unknown = listOf(UnknownLog("x"))
+        val next = UnsavedLogs(listOf(lost.copy(id = "next"))).told("ann")
+        unsaved = Unsaved(UnsavedLogs(listOf(lost)).told("ann") + next, unknown)
+        tap(R.string.see)
+        assertShown(R.string.remove_from_list, 3)
+        pass()
+        touchFirstRemove()
+        unsaved = Unsaved(next, unknown)
+        touchFirstRemove()
+        assertEquals(listOf("forget id"), calls)
+        pass()
+        touchFirstRemove()
+        unsaved = Unsaved(unknown = unknown)
+        touchFirstRemove()
+        assertEquals(listOf("forget id", "forget next"), calls)
+        pass()
+        touchFirstRemove()
+        assertEquals(listOf("forget id", "forget next", "forget x"), calls)
+    }
+
+    @Test
+    fun whatThePhoneWillNeverReadIsShownUntilAPersonRemovesIt() {
+        val named = UnknownLog("x", "Ada", at.atZone(ZoneOffset.UTC))
+        unsaved = Unsaved(unknown = listOf(named, UnknownLog("y")))
+        assertShown(R.string.unsaved_unknown, 1)
+        assertShown(R.string.unsaved_unreadable, 0)
+        tap(R.string.see)
+        assertShown(R.string.unknown_title, 1)
+        assertShown(R.string.not_saved_help, 0)
+        assertShown(R.string.unknown_help, 2)
+        assertShown(R.string.unknown_log, 1)
+        compose.onNodeWithText("Ada: ${text(R.string.a_change)}").assertExists()
+        compose.onNodeWithText(text(R.string.logged_on, day(date), time(LocalTime.of(17, 2)))).assertExists()
+        assertShown(R.string.try_again, 0)
+        compose.onAllNodesWithText(text(R.string.remove_from_list))[1].performClick()
+        assertEquals(listOf("forget y"), calls)
+
+        val lost = log(new("dog/foods/dry", Samples.dry.fields(now)))
+        unsaved = Unsaved(UnsavedLogs(listOf(lost)).told("ann"), listOf(named))
+        val both = text(R.string.not_saved_one, "New food: Dry test") + "\n" + text(R.string.unsaved_unknown_too)
+        compose.onNodeWithText(both).assertExists()
+        assertShown(R.string.not_saved_title, 1)
+        assertShown(R.string.unknown_title, 1)
+        assertShown(R.string.try_again, 1)
+        assertShown(R.string.remove_from_list, 2)
     }
 
     private fun tap(

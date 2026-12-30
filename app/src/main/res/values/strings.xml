@@ -407,6 +407,11 @@
     <string name="not_saved_overtaken">What this builds on isn\'t the same any more, so it wasn\'t saved. See how it is now, and do it again if it is still needed.</string>
     <string name="not_saved_signed_out">This phone has lost the sign-in this was logged with, so it can neither send it nor check whether it arrived. Tell the others if it matters.</string>
     <string name="unsaved_unreadable">The phone can\'t read its list of what wasn\'t saved. Something may be missing for the others.</string>
+    <string name="unsaved_unknown">Something may not be saved, and can\'t be read.</string>
+    <string name="unsaved_unknown_too">Something else can\'t be read.</string>
+    <string name="unknown_title">May not be saved</string>
+    <string name="unknown_log">Something the phone can\'t read</string>
+    <string name="unknown_help">The phone can\'t read what this was or tell whether it was saved, so it isn\'t sent again. Ask the others whether they are missing something.</string>
     <string name="is_sent_again">Will be sent as soon as the phone reaches the server.</string>
     <string name="logged_on">Logged %1$s, %2$s</string>
     <string name="remove_from_list">Remove from the list</string>
@@ -430,6 +435,13 @@
     <string name="no_storage">Logre can\'t save anything on this phone</string>
     <string name="no_storage_help">It is probably full. Free up some space and try again.</string>
     <string name="no_storage_problem">Logre can\'t save anything on this phone. It is probably full. Free up some space and try again.</string>
+    <string name="settings_damaged">Logre\'s settings on this phone are damaged</string>
+    <string name="settings_damaged_copy">There is a copy on the phone, so you can go on as before.</string>
+    <string name="settings_damaged_no_copy">The phone no longer knows which household it was in. What is saved in the household is not lost. Ask a person in it to make a new invite, and set up Logre again to use it.</string>
+    <string name="settings_damaged_alone">If nobody else was in the household, it can\'t be opened again.</string>
+    <string name="settings_damaged_logs">What you have logged is stored elsewhere and isn\'t affected. That includes what hasn\'t been sent yet.</string>
+    <string name="use_copy">Use the copy</string>
+    <string name="set_up_again">Set up Logre again</string>
     <string name="access_lost_help">Someone may have removed it. Ask a person in the household to make a new invite. What is already saved in the household is not lost.</string>
     <string name="access_lost_alone">If nobody else was in the household, it can\'t be opened again. To start one of your own, clear the app\'s data in the phone\'s settings and open Logre again. Anything that hasn\'t been sent is then lost.</string>
     <string name="update_needed">Update Logre on this phone</string>
