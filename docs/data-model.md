@@ -401,6 +401,8 @@ It is cleared for all households right before Firestore's copy, in the same star
 
 **What an app that is too old shows.** One page instead of everything else: why it shows no amounts, that what was saved is still there, and to ask or look at the other phone before feeding. The bar for what wasn't saved is still there, and what waits is still sent. It logs nothing new, because a log holds the amount.
 
+**Outside the app.** Everything that shows an amount without `MainActivity`, such as reminders (#10) and the widget (#14), must ask `AppVersions.isTooOld` first, and show no amount when it says yes.
+
 **Without a connection.** The phone saves the number for each household, so it asks for an update offline too, also right after a start. A phone that hasn't been in contact since the other one was updated can't know, and shows its own amounts until then. *Not up to date* says so already.
 
 **A way out.** The phone follows the number on the server, also down. If it is ever wrong, it can be corrected in the Firebase console.

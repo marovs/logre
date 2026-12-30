@@ -34,6 +34,7 @@ class HouseholdVersionsTest {
     private lateinit var bo: Phone
     private lateinit var annSession: Session
     private lateinit var boSession: Session
+    private lateinit var boSessions: FirestoreSessions
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(60.seconds, block) }
 
@@ -52,7 +53,8 @@ class HouseholdVersionsTest {
             bo = phones.start()
             annSession = FirestoreSessions(ann.auth, ann.firestore, newSettings(), clock).found("Ann")
             val code = FirestoreMemberRepository(ann.firestore, clock).invite(annSession).code
-            boSession = FirestoreSessions(bo.auth, bo.firestore, newSettings(), clock).join(code, "Bo")
+            boSessions = FirestoreSessions(bo.auth, bo.firestore, newSettings(), clock)
+            boSession = boSessions.join(code, "Bo")
             Admin.setMinAppVersion(annSession.householdId, 0)
         }
 
@@ -73,6 +75,24 @@ class HouseholdVersionsTest {
             val offline = phones.create(firestorePort = deadPort())
             assertEquals(true, offline.versions(boSettings, version = 0).isTooOld(boSession).first())
             assertEquals(false, offline.versions(boSettings, version = 1).isTooOld(boSession).first())
+        }
+
+    @Test
+    fun aPhoneThatWasOutWhenTheOthersWereUpdatedHearsOfItOnceItListensAgain() =
+        test {
+            val members = FirestoreMemberRepository(ann.firestore, clock)
+            val old = bo.versions(boSettings, version = 0)
+            val following = launch { old.follow(boSession) }
+            boSettings.data.first { it.asMap().isNotEmpty() }
+            members.remove(annSession, bo.uid)
+            Admin.setMinAppVersion(annSession.householdId, 1)
+            following.join()
+            assertEquals(false, old.isTooOld(boSession).first())
+
+            boSession = boSessions.join(members.invite(annSession).code, "Bo")
+            val again = launch { old.follow(boSession) }
+            old.waitUntilTooOld(boSession)
+            again.cancel()
         }
 
     @Test
