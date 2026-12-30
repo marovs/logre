@@ -381,6 +381,18 @@ Lost logs that it builds on go first, such as the meal behind a note about lefto
 
 **When the phone has lost its sign-in** it can neither send nor check anything, and an anonymous person can't sign in again. The list then shows every log that wasn't confirmed, says why, and clears nothing. If the phone can't read the list itself, the bar says so, and the job tries again later.
 
+**When something in the list will never be readable,** because the file is damaged or another version of Logre wrote it, it is kept as it was found, beside the logs that can be read. Those work as before.
+- The bar says that something may not be saved. *View* shows the dog and when it was logged, if a log from another version still says so. Nothing in a damaged line is trusted. What says nothing about itself is shown as one.
+- It is never sent, compared or marked as lost. What Firestore already had in its queue is still sent, because Firestore has its own copy.
+- It may be a log that is waiting, so Firestore's copy isn't cleared while it is there, also on a phone that was removed.
+- It goes away only when a person removes it from the list. A later version that can read it doesn't take it back as a log by itself: what the phone has changed since then was never noted in it.
+
+This is another state than a list that can't be read right now. That one shows no logs, goes away by itself, and has nothing to remove.
+
+**How the list is stored.** `UnsavedLogsFile` writes one line of JSON for each log, each household this phone was removed from, and each thing that can't be read. The first line is the number of lines after it, so that a file that was cut off is noticed. Each line starts with a checksum, so that a damaged amount is never taken for a real one, and has its own `version`. A file that is gone altogether looks like a list that was never written.
+
+**Changing the format.** A new field that may be missing needs nothing. Anything else needs a higher `VERSION`, and a reader for each version before, because a phone may have logs waiting when it is updated. The names of states and kinds are written out in `SavedLogs.kt` and don't follow the code. `dogName`, `at` and `zone` in `log` must keep their meaning in every version. `unsaved-version-1.txt` holds what phones have stored, and must always be readable.
+
 ### When the phone may be behind
 
 An offline phone can't know that someone else fed the dog. Today says so whenever something it shows comes from the phone's own copy and not from the server.
