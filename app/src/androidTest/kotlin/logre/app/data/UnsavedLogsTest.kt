@@ -26,6 +26,7 @@ import logre.app.Samples
 import logre.app.newFile
 import logre.app.newSettings
 import logre.domain.dog.Amount
+import logre.domain.dog.BodyCheck
 import logre.domain.dog.DogChange
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
@@ -166,6 +167,8 @@ class UnsavedLogsTest {
             val twice =
                 Resolution(Resolution.Answer.TWICE, setOf(entry.covered), session.uid, clock.instant())
             val edited = record.dog.copy(name = "Other")
+            val checks = ann.phone.bodyChecks(clock)
+            val check = BodyCheck("check", 5, clock.instant(), createdAt = clock.instant())
             val steps: List<Pair<String, suspend () -> Unit>> =
                 listOf(
                     "meals" to { meals.log(session, "Test", dinner, entry) },
@@ -185,6 +188,8 @@ class UnsavedLogsTest {
                         val mix = FoodMix(listOf(FoodPart("third", 100)))
                         dogs.saveFood(session, "Test", null, food.copy(id = "third"), mix)
                     },
+                    "bodyChecks" to { checks.add(session, "Test", check) },
+                    "bodyChecks" to { checks.setDeleted(session, "Test", check, deleted = true) },
                     "dogs" to { dogs.change(session, DogChange(record.dog, edited, emptyList(), null, null)) },
                     "dogs" to {
                         dogs.add(

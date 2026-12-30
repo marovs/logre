@@ -3,6 +3,7 @@ package logre.app.unsaved
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import logre.app.R
+import logre.app.data.bodyCheckFrom
 import logre.app.data.documentForFirestore
 import logre.app.data.dogFrom
 import logre.app.data.eventFrom
@@ -43,6 +44,7 @@ private fun part(
         "events" -> event(write, log)
         "weights" -> weight(write)
         "foods" -> food(write)
+        "bodyChecks" -> bodyCheck(write)
         "settings" -> setting(write, log)
         "dogs" -> dog(write)
         else -> null
@@ -148,6 +150,17 @@ private fun food(write: NotedWrite): String? {
             else -> R.string.food_restored
         }
     return stringResource(text, food.name)
+}
+
+@Composable
+private fun bodyCheck(write: NotedWrite): String? {
+    val check = bodyCheckFrom(write.id, write.after.stored()) ?: return null
+    val text = stringResource(R.string.body_check_scored, check.score)
+    return when {
+        write.isNew && !check.deleted -> text
+        check.deleted -> stringResource(R.string.undone_change, text)
+        else -> stringResource(R.string.restored, text)
+    }
 }
 
 @Composable

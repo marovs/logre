@@ -17,6 +17,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.data.LogKeeper
 import logre.app.data.SavedHousehold
+import logre.app.dog.BodyScreen
+import logre.app.dog.BodyState
+import logre.app.dog.BodyViewModel
 import logre.app.dog.DogScreen
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
@@ -46,6 +49,7 @@ internal fun Logre(
     today: TodayViewModel = viewModel(key = "today $id", factory = ViewModels.today),
     dogs: DogViewModel = viewModel(key = "dogs $id", factory = ViewModels.dogs),
     food: FoodViewModel = viewModel(key = "food $id", factory = ViewModels.food),
+    body: BodyViewModel = viewModel(key = "body $id", factory = ViewModels.body),
     household: HouseholdViewModel = viewModel(key = "household $id", factory = ViewModels.household),
 ) {
     var place by rememberSaved { Place() }
@@ -76,11 +80,17 @@ internal fun Logre(
         place = place.openFood()
     }
 
+    fun openBody(dogId: String) {
+        body.select(dogId)
+        pages.removeState(Page.BODY.name)
+        place = place.openBody()
+    }
+
     BackHandler(enabled = place.part != Part.TODAY) { go(place.back()) }
     val dogName = dogName(place.page, today, dogs)
     val bar = @Composable { PartBar(place.part, dogName) { go(place.choose(it)) } }
     val isTime = isTimeForTheBar(place.page, today)
-    Frame(logs, bar.takeIf { isTime && hasBar(place.page, today, dogs, food, household) }) {
+    Frame(logs, bar.takeIf { isTime && hasBar(place.page, today, dogs, food, body, household) }) {
         pages.SaveableStateProvider(place.page.name) {
             when (place.page) {
                 Page.TODAY ->
@@ -90,8 +100,9 @@ internal fun Logre(
                         onJoin = onJoin,
                         viewModel = today,
                     )
-                Page.DOG -> DogScreen(::openWeight, ::openFood, onJoin, dogs)
+                Page.DOG -> DogScreen(::openWeight, ::openFood, ::openBody, onJoin, dogs)
                 Page.WEIGHT -> WeightScreen(onBack = { go(place.back()) }, onJoin, dogs)
+                Page.BODY -> BodyScreen(onBack = { go(place.back()) }, onJoin, body)
                 Page.FOOD -> FoodScreen(onBack = { go(place.back()) }, onJoin, food)
                 Page.HOUSEHOLD -> HouseholdScreen(onJoin, household)
             }
@@ -111,7 +122,7 @@ private fun dogName(
         when (page) {
             Page.TODAY -> (today.state.collectAsStateWithLifecycle().value as? TodayState.Ready)?.dogs
             Page.DOG, Page.WEIGHT -> (dogs.state.collectAsStateWithLifecycle().value as? DogState.Ready)?.dogs
-            Page.FOOD, Page.HOUSEHOLD -> null
+            Page.BODY, Page.FOOD, Page.HOUSEHOLD -> null
         }
     val name = if (read == null) last else read.singleOrNull()?.name
     SideEffect { last = name }
@@ -145,6 +156,7 @@ private fun hasBar(
     today: TodayViewModel,
     dogs: DogViewModel,
     food: FoodViewModel,
+    body: BodyViewModel,
     household: HouseholdViewModel,
 ): Boolean =
     when (page) {
@@ -159,6 +171,11 @@ private fun hasBar(
             val state by dogs.state.collectAsStateWithLifecycle()
             val form by dogs.form.collectAsStateWithLifecycle()
             state != DogState.AccessLost && form == null
+        }
+        Page.BODY -> {
+            val state by body.state.collectAsStateWithLifecycle()
+            val form by body.form.collectAsStateWithLifecycle()
+            state != BodyState.AccessLost && form == null
         }
         Page.FOOD -> {
             val state by food.state.collectAsStateWithLifecycle()

@@ -53,10 +53,11 @@ import logre.domain.food.changeOn
 fun DogScreen(
     onWeight: () -> Unit,
     onFood: (String) -> Unit,
+    onBody: (String) -> Unit,
     onJoin: () -> Unit,
     viewModel: DogViewModel,
 ) = WithForm(viewModel) { state, refused, news ->
-    DogContent(state, refused, news, viewModel, onWeight, onFood, onJoin)
+    DogContent(state, refused, news, viewModel, onWeight, onFood, onBody, onJoin)
 }
 
 @Composable
@@ -105,6 +106,7 @@ fun DogContent(
     actions: DogActions,
     onWeight: () -> Unit,
     onFood: (String) -> Unit,
+    onBody: (String) -> Unit,
     onJoin: () -> Unit,
 ) {
     val shown = (state as? DogState.Ready)?.shown
@@ -119,7 +121,7 @@ fun DogContent(
             if (record.review != null && record.adultWeight != null) {
                 LogWeight(record, ready.expected ?: record, ready.today, actions)
             }
-            Rows(ready, record, actions, onWeight, onFood)
+            Rows(ready, record, actions, onWeight, onFood, onBody)
             AddAnother(actions)
         }
     }
@@ -254,6 +256,7 @@ private fun Rows(
     actions: DogActions,
     onWeight: () -> Unit,
     onFood: (String) -> Unit,
+    onBody: (String) -> Unit,
 ) {
     val dog = record.dog
     val review = record.review
@@ -277,6 +280,10 @@ private fun Rows(
                         }
                     ListRow(stringResource(R.string.food_and_meals), text = text) { onFood(dog.id) }
                 }
+            }
+            add {
+                val text = stringResource(R.string.body_check_help)
+                ListRow(stringResource(R.string.body_check), text = text) { onBody(dog.id) }
             }
             if (missing == null || missing == MissingSettings.NOT_STORED) {
                 add {
@@ -368,7 +375,7 @@ private fun NoticeCard(
 }
 
 @Composable
-private fun weightNow(
+internal fun weightNow(
     record: DogRecord,
     inUse: Weight?,
 ): String {
@@ -379,7 +386,7 @@ private fun weightNow(
 
 /** Null while there is no weight to say it about. */
 @Composable
-private fun growthNow(
+internal fun growthNow(
     record: DogRecord,
     inUse: Weight?,
 ): String? {

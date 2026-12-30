@@ -183,7 +183,16 @@ class DogContentTest {
                     if (showsWeights) {
                         WeightContent(state, refused, news, actions, onBack = {}, join)
                     } else {
-                        DogContent(state, refused, news, actions, { calls += "weight" }, { calls += "food $it" }, join)
+                        DogContent(
+                            state,
+                            refused,
+                            news,
+                            actions,
+                            { calls += "weight" },
+                            { calls += "food $it" },
+                            { calls += "body $it" },
+                            join,
+                        )
                     }
                 }
             }
@@ -439,7 +448,7 @@ class DogContentTest {
             CompositionLocalProvider(LocalSaveableStateRegistry provides saved) {
                 val expected = checkNotNull(before.shown).copy(weights = weights)
                 val now = before.copy(expected = expected)
-                if (!isEnded) DogContent(now, false, DogNews(), actions, {}, {}, {})
+                if (!isEnded) DogContent(now, false, DogNews(), actions, {}, {}, {}, {})
             }
         }
         compose.onNodeWithText(text(R.string.log_weight)).performClick()

@@ -289,7 +289,7 @@ class UndoTapTest {
     /** The question comes above *Log weight* and pushes it down, so the finger may be on its way there. */
     @Test
     fun aTapMeantForLogWeightDoesNotAnswerAQuestionThatHasJustCome() {
-        show { DogScreen({}, {}, {}, dog) }
+        show { DogScreen({}, {}, {}, {}, dog) }
         compose.waitUntil(TIMEOUT) { (dog.state.value as? DogState.Ready)?.shown != null }
         dog.log("Ada", "low", WeightDraft("2.0", today))
         compose.waitUntil(TIMEOUT) {

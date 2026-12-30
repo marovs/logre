@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import logre.app.data.AccessLostException
+import logre.app.data.BodyCheckRepository
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
@@ -31,6 +32,7 @@ import logre.app.data.plain
 import logre.domain.contact.Moment
 import logre.domain.contact.Remembered
 import logre.domain.dog.AdultWeight
+import logre.domain.dog.BodyCheck
 import logre.domain.dog.Dog
 import logre.domain.dog.DogChange
 import logre.domain.dog.DogRecord
@@ -293,6 +295,68 @@ class FakeDogs(
         change: (DogRecord) -> DogRecord,
     ) {
         records.value = records.value.map { if (it.dog.id == dogId) change(it) else it }
+    }
+}
+
+/** Shows what is stored once it is noted, like [FakeDogs]. */
+class FakeBodyChecks(
+    private val clock: TestClock,
+) : BodyCheckRepository {
+    val stored = MutableStateFlow<Map<String, List<BodyCheck>>?>(emptyMap())
+    val isCurrent = MutableStateFlow(true)
+    val isIncomplete = MutableStateFlow(false)
+    private val coming = MutableStateFlow(emptyList<Pair<String, BodyCheck>>())
+    var note = CompletableDeferred(Unit)
+    var server = CompletableDeferred(Unit)
+    var writes = 0
+    private var ids = 0
+
+    override fun observe(
+        session: Session,
+        dogId: String,
+    ) = combine(stored, isCurrent, isIncomplete, coming) { all, isCurrent, isIncomplete, coming ->
+        val checks = all?.let { it[dogId].orEmpty() }
+        Observed(
+            value = checks,
+            sent = coming.isEmpty(),
+            current = isCurrent,
+            incomplete = isIncomplete,
+            expected = checks?.with(coming.filter { it.first == dogId }.map { it.second }),
+        )
+    }
+
+    private fun List<BodyCheck>.with(new: List<BodyCheck>) = filter { old -> new.none { it.id == old.id } } + new
+
+    override fun newId() = "check${ids++}"
+
+    override suspend fun add(
+        session: Session,
+        dogId: String,
+        check: BodyCheck,
+    ) = put(dogId, check.copy(changedBy = session.uid))
+
+    override suspend fun setDeleted(
+        session: Session,
+        dogId: String,
+        check: BodyCheck,
+        deleted: Boolean,
+    ) = put(dogId, check.copy(deleted = deleted, changedAt = clock.now, changedBy = session.uid))
+
+    private suspend fun put(
+        dogId: String,
+        check: BodyCheck,
+    ) {
+        writes++
+        val made = dogId to check
+        coming.value += made
+        try {
+            note.await()
+            val all = stored.value.orEmpty()
+            stored.value = all + (dogId to all[dogId].orEmpty().with(listOf(check)))
+        } finally {
+            coming.value -= made
+        }
+        server.await()
     }
 }
 

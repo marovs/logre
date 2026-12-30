@@ -176,6 +176,11 @@ So far the app and the rules know `toilet` only. `readTypes` in `EventDocuments.
 
 `score` (1 to 9), `checkedAt`, `note`?.
 
+- **A body check never changes the food.** It is read by itself, beside `DogRecord` and never in it, and nothing that works out food may use it.
+- When it can't be read, only its own page says so. The dog, the weights and the food are shown as usual.
+- It is never corrected, because it says what somebody felt that day. One that was entered wrong is deleted, and a new one is made. A deleted one can be restored where it was for two days, and under *Show deleted* after that.
+- `checkedAt` is the time of the tap when the check is from today, and otherwise noon on the chosen day in the household's time zone. The latest `checkedAt` is the one that counts.
+
 ### `health/{id}` and `doses/{healthId}_{date}_{slotId}`
 
 - Health: `type` (`vaccine`, `medicine`, `vetVisit`), `name`, `dueOn`?, `doneOn`?, `note`?, `schedule`?.
@@ -283,7 +288,7 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 |---|---|---|
 | Today | Household, members, dog, settings, weights, foods, meals from the last week, events from three days | 170 documents |
 | Today, for each other dog | Settings, weights, foods, meals from the last week. Only with several dogs | 50 to 100 documents |
-| Growth | Same weights and settings, body checks | A few more |
+| Body check | Same dog, weights and settings, and all body checks | A few more |
 | Weekly overview | Four weeks of events and meals | 1,000 |
 | Alarm | Today's meal, or the newest events | 1 to 5 |
 | Health | All health records and recent doses | Tens |
@@ -672,9 +677,10 @@ service cloud.firestore {
           allow update: if active(h) && restamped() && eventOk() && new().type == old().type;
         }
 
+        // In use: firebase/firestore.rules
         match /bodyChecks/{id} {
           function checkOk() {
-            return new().keys().hasOnly(['score', 'checkedAt', 'note'].concat(meta()))
+            return new().keys().hasOnly(['score', 'checkedAt', 'note'].concat(meta())) && deletedOk()
               && whole(new().score, 1, 9) && notFuture(new().checkedAt)
               && optional('note', text(new().note, 500));
           }

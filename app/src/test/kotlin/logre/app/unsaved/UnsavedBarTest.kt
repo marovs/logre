@@ -23,6 +23,7 @@ import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.app.ui.time
 import logre.domain.dog.Amount
+import logre.domain.dog.BodyCheck
 import logre.domain.dog.Dog
 import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
@@ -165,6 +166,13 @@ class UnsavedBarTest {
         val deleted = changed("dog/weights/w", known, weight.copy(deleted = true).fields("ann", now))
         assertSaid("Deleted weight: $kilos", log(deleted))
         assertSaid("Deleted weight: $kilos", noted(log(new("dog/weights/w", known)), log(deleted)))
+
+        val check = BodyCheck("b", 6, at, createdAt = at).fields()
+        assertSaid("Body check, 6 of 9", log(new("dog/bodyChecks/b", check)))
+        val removed = changed("dog/bodyChecks/b", check, check + ("deletedAt" to now))
+        assertSaid("Undone: Body check, 6 of 9", log(removed))
+        val restored = changed("dog/bodyChecks/b", check + ("deletedAt" to now), check + ("deletedAt" to null))
+        assertSaid("Restored: Body check, 6 of 9", log(restored))
 
         val dry = Samples.dry.fields(now)
         assertSaid("New food: Dry test", log(new("dog/foods/dry", dry)))

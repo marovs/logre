@@ -10,11 +10,13 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.data.AppClock
 import logre.app.data.AppVersions
+import logre.app.data.BodyCheckRepository
 import logre.app.data.CheckedSessions
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
 import logre.app.data.EventRepository
+import logre.app.data.FirestoreBodyCheckRepository
 import logre.app.data.FirestoreDogRepository
 import logre.app.data.FirestoreEventRepository
 import logre.app.data.FirestoreMealRepository
@@ -56,6 +58,8 @@ class LogreApplication : Application() {
         private set
     lateinit var dogs: DogRepository
         private set
+    lateinit var bodyChecks: BodyCheckRepository
+        private set
     lateinit var members: MemberRepository
         private set
     lateinit var writes: NotedWrites
@@ -90,6 +94,7 @@ class LogreApplication : Application() {
         events = FirestoreEventRepository(firestore, clock, writes)
         members = FirestoreMemberRepository(firestore, clock)
         dogs = FirestoreDogRepository(firestore, clock, writes)
+        bodyChecks = FirestoreBodyCheckRepository(firestore, clock, writes)
         closedNotices = SavedClosedNotices(settings)
         contacts = Contacts(savedContacts, PhoneTime(clock, contentResolver)::now)
         versions = HouseholdVersions(firestore, settings, clock, installed.longVersionCode)

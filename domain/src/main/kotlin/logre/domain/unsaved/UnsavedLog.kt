@@ -60,8 +60,8 @@ data class NotedWrite(
     /** A setting replaces the last one of its kind. */
     val settingKind: String? get() = if (isIn("settings")) after["kind"] as? String else null
 
-    /** Meals and events are logged one by one, and never worked out from what is on its way. */
-    internal val isLog: Boolean get() = isIn("meals") || isIn("events")
+    /** Meals, events and body checks are logged one by one, and never worked out from what is on its way. */
+    internal val isLog: Boolean get() = isIn("meals") || isIn("events") || isIn("bodyChecks")
 
     private fun isIn(collection: String) = path.split("/").dropLast(1).last() == collection
 

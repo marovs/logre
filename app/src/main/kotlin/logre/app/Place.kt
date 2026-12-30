@@ -5,7 +5,7 @@ import java.io.Serializable
 /** What the bar at the bottom shows, in its order. */
 internal enum class Part { TODAY, DOG, HOUSEHOLD }
 
-internal enum class Page { TODAY, DOG, WEIGHT, FOOD, HOUSEHOLD }
+internal enum class Page { TODAY, DOG, WEIGHT, BODY, FOOD, HOUSEHOLD }
 
 /** Where the person is. [inDog] is the page that is open in the dog, and [foodFrom] the part that food was opened from. */
 internal data class Place(
@@ -33,13 +33,15 @@ internal data class Place(
 
     fun openWeight() = Place(Part.DOG, Page.WEIGHT)
 
+    fun openBody() = Place(Part.DOG, Page.BODY)
+
     fun openFood() = Place(Part.DOG, Page.FOOD, foodFrom = part)
 
     fun closeInDog() = Place(part)
 
     fun back() =
         when (page) {
-            Page.WEIGHT -> Place(Part.DOG)
+            Page.WEIGHT, Page.BODY -> Place(Part.DOG)
             Page.FOOD -> Place(foodFrom)
             else -> copy(part = Part.TODAY)
         }

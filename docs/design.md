@@ -34,7 +34,7 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 |---|---|
 | **Today** | The meals, the form for one meal, how much was eaten, the food change that is on its way, *Why this much?*, messages, earlier meals. Trips outside. Later treats (#11) and sleep and activity (#12) |
 | **Overview** | With #15 (weekly overview): the week, and everything that was logged |
-| **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. *Food and meals* holds the food change. Later body check (#11), and health (#13) |
+| **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, body check, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. *Body check* has the latest score in words, the growth beside it, earlier checks, and what the scale is. *Food and meals* holds the food change. Later health (#13) |
 | **Household** | People, invitations, change phone or household. Later reminders and their status (#10) |
 
 Welcome, with *Start* and *Join a household*, comes before all this and has no bar.
@@ -358,6 +358,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Field | Empty, filled, being typed in, wrong, off. Text, number, code | Outlined. The mistake is said under the field with `error`, never only by colour. The form moves to the first mistake |
 | Date and time field | The same | A field with `keyboard_arrow_down` that opens Material's picker. No longer a button |
 | Choice chips | Chosen, not chosen, off | At least 48 dp to touch. The chosen one has a check, an edge and `secondaryContainer`. Also switches between dogs. On Today another dog can have a sign in `error` and the words *to answer* |
+| List with explanations | Chosen, not chosen, wrong | One choice per row, each with a title and a few words. The whole row can be tapped. For the body check, where the words decide |
 | Check box with text | On, off | The whole row can be tapped |
 | Dialog | Question, removing, with a field, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
 | Bottom sheet | | `surfaceContainerLow`. For toilet, #11 (treats) and #12 (sleep) |

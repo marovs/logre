@@ -44,7 +44,8 @@ class FormTapTest {
 
     private val save = hasText("Save")
 
-    private fun show() {
+    /** Everything must fit on the screen, so not all kinds of choices are there at once. */
+    private fun show(describesChoice: Boolean = false) {
         compose.setContent {
             content = checkNotNull(LocalActivity.current).findViewById(android.R.id.content)
             isInFront = LocalWindowInfo.current.isWindowFocused
@@ -59,7 +60,11 @@ class FormTapTest {
                         QuickButton("Quick", "now", { calls += "quick" })
                         ListRow("Row", onClick = { calls += "row" })
                         SwitchRow("Switch", false, { calls += "switch" })
-                        Choice("Choice", listOf(1 to "One"), null, { calls += "choice" })
+                        if (describesChoice) {
+                            DescribedChoice("Choice", listOf(Described(1, "One", "")), null, { calls += "choice" })
+                        } else {
+                            Choice("Choice", listOf(1 to "One"), null, { calls += "choice" })
+                        }
                         PickerField("Picker", "", { calls += "picker" })
                         Confirmation("Confirm", false, { calls += "confirm" })
                     }
@@ -163,6 +168,16 @@ class FormTapTest {
             }
             assertEquals(name, 1, tapLater(place(part)).size)
         }
+    }
+
+    @Test
+    fun aDescribedChoiceIgnoresATapWhicheverWayTheKeyboardMoves() {
+        show(describesChoice = true)
+        val choice = hasText("One")
+        for (height in listOf(LOW, 0)) {
+            assertEquals(emptyList<String>(), tapJustAfterKeyboard(height) { place(choice) })
+        }
+        assertEquals(listOf("choice"), tapLater(place(choice)))
     }
 
     @Test
