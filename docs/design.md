@@ -355,7 +355,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Message | Red, yellow, news. With or without buttons | Red: ordinary card, 3 dp edge, sign and title in `error`. Yellow: `warningContainer`, no edge. News: ordinary card |
 | Status line | Up to date, checking, not sent, not up to date, both | **Keeps its height.** The page's own colour, but `errorContainer` when not up to date |
 | Message line | None, news, needs an answer | **Keeps its height**, at least 48 dp. `error` on `surfaceContainerLow`, with a line above, only for what choice 4 says is red. News is `onSurface` with `info`. *View* is in `primary` |
-| Not saved | One, several, sending again | `errorContainer`, at the bottom of the screen. It makes the list shorter from below, so the meals stay where they are |
+| Not saved | One, several, sending again, something that can't be read | `errorContainer`, at the bottom of the screen. It makes the list shorter from below, so the meals stay where they are |
 | State label | Given, not logged, skipped | #15 adds one for uncertain |
 | List row | With a second line. An arrow, a value or a switch at the end | At least 64 dp. Several rows share one card, with lines between. The switch is for #10 (reminders) |
 | Section heading | | `titleSmall` in `onSurfaceVariant` |

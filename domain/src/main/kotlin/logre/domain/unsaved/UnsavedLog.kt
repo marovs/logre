@@ -2,6 +2,7 @@ package logre.domain.unsaved
 
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 
 /** From the outermost field and in. */
@@ -329,6 +330,18 @@ data class UnsavedLog(
     }
 }
 
+/** Something in the phone's list that this version can't read. It is kept as it was found, and never sent or compared. */
+data class UnknownLog(
+    val text: String,
+    val dogName: String? = null,
+    /** When it was logged, in the household's time. */
+    val at: ZonedDateTime? = null,
+) {
+    val id: String get() = text
+
+    internal val saysNothing: Boolean get() = dogName == null && at == null
+}
+
 /** Something a person has to be told about, and why. */
 data class ToldLog(
     val log: UnsavedLog,
@@ -352,6 +365,8 @@ data class UnsavedLogs(
     val logs: List<UnsavedLog> = emptyList(),
     /** The households that the server has said this phone was removed from, until it is let back in. */
     val removedFrom: Set<RemovedFrom> = emptySet(),
+    /** Until a person says that they can go. */
+    val unknown: List<UnknownLog> = emptyList(),
 ) {
     /** What somebody has to be told about, when this phone is signed in as [uid]. */
     fun told(uid: String?): List<ToldLog> = logs.mapNotNull { log -> reason(log, uid)?.let { ToldLog(log, it) } }
@@ -369,8 +384,11 @@ data class UnsavedLogs(
             else -> ToldLog.Reason.LOST
         }
 
-    /** Everything a person writes is noted, so without a waiting log there is nothing that only this phone has. */
-    val hasWaiting: Boolean get() = logs.any { it.isWaiting }
+    /**
+     * Everything a person writes is noted, so without a waiting log there is nothing that only this phone has. One that
+     * can't be read may be waiting.
+     */
+    val hasWaiting: Boolean get() = logs.any { it.isWaiting } || unknown.isNotEmpty()
 
     fun isWaitingFor(
         uid: String,
@@ -403,7 +421,18 @@ data class UnsavedLogs(
         return copy(logs = older + new)
     }
 
-    fun without(id: String): UnsavedLogs = copy(logs = logs.filterNot { it.id == id })
+    /** Those that say nothing about themselves look the same to a person, so they are kept and removed as one. */
+    fun finding(log: UnknownLog): UnsavedLogs {
+        val (nameless, known) = (unknown + log).distinct().partition { it.saysNothing }
+        val together =
+            nameless.takeIf { it.isNotEmpty() }?.let { all ->
+                UnknownLog(all.joinToString("\n") { it.text })
+            }
+        return copy(unknown = known + listOfNotNull(together))
+    }
+
+    fun without(id: String): UnsavedLogs =
+        copy(logs = logs.filterNot { it.id == id }, unknown = unknown.filterNot { it.id == id })
 
     fun with(
         id: String,
