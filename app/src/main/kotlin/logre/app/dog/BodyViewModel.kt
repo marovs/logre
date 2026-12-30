@@ -153,7 +153,8 @@ class BodyViewModel(
                 checks = checks?.value?.sorted(clock.instant()),
                 today = today,
                 sent = record?.sent != false && checks?.sent != false,
-                contact = contact(all.current && record?.current != false && checks?.current != false),
+                contact =
+                    contact(all.current && (record?.current ?: all.value.isEmpty()) && checks?.current != false),
                 incomplete = checks?.incomplete == true,
                 expected = checks?.expected,
             )

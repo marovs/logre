@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -17,11 +18,16 @@ import logre.app.FakeDogs
 import logre.app.FakeSessions
 import logre.app.TestClock
 import logre.app.data.AccessLostException
+import logre.app.data.DogRepository
 import logre.app.data.NotNotedException
+import logre.app.data.Observed
 import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.fedPuppy
+import logre.domain.contact.Contact
 import logre.domain.dog.BodyCheckDraft
+import logre.domain.dog.Dog
+import logre.domain.dog.DogRecord
 import logre.domain.food.DayPlan
 import java.time.Duration
 import java.time.Instant
@@ -52,7 +58,7 @@ class BodyViewModelTest {
     @AfterTest
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun TestScope.open(): BodyViewModel =
+    private fun TestScope.open(dogs: DogRepository = this@BodyViewModelTest.dogs): BodyViewModel =
         BodyViewModel(
             sessions,
             dogs,
@@ -261,6 +267,27 @@ class BodyViewModelTest {
             assertNotNull(ready.record)
             assertNull(ready.checks)
             assertEquals(true, ready.incomplete)
+        }
+
+    @Test
+    fun `a page is never up to date while its dog is being read`() =
+        runTest {
+            val ada = dogs.records.value
+            dogs.records.value = emptyList()
+            val viewModel =
+                open(
+                    object : DogRepository by dogs {
+                        override fun observeRecord(
+                            session: Session,
+                            dog: Dog,
+                        ) = emptyFlow<Observed<DogRecord>>()
+                    },
+                )
+            assertEquals(Contact.UpToDate, viewModel.ready().contact)
+            dogs.records.value = ada
+            runCurrent()
+            assertNull(viewModel.ready().record)
+            assertIs<Contact.Checking>(viewModel.ready().contact)
         }
 
     @Test
