@@ -35,6 +35,7 @@ import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
@@ -148,9 +149,9 @@ class DogContentTest {
             Setting("stage", LifeStage.Puppy, at(14), at(14)),
         )
 
-    private fun ready(vararg weights: Weight): DogState.Ready {
+    private fun ready(vararg weights: Weight): DogPage {
         val dog = Dog("dog", "Test", today.minusWeeks(15), Sex.FEMALE, createdAt = at(14))
-        return DogState.Ready(
+        return DogPage(
             session = session,
             dogs = listOf(dog),
             shown = DogRecord(dog, weights.toList(), settings, ZoneOffset.UTC),
@@ -162,7 +163,8 @@ class DogContentTest {
         )
     }
 
-    private var state: DogState by mutableStateOf(ready(first, used))
+    private var state: DogPage by mutableStateOf(ready(first, used))
+    private var failure: PageState<Nothing>? by mutableStateOf(null)
     private var showsWeights by mutableStateOf(false)
     private var refused by mutableStateOf(false)
     private var notice: DogNotice? by mutableStateOf(null)
@@ -181,10 +183,10 @@ class DogContentTest {
                     val news = DogNews(notice, kept)
                     val join = { calls += "join" }
                     if (showsWeights) {
-                        WeightContent(state, refused, news, actions, onBack = {}, join)
+                        WeightContent(failure ?: PageState.Ready(state), refused, news, actions, onBack = {}, join)
                     } else {
                         DogContent(
-                            state,
+                            failure ?: PageState.Ready(state),
                             refused,
                             news,
                             actions,
@@ -263,14 +265,15 @@ class DogContentTest {
         assertOnlyWarning(R.string.settings_missing)
         assertShown(text(R.string.log_weight), 0)
         assertShown(text(R.string.about_dog, "Test"))
-        state = DogState.CannotStart
+        failure = PageState.CannotStart
         assertOnlyWarning(R.string.cannot_start)
-        state = DogState.AccessLost
+        failure = PageState.AccessLost
         assertOnlyWarning(R.string.access_lost)
         tap(R.string.have_invite)
         assertEquals(listOf("join"), calls)
-        state = DogState.NoStorage
+        failure = PageState.NoStorage
         assertOnlyWarning(R.string.no_storage)
+        failure = null
         state = ready
         refused = true
         assertOnlyWarning(R.string.dog_not_saved)
@@ -448,7 +451,7 @@ class DogContentTest {
             CompositionLocalProvider(LocalSaveableStateRegistry provides saved) {
                 val expected = checkNotNull(before.shown).copy(weights = weights)
                 val now = before.copy(expected = expected)
-                if (!isEnded) DogContent(now, false, DogNews(), actions, {}, {}, {}, {})
+                if (!isEnded) DogContent(PageState.Ready(now), false, DogNews(), actions, {}, {}, {}, {})
             }
         }
         compose.onNodeWithText(text(R.string.log_weight)).performClick()

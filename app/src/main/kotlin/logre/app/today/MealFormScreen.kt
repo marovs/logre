@@ -40,7 +40,7 @@ import java.time.Instant
 @Composable
 fun MealFormScreen(
     form: MealForm,
-    state: TodayState.Ready?,
+    state: TodayPage?,
     viewModel: TodayViewModel,
 ) = MealFields(
     form = form,
@@ -59,7 +59,7 @@ fun MealFormScreen(
 @Composable
 internal fun MealFields(
     form: MealForm,
-    state: TodayState.Ready?,
+    state: TodayPage?,
     now: () -> Instant,
     onSave: (MealDraft) -> Unit,
     onUndo: (MealEntry) -> Unit,
@@ -156,7 +156,7 @@ internal fun MealFields(
 
 @Composable
 private fun WhoFed(
-    state: TodayState.Ready?,
+    state: TodayPage?,
     me: String,
     chosen: String,
     onChoose: (String) -> Unit,

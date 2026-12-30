@@ -18,22 +18,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.data.LogKeeper
 import logre.app.data.SavedHousehold
 import logre.app.dog.BodyScreen
-import logre.app.dog.BodyState
 import logre.app.dog.BodyViewModel
 import logre.app.dog.DogScreen
-import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
 import logre.app.food.FoodScreen
-import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdScreen
-import logre.app.household.HouseholdState
 import logre.app.household.HouseholdViewModel
 import logre.app.today.TodayScreen
-import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
 import logre.app.ui.rememberSaved
+import logre.domain.contact.PageState
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -58,7 +54,7 @@ internal fun Logre(
     fun go(to: Place) {
         if (place.part == Part.DOG) dogs.selectedId?.let(today::select)
         val onToday =
-            (today.state.value as? TodayState.Ready)
+            today.state.value.ready
                 ?.shown
                 ?.record
                 ?.dog
@@ -120,8 +116,16 @@ private fun dogName(
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val read =
         when (page) {
-            Page.TODAY -> (today.state.collectAsStateWithLifecycle().value as? TodayState.Ready)?.dogs
-            Page.DOG, Page.WEIGHT -> (dogs.state.collectAsStateWithLifecycle().value as? DogState.Ready)?.dogs
+            Page.TODAY ->
+                today.state
+                    .collectAsStateWithLifecycle()
+                    .value.ready
+                    ?.dogs
+            Page.DOG, Page.WEIGHT ->
+                dogs.state
+                    .collectAsStateWithLifecycle()
+                    .value.ready
+                    ?.dogs
             Page.BODY, Page.FOOD, Page.HOUSEHOLD -> null
         }
     val name = if (read == null) last else read.singleOrNull()?.name
@@ -140,7 +144,7 @@ private fun isTimeForTheBar(
         if (isTime) return@LaunchedEffect
         withTimeoutOrNull(1.seconds) {
             today.state.first {
-                if (it is TodayState.Ready) it.shown != null || it.dogs.isEmpty() else it != TodayState.Loading
+                it.ready?.run { shown != null || dogs.isEmpty() } ?: (it != PageState.Loading)
             }
         }
         repeat(2) { withFrameNanos {} }
@@ -167,22 +171,22 @@ private fun hasBar(
             val trip by today.trips.form.collectAsStateWithLifecycle()
             val treat by today.treats.form.collectAsStateWithLifecycle()
             val isOnPage = trip?.isPage == true || treat?.isPage == true
-            state != TodayState.AccessLost && meal == null && adult == null && !isOnPage
+            state != PageState.AccessLost && meal == null && adult == null && !isOnPage
         }
         Page.DOG, Page.WEIGHT -> {
             val state by dogs.state.collectAsStateWithLifecycle()
             val form by dogs.form.collectAsStateWithLifecycle()
-            state != DogState.AccessLost && form == null
+            state != PageState.AccessLost && form == null
         }
         Page.BODY -> {
             val state by body.state.collectAsStateWithLifecycle()
             val form by body.form.collectAsStateWithLifecycle()
-            state != BodyState.AccessLost && form == null
+            state != PageState.AccessLost && form == null
         }
         Page.FOOD -> {
             val state by food.state.collectAsStateWithLifecycle()
             val form by food.form.collectAsStateWithLifecycle()
-            state != FoodState.AccessLost && form == null
+            state != PageState.AccessLost && form == null
         }
-        Page.HOUSEHOLD -> household.state.collectAsStateWithLifecycle().value != HouseholdState.AccessLost
+        Page.HOUSEHOLD -> household.state.collectAsStateWithLifecycle().value != PageState.AccessLost
     }

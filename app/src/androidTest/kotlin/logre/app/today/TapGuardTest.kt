@@ -35,6 +35,7 @@ import logre.app.ui.LocalMillisToReact
 import logre.app.ui.LogreTheme
 import logre.app.unsaved.UnsavedBar
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.Activity
 import logre.domain.dog.Amount
 import logre.domain.dog.LifeStage
@@ -121,7 +122,7 @@ class TapGuardTest {
                 when {
                     meal != null -> MealFields(meal, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
                     adult != null -> AdultFormScreen(adult, state, { calls += "save" }, {}, {})
-                    else -> TodayContent(state, false, actions, {}, {}, {}, question, trip, treat)
+                    else -> TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, question, trip, treat)
                 }
             }
             UnsavedBar(unsaved, {}, {})
@@ -526,14 +527,14 @@ class TapGuardTest {
     private fun asking(
         vararg grams: Int,
         meals: Int = 0,
-    ): TodayState.Ready {
+    ): TodayPage {
         val low = grams.mapIndexed { index, it -> Weight("low$index", it, later.plusSeconds(index.toLong()), later) }
         val record = puppy.copy(weights = puppy.weights + low)
         return Samples.ready(record, today) { copy(meals = this.meals.take(meals)) }
     }
 
     /** The question of [asking] after Bo has said no. */
-    private fun saidNo(): TodayState.Ready {
+    private fun saidNo(): TodayPage {
         val asked = checkNotNull(asking(3_200).shown).record
         val at = later.plusSeconds(60)
         val no = asked.with(checkNotNull(asked.changeWeight(asked.weights.last().decided(false))).stored("bo", at))

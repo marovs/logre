@@ -97,7 +97,7 @@ private fun StoolChoice(
 @Composable
 internal fun TripFormScreen(
     form: EventForm,
-    state: TodayState.Ready?,
+    state: TodayPage?,
     actions: TripActions,
     onTryAgain: () -> Unit,
 ) {

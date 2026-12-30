@@ -25,7 +25,7 @@ import logre.domain.meal.PoorAppetite
 
 /** Everything Today has to tell besides the meals. It stands under them, and [MessageSign] says that it is there. */
 internal class Messages(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     val isRefused: Boolean,
 ) {
@@ -132,7 +132,7 @@ private fun withMore(
 /** What must be answered or known first, because [MessageSign] leads here. News comes last. */
 @Composable
 internal fun MessageList(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     messages: Messages,
     actions: TodayActions,

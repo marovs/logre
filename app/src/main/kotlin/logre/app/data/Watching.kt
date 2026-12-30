@@ -68,3 +68,7 @@ internal fun Flow<Observed<List<Dog>>>.shown(selected: MutableStateFlow<String?>
     combine(this, selected) { read, id -> read.value.find { it.id == id } ?: read.value.firstOrNull() }
         .onEach { shown -> if (shown != null) selected.compareAndSet(null, shown.id) }
         .distinctUntilChanged()
+
+/** The server has answered for the dogs and for the one that is [shown], which is null until it has been read. */
+internal fun Observed<List<Dog>>.isAnsweredWith(shown: Observed<*>?): Boolean =
+    current && (shown?.current ?: value.isEmpty())

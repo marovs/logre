@@ -20,7 +20,6 @@ import logre.app.R
 import logre.app.ui.ButtonKind
 import logre.app.ui.ContactLine
 import logre.app.ui.DialogButton
-import logre.app.ui.Failed
 import logre.app.ui.FormProblem
 import logre.app.ui.ListRow
 import logre.app.ui.LoadingPage
@@ -28,16 +27,17 @@ import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard
 import logre.app.ui.LogreDialog
 import logre.app.ui.LogreTheme
-import logre.app.ui.LostAccess
 import logre.app.ui.Page
 import logre.app.ui.RowCard
 import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.UndoButton
+import logre.app.ui.WhenReady
 import logre.app.ui.day
 import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.rememberPageScroll
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.BodyCheck
 import logre.domain.dog.BodyChecks
 import logre.domain.dog.DogRecord
@@ -53,10 +53,10 @@ fun BodyScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
-    if (open == null || state is BodyState.AccessLost) {
+    if (open == null || state is PageState.AccessLost) {
         BodyContent(state, viewModel, onJoin, onBack)
     } else {
-        val ready = state as? BodyState.Ready
+        val ready = state.ready
         key(open.id) {
             BodyFormScreen(
                 open,
@@ -72,12 +72,12 @@ fun BodyScreen(
 
 @Composable
 fun BodyContent(
-    state: BodyState,
+    state: PageState<BodyPage>,
     actions: BodyActions,
     onJoin: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val ready = state as? BodyState.Ready
+    val ready = state.ready
     val isUnsure = ready?.incomplete == true || ready?.contact is Contact.NotUpToDate
     Page(
         stringResource(R.string.body_check),
@@ -86,29 +86,13 @@ fun BodyContent(
         scroll = rememberPageScroll(warns = isUnsure),
         line = { if (ready != null) ContactLine(ready.contact, ready.sent, ready.today, ready.session.timeZone) },
     ) {
-        when (state) {
-            BodyState.Loading -> LoadingPage()
-            BodyState.CannotStart ->
-                Failed(
-                    stringResource(R.string.cannot_start),
-                    stringResource(R.string.cannot_start_help),
-                    actions::tryAgain,
-                )
-            BodyState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-            BodyState.NoStorage ->
-                Failed(
-                    stringResource(R.string.no_storage),
-                    stringResource(R.string.no_storage_help),
-                    actions::tryAgain,
-                )
-            is BodyState.Ready -> {
-                val record = state.record
-                val checks = state.checks
-                when {
-                    record == null || (checks == null && !state.incomplete) -> LoadingPage()
-                    checks == null -> key(record.dog.id) { WithoutChecks(record, actions::tryAgain) }
-                    else -> key(record.dog.id) { Body(state, record, checks, actions) }
-                }
+        WhenReady(state, actions::tryAgain, onJoin) { page ->
+            val record = page.record
+            val checks = page.checks
+            when {
+                record == null || (checks == null && !page.incomplete) -> LoadingPage()
+                checks == null -> key(record.dog.id) { WithoutChecks(record, actions::tryAgain) }
+                else -> key(record.dog.id) { Body(page, record, checks, actions) }
             }
         }
     }
@@ -116,7 +100,7 @@ fun BodyContent(
 
 @Composable
 private fun Body(
-    state: BodyState.Ready,
+    state: BodyPage,
     record: DogRecord,
     checks: BodyChecks,
     actions: BodyActions,

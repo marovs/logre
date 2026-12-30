@@ -23,6 +23,7 @@ import logre.app.R
 import logre.app.Samples
 import logre.app.recordingActions
 import logre.app.ui.LogreTheme
+import logre.domain.contact.PageState
 import logre.domain.event.Event
 import logre.domain.event.EventToLog
 import logre.domain.event.Stool
@@ -90,14 +91,14 @@ class TripScreenTest {
                 if (open?.isPage == true) {
                     TripFormScreen(open, state, actions.trips) { calls += "again" }
                 } else {
-                    TodayContent(state, false, actions, {}, {}, {}, trip = open)
+                    TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, trip = open)
                 }
             }
         }
 
     private fun assertSays(
         text: String,
-        state: TodayState.Ready,
+        state: TodayPage,
     ) {
         this.state = state
         val said = text.replace(Regex(" (min|h) "), "\u00A0$1 ")

@@ -18,6 +18,7 @@ import logre.app.ui.PhoneSetup
 import logre.app.ui.Pictures
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.event.Event
 import logre.domain.event.EventToLog
 import logre.domain.event.Stool
@@ -73,17 +74,17 @@ internal class TripPicturesTest(
 
     private fun today(
         id: String,
-        state: TodayState.Ready,
+        state: TodayPage,
         form: EventForm? = null,
     ) = PartSheet("trip-$id", id, isWindow = true) {
         Frame(nothingLost, { PartBar(Part.TODAY, "Ada") {} }) {
-            TodayContent(state, false, actions, {}, {}, {}, trip = form)
+            TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, trip = form)
         }
     }
 
     private fun list(
         id: String,
-        state: TodayState.Ready,
+        state: TodayPage,
     ) = PartSheet("trip-$id", id) {
         Column(Modifier.padding(LogreTheme.spacing.l), Arrangement.spacedBy(LogreTheme.spacing.m)) {
             EventList(state, checkNotNull(state.shown), actions)
@@ -93,7 +94,7 @@ internal class TripPicturesTest(
     private fun page(
         id: String,
         form: EventForm,
-        state: TodayState.Ready? = ready(trips),
+        state: TodayPage? = ready(trips),
     ) = PartSheet("trip-$id", id, isWindow = true) { TripFormScreen(form, state, actions.trips) {} }
 
     @Test

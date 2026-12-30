@@ -8,33 +8,29 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import logre.app.data.AccessLostException
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
-import logre.app.data.NoConnectionException
-import logre.app.data.NotNotedException
 import logre.app.data.Observed
 import logre.app.data.PageRead
-import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
-import logre.app.data.StorageException
+import logre.app.data.asStates
 import logre.app.data.contact
 import logre.app.data.days
+import logre.app.data.isAnsweredWith
 import logre.app.data.shown
+import logre.app.data.store
 import logre.app.data.today
 import logre.app.ui.savedValue
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Dog
 import logre.domain.dog.DogDraft
@@ -69,44 +65,34 @@ import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
 
-sealed interface DogState {
-    data object Loading : DogState
+data class DogPage(
+    val session: Session,
+    val dogs: List<Dog>,
+    /** Null without dogs, and for a moment while one is being read. */
+    val shown: DogRecord?,
+    val adultWeightQuestions: Set<AdultWeightQuestion>,
+    val today: LocalDate,
+    val sent: Boolean,
+    val contact: Contact,
+    val incomplete: Boolean,
+    /** [shown] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
+    val expected: DogRecord? = shown,
+    val under: Set<Versioned> = emptySet(),
+    /** New dogs that have been saved here but aren't stored yet. */
+    val coming: List<Dog> = emptyList(),
+    val undoable: Undoable = Undoable(),
+) {
+    val current: Boolean get() = contact == Contact.UpToDate
 
-    data object CannotStart : DogState
-
-    data object AccessLost : DogState
-
-    data object NoStorage : DogState
-
-    data class Ready(
-        val session: Session,
-        val dogs: List<Dog>,
-        /** Null without dogs, and for a moment while one is being read. */
-        val shown: DogRecord?,
-        val adultWeightQuestions: Set<AdultWeightQuestion>,
-        val today: LocalDate,
-        val sent: Boolean,
-        val contact: Contact,
-        val incomplete: Boolean,
-        /** [shown] with what has been saved here but isn't stored yet. Only for forms and what is saved. */
-        val expected: DogRecord? = shown,
-        val under: Set<Versioned> = emptySet(),
-        /** New dogs that have been saved here but aren't stored yet. */
-        val coming: List<Dog> = emptyList(),
-        val undoable: Undoable = Undoable(),
-    ) : DogState {
-        val current: Boolean get() = contact == Contact.UpToDate
-
-        /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
-        val missingSettings: MissingSettings?
-            get() =
-                when {
-                    shown == null || shown.review != null -> null
-                    incomplete -> MissingSettings.UNREADABLE
-                    !current -> MissingSettings.NOT_ON_THIS_PHONE
-                    else -> MissingSettings.NOT_STORED
-                }
-    }
+    /** Null when they are there. Only [MissingSettings.NOT_STORED] may be mended by editing the dog. */
+    val missingSettings: MissingSettings?
+        get() =
+            when {
+                shown == null || shown.review != null -> null
+                incomplete -> MissingSettings.UNREADABLE
+                !current -> MissingSettings.NOT_ON_THIS_PHONE
+                else -> MissingSettings.NOT_STORED
+            }
 }
 
 enum class MissingSettings { UNREADABLE, NOT_ON_THIS_PHONE, NOT_STORED }
@@ -227,35 +213,25 @@ class DogViewModel(
     val kept: StateFlow<KeptWeight?> = keptWeight.asStateFlow()
     val form: StateFlow<DogForm?> = openForm.flow
 
-    val state: StateFlow<DogState> =
+    val state: StateFlow<PageState<DogPage>> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, contacts.whileWatched(), DogState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), PageState.Loading)
 
     init {
         openForm.value = openForm.value?.let { it.copy(today = clock.today(it.session)) }
     }
 
-    private fun observe(): Flow<DogState> =
-        flow {
-            val before = state.value as? DogState.Ready
-            if (before == null) emit(DogState.Loading)
-            val read = { page: DogState.Ready -> PageRead(page.shown?.run { dog.id }, page.current) }
-            emitAll(
-                contacts
-                    .open(sessions, before, DogState.Ready::session, read, keeps = false, ::observe)
-                    .map { (page, contact) -> page.copy(contact = contact) },
-            )
-        }.catch {
-            when (it) {
-                is NoConnectionException -> emit(DogState.CannotStart)
-                is AccessLostException -> emit(DogState.AccessLost)
-                is StorageException -> emit(DogState.NoStorage)
-                else -> throw it
-            }
-        }
+    private fun observe(): Flow<PageState<DogPage>> {
+        val before = state.value.ready
+        val read = { page: DogPage -> PageRead(page.shown?.run { dog.id }, page.current) }
+        return contacts
+            .open(sessions, before, DogPage::session, read, keeps = false, ::observe)
+            .map { (page, contact) -> page.copy(contact = contact) }
+            .asStates(before)
+    }
 
-    private fun observe(session: Session): Flow<DogState.Ready> {
+    private fun observe(session: Session): Flow<DogPage> {
         val list = dogs.observeDogs(session).onEach { closeIfAdded(it.expected) }
         val record =
             list.shown(selected).flatMapLatest { dog ->
@@ -269,14 +245,14 @@ class DogViewModel(
         list: Observed<List<Dog>>,
         record: Observed<DogRecord>?,
         today: LocalDate,
-    ) = DogState.Ready(
+    ) = DogPage(
         session = session,
         dogs = list.value,
         shown = record?.value,
         adultWeightQuestions = record?.value?.adultWeightQuestions(clock).orEmpty(),
         today = today,
         sent = list.sent && record?.sent != false,
-        contact = contact(list.current && (record?.current ?: list.value.isEmpty())),
+        contact = contact(list.isAnsweredWith(record)),
         incomplete = list.incomplete || record?.incomplete == true,
         expected = record?.expected,
         under = record?.under.orEmpty(),
@@ -303,7 +279,7 @@ class DogViewModel(
     }
 
     override fun startAdding() {
-        val session = (state.value as? DogState.Ready)?.session ?: return
+        val session = state.value.ready?.session ?: return
         lastChangeRefused.value = false
         openForm.value = DogForm(session, clock.today(session), before = null, id = dogs.newId())
     }
@@ -324,8 +300,8 @@ class DogViewModel(
             )
     }
 
-    private fun shown(dogId: String): Pair<DogState.Ready, DogRecord>? {
-        val ready = state.value as? DogState.Ready
+    private fun shown(dogId: String): Pair<DogPage, DogRecord>? {
+        val ready = state.value.ready
         val record = ready?.expected?.takeIf { it.dog.id == dogId }
         return if (record == null) null else ready to record
     }
@@ -354,7 +330,7 @@ class DogViewModel(
             showUsed(change.after.id, change.usedBefore, change.usedAfter, saved = null)
             store { dogs.change(form.session, change) }
         } else {
-            if (state.value !is DogState.Ready) return
+            if (state.value.ready == null) return
             if (weight == null || weight.problems(checked.birthDate, today).isNotEmpty()) return
             val dog =
                 Dog(
@@ -462,7 +438,7 @@ class DogViewModel(
     private fun changeWeight(
         dogId: String,
         seen: Weight? = null,
-        changed: (DogState.Ready, DogRecord) -> Weight?,
+        changed: (DogPage, DogRecord) -> Weight?,
     ) {
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
@@ -472,7 +448,7 @@ class DogViewModel(
 
     private fun store(
         dogId: String,
-        ready: DogState.Ready,
+        ready: DogPage,
         change: WeightChange,
         hasSeenIt: Boolean = false,
     ) {
@@ -519,20 +495,10 @@ class DogViewModel(
     }
 
     /**
-     * Never waits for the server, which may be out of reach. That an earlier change wasn't saved is still told, because
-     * it may have failed while a form hid the message.
+     * That an earlier change wasn't saved is still told, because it may have failed while a form hid the message. What
+     * the last change led to isn't true any more when the server has refused it.
      */
-    private fun store(write: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-                tellNotSaved()
-            } catch (_: RefusedException) {
-                closeNotices()
-            }
-        }
-    }
+    private fun store(write: suspend () -> Unit) = viewModelScope.store(::tellNotSaved, ::closeNotices, write)
 
     private fun tellNotSaved() {
         closeNotices()

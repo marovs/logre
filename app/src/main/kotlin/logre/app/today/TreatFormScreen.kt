@@ -66,7 +66,7 @@ internal fun TreatSheet(
 @Composable
 internal fun TreatFormScreen(
     form: EventForm,
-    state: TodayState.Ready?,
+    state: TodayPage?,
     actions: TreatActions,
     onTryAgain: () -> Unit,
 ) {

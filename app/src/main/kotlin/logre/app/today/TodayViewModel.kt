@@ -8,10 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -19,26 +17,25 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import logre.app.data.AccessLostException
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
 import logre.app.data.EventRepository
 import logre.app.data.MealRepository
 import logre.app.data.MemberRepository
-import logre.app.data.NoConnectionException
-import logre.app.data.NotNotedException
 import logre.app.data.Observed
 import logre.app.data.PageRead
-import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
-import logre.app.data.StorageException
+import logre.app.data.asStates
 import logre.app.data.contact
+import logre.app.data.isAnsweredWith
 import logre.app.data.shown
+import logre.app.data.store
 import logre.app.data.ticks
 import logre.app.data.today
 import logre.app.ui.savedValue
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultDraft
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
@@ -96,18 +93,18 @@ class TodayViewModel(
     private val openMeal = saved.savedValue<MealForm>("meal")
     private val openQuestion = saved.savedValue<DayQuestion>("question")
     private val openAdult = saved.savedValue<AdultForm>("adult")
-    override val trips = Trips(events, clock, saved, viewModelScope) { state.value as? TodayState.Ready }
-    override val treats = Treats(events, clock, saved, viewModelScope) { state.value as? TodayState.Ready }
+    override val trips = Trips(events, clock, saved, viewModelScope) { state.value.ready }
+    override val treats = Treats(events, clock, saved, viewModelScope) { state.value.ready }
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val mealForm: StateFlow<MealForm?> = openMeal.flow
     val question: StateFlow<DayQuestion?> = openQuestion.flow
     val adultForm: StateFlow<AdultForm?> = openAdult.flow
 
-    val state: StateFlow<TodayState> =
+    val state: StateFlow<PageState<TodayPage>> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, contacts.whileWatched(), TodayState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), PageState.Loading)
 
     override fun tryAgain() {
         attempts.value++
@@ -121,7 +118,7 @@ class TodayViewModel(
         dogId: String,
         shown: ShownMeal,
     ) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         val now = clock.instant()
         if (ready.isFromAnotherDay() || !canBeGiven(shown.meal.key.date, now, ready.session.timeZone)) return tryAgain()
         val day = ready.shown?.takeIf { it.record.dog.id == dogId }
@@ -135,7 +132,7 @@ class TodayViewModel(
 
     override fun chooseDay(meal: ShownMeal?) {
         val question = openQuestion.value ?: return
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         openQuestion.value = null
         if (question.date != clock.today(ready.session)) return
         if (meal != null) log(ready, question.dogId, meal, question.at)
@@ -143,7 +140,7 @@ class TodayViewModel(
 
     /** Somebody may have logged the meal since it was shown. Then the person is told before anything is stored. */
     private fun log(
-        ready: TodayState.Ready,
+        ready: TodayPage,
         dogId: String,
         shown: ShownMeal,
         at: Instant,
@@ -181,7 +178,7 @@ class TodayViewModel(
         before: MealEntry,
         after: MealEntry,
     ) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         forgetNotSaved()
         storeMeal { meals.correct(ready.session, dogId, shown.meal.key, before, after) }
     }
@@ -191,7 +188,7 @@ class TodayViewModel(
         shown: ShownMeal,
         answer: Resolution.Answer?,
     ) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         val question = shown.meal.status as? MealStatus.LoggedBySeveral
         if (answer != null && question == null) return
         val resolution = answer?.let { question?.answered(it, ready.session.uid, clock.instant()) }
@@ -204,13 +201,13 @@ class TodayViewModel(
         shown: ShownMeal,
         entry: MealEntry?,
     ) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         if (entry == null && ready.isFromAnotherDay()) return tryAgain()
         open(ready, dogId, shown, entry, clock.instant())
     }
 
     private fun open(
-        ready: TodayState.Ready,
+        ready: TodayPage,
         dogId: String,
         shown: ShownMeal,
         entry: MealEntry?,
@@ -230,7 +227,7 @@ class TodayViewModel(
     /** Stays open when somebody else has logged the meal, or changed the log, meanwhile. Saving once more stores it. */
     fun save(draft: MealDraft) {
         val form = openMeal.value ?: return
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         val key = form.meal.shown.meal.key
         val latest = ready.latest(form.dogId, key) ?: return
         val entry = form.meal.check(draft, clock.instant()) ?: return
@@ -260,7 +257,7 @@ class TodayViewModel(
         dogId: String,
         change: PlanChange,
     ) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         if (ready.isFromAnotherDay()) return tryAgain()
         val record = ready.shown?.expected?.takeIf { it.dog.id == dogId } ?: return tellNotSaved()
         if (record.isUndone(change)) return
@@ -300,7 +297,7 @@ class TodayViewModel(
         appetite: PoorAppetite,
         accept: Boolean,
     ) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         if (ready.isFromAnotherDay()) return tryAgain()
         val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return tellNotSaved()
         val record = day.expected
@@ -317,7 +314,7 @@ class TodayViewModel(
         question: WeightQuestion,
         use: Boolean,
     ) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         forgetNotSaved()
         val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return tellNotSaved()
         if (day.expected.isAnswered(question, use, ready.session.uid)) return
@@ -326,7 +323,7 @@ class TodayViewModel(
     }
 
     override fun openAdultForm(dogId: String) {
-        val ready = state.value as? TodayState.Ready ?: return
+        val ready = state.value.ready ?: return
         val day = ready.shown?.takeIf { it.record.dog.id == dogId } ?: return
         openAdult.value = AdultForm(ready.session, day.expected, under = day.under)
     }
@@ -339,7 +336,11 @@ class TodayViewModel(
     fun save(draft: AdultDraft) {
         val form = openAdult.value ?: return
         val dogId = form.before.dog.id
-        val latest = (state.value as? TodayState.Ready)?.shown?.expected?.takeIf { it.dog.id == dogId } ?: return
+        val latest =
+            state.value.ready
+                ?.shown
+                ?.expected
+                ?.takeIf { it.dog.id == dogId } ?: return
         val adult = draft.check(latest.adultWeight) ?: return
         if (latest.lifeStage != form.seen) {
             openAdult.value = form.copy(seen = latest.lifeStage)
@@ -358,57 +359,33 @@ class TodayViewModel(
         lastChangeRefused.value = false
     }
 
-    /** Never waits for the server, which may be out of reach. What was stored shows in [state] at once. */
-    private fun store(write: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-                tellNotSaved()
-            } catch (_: RefusedException) {
-            }
-        }
+    private fun store(write: suspend () -> Unit) = viewModelScope.store(::tellNotSaved, write = write)
+
+    /** The bar for what wasn't saved has a meal also when it couldn't be noted. */
+    private fun storeMeal(write: suspend () -> Unit) = viewModelScope.store(onNotNoted = {}, write = write)
+
+    private fun observe(): Flow<PageState<TodayPage>> {
+        val before = state.value.ready
+        val read = { page: TodayPage -> PageRead(page.shown?.run { record.dog.id }, page.current) }
+        val pages = contacts.open(sessions, before, TodayPage::session, read, keeps = true, ::observe)
+        return combine(pages, clock.ticks()) { (page, contact), _ -> page.copy(contact = contact).atThisTime() }
+            .asStates(before)
     }
 
-    /** The list of unsaved logs tells about a meal that failed, however it failed. */
-    private fun storeMeal(write: suspend () -> Unit) =
-        store {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-            }
-        }
-
-    private fun observe(): Flow<TodayState> =
-        flow {
-            val before = state.value as? TodayState.Ready
-            if (before == null) emit(TodayState.Loading)
-            val read = { page: TodayState.Ready -> PageRead(page.shown?.run { record.dog.id }, page.current) }
-            val pages = contacts.open(sessions, before, TodayState.Ready::session, read, keeps = true, ::observe)
-            emitAll(combine(pages, clock.ticks()) { (page, contact), _ -> page.copy(contact = contact).atThisTime() })
-        }.catch {
-            when (it) {
-                is NoConnectionException -> emit(TodayState.CannotStart)
-                is AccessLostException -> emit(TodayState.AccessLost)
-                is StorageException -> emit(TodayState.NoStorage)
-                else -> throw it
-            }
-        }
-
-    private fun observe(session: Session): Flow<TodayState.Ready> {
+    private fun observe(session: Session): Flow<TodayPage> {
         val list = dogs.observeDogs(session)
         val day =
             list.shown(selected).flatMapLatest { dog -> if (dog == null) flowOf(null) else observeDay(session, dog) }
         val several = observeSeveral(session, list.map { it.value }.distinctUntilChanged())
         return combine(list, day, members.observe(session), several) { read, shown, everyone, several ->
-            TodayState.Ready(
+            TodayPage(
                 session = session,
                 dogs = read.value,
                 shown = shown?.value,
                 names = everyone.value.associate { it.uid to it.name },
                 active = everyone.value.filter { it.isActive }.map { it.uid },
                 sent = read.sent && shown?.sent != false,
-                contact = contact(read.current && everyone.current && (shown?.current ?: read.value.isEmpty())),
+                contact = contact(read.isAnsweredWith(shown) && everyone.current),
                 incomplete = read.incomplete || shown?.incomplete == true,
                 several = several,
             )
@@ -437,17 +414,22 @@ class TodayViewModel(
             dogs.observeRecord(session, dog),
             meals.observe(session, dog.id, firstDay(session)),
         ) { record, logged -> LoggedDog(record.value, logged.value) as LoggedDog? }
-            .onStart { emit((state.value as? TodayState.Ready)?.several?.get(dog.id)) }
-            .distinctUntilChanged()
+            .onStart {
+                emit(
+                    state.value.ready
+                        ?.several
+                        ?.get(dog.id),
+                )
+            }.distinctUntilChanged()
             .map { dog.id to it }
 
-    private fun TodayState.Ready.isFromAnotherDay() = shown != null && shown.date != clock.today(session)
+    private fun TodayPage.isFromAnotherDay() = shown != null && shown.date != clock.today(session)
 
     /**
      * The page as it is now, from what the phone already knows. It may have been read long ago, and the reads for a new
      * day may take long to answer.
      */
-    private fun TodayState.Ready.atThisTime(): TodayState.Ready {
+    private fun TodayPage.atThisTime(): TodayPage {
         val now = clock.instant()
         val isSameDay = !isFromAnotherDay() && shown?.isNight == isNight(now, session.timeZone)
         val moved =
@@ -470,7 +452,10 @@ class TodayViewModel(
         session: Session,
         dog: Dog,
     ): Flow<Observed<ShownDay>> {
-        val known = (state.value as? TodayState.Ready).day(dog.id)?.events
+        val known =
+            state.value.ready
+                .day(dog.id)
+                ?.events
         return combine(
             dogs.observeRecord(session, dog),
             meals.observe(session, dog.id, firstDay(session)),

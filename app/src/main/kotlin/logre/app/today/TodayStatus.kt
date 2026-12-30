@@ -18,7 +18,7 @@ private const val LONGEST_NAME = 16
 /** When the dog was last fed, and whether the phone knows. Only as certain as what the phone has read. */
 @Composable
 internal fun status(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
 ): Status {
     val isCertain = state.current && !state.incomplete && !shown.lastFed.mayBeLater
@@ -31,7 +31,7 @@ internal fun status(
 
 /** Everything the status can say, for its height. */
 @Composable
-internal fun allStatuses(state: TodayState.Ready): List<Status> {
+internal fun allStatuses(state: TodayPage): List<Status> {
     val times = longTimes()
     val either = stringResource(R.string.yesterday_at, eitherOf(listOf(time(LONG_TIME), time(LONG_TIME))))
     val titles =
@@ -46,7 +46,7 @@ internal fun allStatuses(state: TodayState.Ready): List<Status> {
 
 /** The names that a log can have, also before the phone has read who somebody is. */
 @Composable
-internal fun peopleToName(state: TodayState.Ready): List<String> =
+internal fun peopleToName(state: TodayPage): List<String> =
     (state.names.values.map(::shortened) + stringResource(R.string.you) + stringResource(R.string.someone_else))
         .distinct()
 
@@ -59,7 +59,7 @@ private fun noMeals(isCertain: Boolean) = if (isCertain) R.string.no_meals_logge
 /** Names nobody when several logs could be the last one. */
 @Composable
 private fun lastFed(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     isCertain: Boolean,
 ): String {

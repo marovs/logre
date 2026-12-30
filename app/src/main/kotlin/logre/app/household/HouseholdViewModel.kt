@@ -5,21 +5,17 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import logre.app.R
-import logre.app.data.AccessLostException
 import logre.app.data.Contacts
 import logre.app.data.Member
 import logre.app.data.MemberRepository
@@ -30,47 +26,38 @@ import logre.app.data.PageRead
 import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
-import logre.app.data.StorageException
+import logre.app.data.asStates
 import logre.app.data.contact
+import logre.app.data.ticks
 import logre.app.ui.savedValue
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import java.io.Serializable
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlin.time.Duration.Companion.seconds
 
-sealed interface HouseholdState {
-    data object Loading : HouseholdState
-
-    data object CannotStart : HouseholdState
-
-    data object AccessLost : HouseholdState
-
-    data object NoStorage : HouseholdState
-
-    data class Ready(
-        val session: Session,
-        /** Null while only a part of the household is on this phone. */
-        val me: Member?,
-        val others: List<Member>,
-        /** Their names stay in the history. */
-        val removed: List<Member>,
-        /** Made on this phone, not used and not expired. */
-        val invite: NewInvite?,
-        /** Who used the invite. */
-        val joined: Member?,
-        val sent: Boolean,
-        val contact: Contact,
-        val today: LocalDate,
-        /** Somebody may be missing, because this version of the app can't read them. */
-        val incomplete: Boolean,
-    ) : HouseholdState {
-        val current: Boolean get() = contact == Contact.UpToDate
-        val zone: ZoneId get() = session.timeZone
-    }
+data class HouseholdPage(
+    val session: Session,
+    /** Null while only a part of the household is on this phone. */
+    val me: Member?,
+    val others: List<Member>,
+    /** Their names stay in the history. */
+    val removed: List<Member>,
+    /** Made on this phone, not used and not expired. */
+    val invite: NewInvite?,
+    /** Who used the invite. */
+    val joined: Member?,
+    val sent: Boolean,
+    val contact: Contact,
+    val today: LocalDate,
+    /** Somebody may be missing, because this version of the app can't read them. */
+    val incomplete: Boolean,
+) {
+    val current: Boolean get() = contact == Contact.UpToDate
+    val zone: ZoneId get() = session.timeZone
 }
 
 /** Asked before somebody loses access. */
@@ -120,32 +107,26 @@ class HouseholdViewModel(
     val problem: StateFlow<Int?> = lastProblem.asStateFlow()
     val removal: StateFlow<Removal?> = openRemoval.flow
 
-    val state: StateFlow<HouseholdState> =
+    val state: StateFlow<PageState<HouseholdPage>> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, contacts.whileWatched(), HouseholdState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), PageState.Loading)
 
-    private fun observe(): Flow<HouseholdState> =
-        flow {
-            val before = state.value as? HouseholdState.Ready
-            if (before == null) emit(HouseholdState.Loading)
-            val read = { page: HouseholdState.Ready -> PageRead(dogId = null, page.current) }
-            emitAll(
-                contacts
-                    .open(sessions, before, HouseholdState.Ready::session, read, keeps = false, ::observe)
-                    .map { (page, contact) -> page.copy(contact = contact.known()) },
-            )
-        }.catch {
-            when (it) {
-                is NoConnectionException -> emit(HouseholdState.CannotStart)
-                is AccessLostException -> emit(HouseholdState.AccessLost)
-                is StorageException -> emit(HouseholdState.NoStorage)
-                else -> throw it
-            }
-        }
+    private fun observe(): Flow<PageState<HouseholdPage>> {
+        val before = state.value.ready
+        val read = { page: HouseholdPage -> PageRead(dogId = null, page.current) }
+        return contacts
+            .open(sessions, before, HouseholdPage::session, read, keeps = false, ::observe)
+            .map { (page, contact) -> page.copy(contact = contact.known()) }
+            .asStates(before)
+    }
 
-    private fun observe(session: Session): Flow<HouseholdState.Ready> =
-        combine(members.observe(session), newInvite, times()) { read, made, now -> ready(session, read, made, now) }
+    private fun observe(session: Session): Flow<HouseholdPage> =
+        combine(
+            members.observe(session),
+            newInvite,
+            clock.ticks(),
+        ) { read, made, now -> ready(session, read, made, now) }
 
     /** The time is only stored for each dog. So this page never knows that there hasn't been any contact. */
     private fun Contact.known(): Contact =
@@ -155,24 +136,16 @@ class HouseholdViewModel(
             is Contact.NotUpToDate -> if (last == LastContact.Never) copy(last = LastContact.Unknown) else this
         }
 
-    private fun times(): Flow<Instant> =
-        flow {
-            while (true) {
-                emit(clock.instant())
-                delay(TICK)
-            }
-        }
-
     private fun ready(
         session: Session,
         read: Observed<List<Member>>,
         made: NewInvite?,
         now: Instant,
-    ): HouseholdState.Ready {
+    ): HouseholdPage {
         val (active, removed) = read.value.sortedBy { it.joinedAt }.partition { it.isActive }
         val (me, others) = active.partition { it.uid == session.uid }
         val joined = others.find { made != null && it.invite == made.code }
-        return HouseholdState.Ready(
+        return HouseholdPage(
             session = session,
             me = me.singleOrNull(),
             others = others,
@@ -229,7 +202,7 @@ class HouseholdViewModel(
         @StringRes noConnection: Int,
         block: suspend (Session) -> Unit,
     ) {
-        val session = (state.value as? HouseholdState.Ready)?.session ?: return
+        val session = state.value.ready?.session ?: return
         if (working.value) return
         working.value = true
         lastProblem.value = null
@@ -244,9 +217,5 @@ class HouseholdViewModel(
                 working.value = false
             }
         }
-    }
-
-    companion object {
-        private val TICK = 30.seconds
     }
 }

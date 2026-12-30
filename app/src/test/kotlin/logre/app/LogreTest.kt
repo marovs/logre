@@ -44,19 +44,15 @@ import logre.app.data.NotNotedException
 import logre.app.data.SavedHousehold
 import logre.app.data.Session
 import logre.app.data.Unsaved
-import logre.app.dog.BodyState
 import logre.app.dog.BodyViewModel
-import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
-import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
-import logre.app.household.HouseholdState
 import logre.app.household.HouseholdViewModel
-import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
 import logre.app.ui.LogreTheme
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.WeightDraft
 import logre.domain.unsaved.NotedWrite
@@ -130,11 +126,18 @@ class LogreTest {
 
     private fun waitFor(isSo: () -> Boolean) = compose.waitUntil(5_000) { isSo() }
 
-    private fun shownToday() = (today.state.value as? TodayState.Ready)?.shown?.record
+    private fun shownToday() =
+        today.state.value.ready
+            ?.shown
+            ?.record
 
-    private fun shownDog() = (dogs.state.value as? DogState.Ready)?.shown
+    private fun shownDog() =
+        dogs.state.value.ready
+            ?.shown
 
-    private fun shownFood() = (food.state.value as? FoodState.Ready)?.record
+    private fun shownFood() =
+        food.state.value.ready
+            ?.record
 
     private fun endTheProcess() {
         saved = saved.map { it.writtenAndRead() }
@@ -306,7 +309,12 @@ class LogreTest {
         tap("Bea")
         waitFor { shownDog()?.dog?.name == "Bea" }
         tap(text(R.string.body_check))
-        waitFor { (body.state.value as? BodyState.Ready)?.record?.dog?.name == "Bea" }
+        waitFor {
+            body.state.value.ready
+                ?.record
+                ?.dog
+                ?.name == "Bea"
+        }
         tap(text(R.string.check_body))
         compose.onNodeWithText(text(R.string.body_check_of, "Bea")).assertExists()
         back()
@@ -387,7 +395,10 @@ class LogreTest {
         assertWeightsAreShown()
         back()
         tap(text(R.string.body_check))
-        waitFor { (body.state.value as? BodyState.Ready)?.checks != null }
+        waitFor {
+            body.state.value.ready
+                ?.checks != null
+        }
         assertHiddenWhile({ body.open("Ada") }, ::back)
         compose.onNodeWithText(text(R.string.body_scale)).assertExists()
         back()
@@ -487,7 +498,11 @@ class LogreTest {
         assertIsOn(Part.HOUSEHOLD)
     }
 
-    private fun shownMeal() = (today.state.value as? TodayState.Ready)?.shown?.meals?.first()
+    private fun shownMeal() =
+        today.state.value.ready
+            ?.shown
+            ?.meals
+            ?.first()
 
     @Test
     fun aFormIsStillOpenWithWhatWasTypedAfterAndroidHasEndedTheApp() {
@@ -648,20 +663,38 @@ class LogreTest {
         compose.onNodeWithText(text(R.string.change_meals)).performScrollTo()
         stored.isCurrent.value = false
         members.isCurrent.value = false
-        waitForContactToBeMissed { (food.state.value as? FoodState.Ready)?.contact }
+        waitForContactToBeMissed {
+            food.state.value.ready
+                ?.contact
+        }
         choose(Part.HOUSEHOLD)
-        waitForContactToBeMissed { (household.state.value as? HouseholdState.Ready)?.contact }
+        waitForContactToBeMissed {
+            household.state.value.ready
+                ?.contact
+        }
         choose(Part.DOG)
-        waitForContactToBeMissed { (food.state.value as? FoodState.Ready)?.contact }
+        waitForContactToBeMissed {
+            food.state.value.ready
+                ?.contact
+        }
         assertSeen(R.string.others_may_have_changed)
         arrow()
         compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()
-        waitForContactToBeMissed { (dogs.state.value as? DogState.Ready)?.contact }
+        waitForContactToBeMissed {
+            dogs.state.value.ready
+                ?.contact
+        }
         choose(Part.HOUSEHOLD)
-        waitForContactToBeMissed { (household.state.value as? HouseholdState.Ready)?.contact }
+        waitForContactToBeMissed {
+            household.state.value.ready
+                ?.contact
+        }
         assertSeen(R.string.others_may_have_changed)
         choose(Part.DOG)
-        waitForContactToBeMissed { (dogs.state.value as? DogState.Ready)?.contact }
+        waitForContactToBeMissed {
+            dogs.state.value.ready
+                ?.contact
+        }
         assertSeen(R.string.others_may_have_changed)
     }
 
@@ -676,7 +709,10 @@ class LogreTest {
         choose(Part.TODAY)
         assertEquals(scrolled, placeOf(text(R.string.food_and_meals)))
         meals.isCurrent.value = false
-        waitForContactToBeMissed { (today.state.value as? TodayState.Ready)?.contact }
+        waitForContactToBeMissed {
+            today.state.value.ready
+                ?.contact
+        }
         choose(Part.HOUSEHOLD)
         choose(Part.TODAY)
         compose.onNodeWithText(text(R.string.no_messages)).assertIsDisplayed()
@@ -688,7 +724,9 @@ class LogreTest {
     @Test
     @Config(qualifiers = "w360dp-h480dp")
     fun todayNeverGoesToTheTopAfterItHasOpened() {
-        fun contact() = (today.state.value as? TodayState.Ready)?.contact
+        fun contact() =
+            today.state.value.ready
+                ?.contact
 
         fun given() = compose.onAllNodes(hasText(text(R.string.mark_given)))
         show()
@@ -707,7 +745,7 @@ class LogreTest {
         compose.waitForIdle()
         assertEquals(button, given()[last].fetchSemanticsNode().boundsInWindow)
         touch(given()[last])
-        val shown = checkNotNull((today.state.value as TodayState.Ready).shown)
+        val shown = checkNotNull(checkNotNull(today.state.value.ready).shown)
         assertEquals(
             listOf(last),
             shown.meals.indices.filter {
@@ -827,7 +865,7 @@ class LogreTest {
         screen.setContent {
             LogreTheme { Logre(present, logs, {}, "home", today, dogs, food, body, household) }
         }
-        waitFor { today.state.value == TodayState.AccessLost }
+        waitFor { today.state.value == PageState.AccessLost }
         compose.waitForIdle()
         bar().assertCountEquals(0)
         compose.onNodeWithText(text(R.string.access_lost)).assertExists()

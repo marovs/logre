@@ -54,6 +54,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import logre.app.R
+import logre.domain.contact.PageState
 import kotlin.time.Duration.Companion.seconds
 
 private const val LARGEST_IN_BAR = 1.3f
@@ -376,6 +377,23 @@ internal fun LostAccess(
     Text(stringResource(R.string.access_lost_alone), textAlign = TextAlign.Center)
     LogreButton(stringResource(R.string.have_invite), onJoin, kind = ButtonKind.FILLED, isLarge = true)
     LogreButton(stringResource(R.string.try_again), onTryAgain)
+}
+
+/** What every page shows until it is [ready]. */
+@Composable
+internal fun <T : Any> WhenReady(
+    state: PageState<T>,
+    onTryAgain: () -> Unit,
+    onJoin: () -> Unit,
+    ready: @Composable (T) -> Unit,
+) = when (state) {
+    PageState.Loading -> LoadingPage()
+    PageState.CannotStart ->
+        Failed(stringResource(R.string.cannot_start), stringResource(R.string.cannot_start_help), onTryAgain)
+    PageState.AccessLost -> LostAccess(onTryAgain, onJoin)
+    PageState.NoStorage ->
+        Failed(stringResource(R.string.no_storage), stringResource(R.string.no_storage_help), onTryAgain)
+    is PageState.Ready -> ready(state.page)
 }
 
 /** The only thing a phone shows when another one works out the food in a newer way. */

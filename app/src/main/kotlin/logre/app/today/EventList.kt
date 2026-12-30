@@ -30,7 +30,7 @@ import logre.domain.event.toShowFirst
 /** The buttons that log trips and treats, each with the last ones. Under the meals, so that nothing here moves them. */
 @Composable
 internal fun EventList(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     actions: TodayActions,
 ) {
@@ -44,7 +44,7 @@ internal fun EventList(
 
 @Composable
 private fun EventRows(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     all: List<Event>,
     actions: EventActions,
@@ -65,7 +65,7 @@ private fun EventRows(
 
 @Composable
 private fun EventRow(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     event: Event,
     actions: EventActions,

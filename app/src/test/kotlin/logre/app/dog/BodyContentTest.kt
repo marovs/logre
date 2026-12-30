@@ -25,6 +25,7 @@ import logre.app.data.Session
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.Activity
 import logre.domain.dog.BODY_SCORES
 import logre.domain.dog.BodyCheck
@@ -73,9 +74,9 @@ class BodyContentTest {
         }
 
     private fun ready(vararg checks: BodyCheck) =
-        BodyState.Ready(session, ada, checks.toList().sorted(now), today, sent = true, contact = Contact.UpToDate)
+        BodyPage(session, ada, checks.toList().sorted(now), today, sent = true, contact = Contact.UpToDate)
 
-    private var state: BodyState by mutableStateOf(ready(check))
+    private var state: BodyPage by mutableStateOf(ready(check))
     private var opensLinks = true
 
     private fun show() =
@@ -88,7 +89,7 @@ class BodyContentTest {
                     }
                 }
             CompositionLocalProvider(LocalUriHandler provides links) {
-                LogreTheme { BodyContent(state, actions, {}, {}) }
+                LogreTheme { BodyContent(PageState.Ready(state), actions, {}, {}) }
             }
         }
 

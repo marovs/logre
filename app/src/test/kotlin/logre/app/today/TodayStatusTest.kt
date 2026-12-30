@@ -19,6 +19,7 @@ import logre.app.ui.statusKind
 import logre.app.ui.time
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
@@ -44,7 +45,10 @@ class TodayStatusTest {
     private var state by mutableStateOf(day())
 
     @Before
-    fun setUp() = compose.setContent { LogreTheme { TodayContent(state, false, recordingActions { }, {}, {}, {}) } }
+    fun setUp() =
+        compose.setContent {
+            LogreTheme { TodayContent(PageState.Ready(state), false, recordingActions { }, {}, {}, {}) }
+        }
 
     private fun day(vararg meals: Meal) = Samples.ready(puppy, today, meals.toList())
 

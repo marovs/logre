@@ -18,6 +18,7 @@ import logre.app.ui.PhoneSetup
 import logre.app.ui.Pictures
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.dog.Setting
 import logre.domain.dog.TreatShare
 import logre.domain.event.Event
@@ -74,17 +75,17 @@ internal class TreatPicturesTest(
 
     private fun today(
         id: String,
-        state: TodayState.Ready,
+        state: TodayPage,
         form: EventForm? = null,
     ) = PartSheet("treat-$id", id, isWindow = true) {
         Frame(nothingLost, { PartBar(Part.TODAY, "Ada") {} }) {
-            TodayContent(state, false, actions, {}, {}, {}, treat = form)
+            TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, treat = form)
         }
     }
 
     private fun list(
         id: String,
-        state: TodayState.Ready,
+        state: TodayPage,
     ) = PartSheet("treat-$id", id) {
         Column(Modifier.padding(LogreTheme.spacing.l), Arrangement.spacedBy(LogreTheme.spacing.m)) {
             EventList(state, checkNotNull(state.shown), actions)
@@ -94,7 +95,7 @@ internal class TreatPicturesTest(
     private fun page(
         id: String,
         form: EventForm,
-        state: TodayState.Ready? = ready(treats),
+        state: TodayPage? = ready(treats),
     ) = PartSheet("treat-$id", id, isWindow = true) { TreatFormScreen(form, state, actions.treats) {} }
 
     @Test

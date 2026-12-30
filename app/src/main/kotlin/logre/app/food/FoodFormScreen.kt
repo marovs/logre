@@ -18,7 +18,7 @@ import logre.domain.dog.DogRecord
 @Composable
 fun FoodFormScreen(
     form: FoodForm,
-    state: FoodState.Ready?,
+    state: FoodPage?,
     viewModel: FoodViewModel,
 ) {
     val now = state?.recordFor(form)?.let { Now(it, state.today) }

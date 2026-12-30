@@ -141,7 +141,7 @@ class FoodViewModelTest {
                 runCurrent()
                 val changed = record()
 
-                fun offered() = assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes.single()
+                fun offered() = assertNotNull(viewModel.state.value.ready).undoable.changes.single()
                 val undo = offered()
                 clock.now = clock.now.plusSeconds(60)
                 repeat(2) { viewModel.undo("Ada", undo) }
@@ -150,7 +150,7 @@ class FoodViewModelTest {
                 assertEquals(before.savedMealSlots, record().savedMealSlots)
                 assertFalse(viewModel.refused.value)
                 if (undo is PlanChange.MealsTomorrow) {
-                    assertEquals(emptyList(), assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes)
+                    assertEquals(emptyList(), assertNotNull(viewModel.state.value.ready).undoable.changes)
                     continue
                 }
                 clock.now = clock.now.plusSeconds(60)
@@ -189,7 +189,7 @@ class FoodViewModelTest {
             viewModel.open("Ada", FoodForm.Kind.AMOUNT)
             viewModel.save(AmountDraft(AmountKind.LESS, "10"))
             runCurrent()
-            val undo = assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes.single()
+            val undo = assertNotNull(viewModel.state.value.ready).undoable.changes.single()
             clock.now = clock.now.plusSeconds(60)
             dogs.addSetting(bo, "Ada", Amount.Calculated(-20))
             val theirs = record()
@@ -235,7 +235,7 @@ class FoodViewModelTest {
             viewModel.open("Ada", FoodForm.Kind.FOOD)
             dogs.isCurrent.value = false
             runCurrent()
-            assertTrue(assertIs<FoodState.Ready>(viewModel.state.value).isMissingHere)
+            assertTrue(assertNotNull(viewModel.state.value.ready).isMissingHere)
             viewModel.save(newDry)
             assertNull(record().foodMix)
         }
@@ -335,7 +335,7 @@ class FoodViewModelTest {
             clock.now = clock.now.plusSeconds(5 * 86_400)
             weigh(3_900)
             val second = open()
-            val ready = assertIs<FoodState.Ready>(second.state.value)
+            val ready = assertNotNull(second.state.value.ready)
             assertEquals(today.plusDays(5), ready.today)
             assertEquals(record(), ready.recordFor(assertNotNull(second.form.value)))
             second.save(AmountDraft(AmountKind.PINNED, "360"))
@@ -453,7 +453,7 @@ class FoodViewModelTest {
             val viewModel = FoodViewModel(FakeSessions(session), dogs, phone.follow(), clock, saved)
             backgroundScope.launch { viewModel.state.collect {} }
 
-            fun contact() = assertIs<FoodState.Ready>(viewModel.state.value).contact
+            fun contact() = assertNotNull(viewModel.state.value.ready).contact
             for (read in listOf(dogs.isCurrent, dogs.isListCurrent)) {
                 read.value = true
                 runCurrent()
@@ -476,7 +476,7 @@ class FoodViewModelTest {
             runCurrent()
             assertEquals(
                 Contact.Checking(LastContact.At(opened)),
-                assertIs<FoodState.Ready>(other.state.value).contact,
+                assertNotNull(other.state.value.ready).contact,
             )
         }
 
@@ -500,7 +500,7 @@ class FoodViewModelTest {
     private fun TestScope.nextDay(viewModel: FoodViewModel) {
         clock.now = clock.now.plusSeconds(86_400)
         advanceTimeBy(60_001)
-        assertEquals(day(), assertIs<FoodState.Ready>(viewModel.state.value).today)
+        assertEquals(day(), assertNotNull(viewModel.state.value.ready).today)
     }
 
     private fun day() = clock.today(session)
@@ -662,7 +662,7 @@ class FoodViewModelTest {
             val viewModel = open()
             viewModel.start(on = today.plusDays(2))
             runCurrent()
-            val undo = assertIs<FoodState.Ready>(viewModel.state.value).undoable.changes.single()
+            val undo = assertNotNull(viewModel.state.value.ready).undoable.changes.single()
             clock.now = clock.now.plusSeconds(60)
             repeat(2) { viewModel.undo("Ada", undo) }
             assertFalse(viewModel.refused.value)

@@ -9,9 +9,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -65,8 +65,8 @@ class LastContactTest {
         val viewModel: TodayViewModel,
         private val screen: Job,
     ) {
-        suspend fun until(done: (Contact) -> Boolean): TodayState.Ready =
-            viewModel.state.filterIsInstance<TodayState.Ready>().first { it.shown != null && done(it.contact) }
+        suspend fun until(done: (Contact) -> Boolean): TodayPage =
+            viewModel.state.mapNotNull { it.ready }.first { it.shown != null && done(it.contact) }
 
         suspend fun close() {
             screen.cancelAndJoin()

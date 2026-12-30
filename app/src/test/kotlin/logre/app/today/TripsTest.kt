@@ -28,6 +28,7 @@ import logre.app.data.Session
 import logre.app.fedPuppy
 import logre.app.writtenAndRead
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.event.Event
 import logre.domain.event.Happened
 import logre.domain.event.Stool
@@ -43,7 +44,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -85,7 +85,7 @@ class TripsTest {
             runCurrent()
         }
 
-    private fun TodayViewModel.ready() = assertIs<TodayState.Ready>(state.value)
+    private fun TodayViewModel.ready() = assertNotNull(state.value.ready)
 
     private fun TodayViewModel.shownEvents() = assertNotNull(ready().shown).events
 
@@ -489,7 +489,7 @@ class TripsTest {
         runTest {
             events.isRefused = true
             meals.observeFails = AccessLostException()
-            assertEquals(TodayState.AccessLost, open().state.value)
+            assertEquals(PageState.AccessLost, open().state.value)
         }
 
     @Test

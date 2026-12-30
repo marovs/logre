@@ -24,18 +24,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import logre.app.data.Session
 import logre.app.dog.BodyScreen
-import logre.app.dog.BodyState
 import logre.app.dog.BodyViewModel
 import logre.app.dog.DogScreen
-import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
 import logre.app.food.FoodForm
 import logre.app.food.FoodScreen
-import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
 import logre.app.today.TodayScreen
-import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
 import logre.app.ui.LogreTheme
 import logre.domain.dog.Activity
@@ -176,7 +172,7 @@ internal class LeavingTest(
             else -> TodayScreen({}, {}, {}, day)
         }
 
-    private fun shownMeal() = checkNotNull((day.state.value as TodayState.Ready).shown).meals.first()
+    private fun shownMeal() = checkNotNull(checkNotNull(day.state.value.ready).shown).meals.first()
 
     @Before
     fun setUp() {
@@ -186,11 +182,17 @@ internal class LeavingTest(
         compose.waitUntil(TIMEOUT) {
             when (place) {
                 Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT ->
-                    (dog.state.value as? DogState.Ready)
+                    dog.state.value.ready
                         ?.shown
-                in Place.aboutFood -> (food.state.value as? FoodState.Ready)?.record
-                Place.BODY -> (body.state.value as? BodyState.Ready)?.checks
-                else -> (day.state.value as? TodayState.Ready)?.shown
+                in Place.aboutFood ->
+                    food.state.value.ready
+                        ?.record
+                Place.BODY ->
+                    body.state.value.ready
+                        ?.checks
+                else ->
+                    day.state.value.ready
+                        ?.shown
             } != null
         }
         if (place == Place.MEAL) {

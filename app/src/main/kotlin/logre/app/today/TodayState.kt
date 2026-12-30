@@ -124,36 +124,26 @@ data class AdultForm(
     val isWarned: Boolean get() = seen != before.lifeStage
 }
 
-sealed interface TodayState {
-    data object Loading : TodayState
-
-    data object CannotStart : TodayState
-
-    data object AccessLost : TodayState
-
-    data object NoStorage : TodayState
-
-    data class Ready(
-        val session: Session,
-        val dogs: List<Dog>,
-        /** Null without dogs, and for a moment while one is being read. */
-        val shown: ShownDay?,
-        /** By user ID. Also those who were removed, because the history mentions them. */
-        val names: Map<String, String>,
-        /** By user ID. Those who can feed the dog now. */
-        val active: List<String>,
-        val sent: Boolean,
-        /** About the dog that is shown and what the household has. What was read about [several] dogs doesn't count. */
-        val contact: Contact,
-        val incomplete: Boolean,
-        /** By dog ID, and only those that have been read. Empty in a household with one dog. */
-        val several: Map<String, LoggedDog> = emptyMap(),
-        /** By dog ID, worked out from [several]. A dog without anything here may just not have been read. */
-        val needsAnswer: Map<String, Set<NeedsAnswer>> = emptyMap(),
-    ) : TodayState {
-        /** Everything was read from the server. Otherwise something may be missing or out of date. */
-        val current: Boolean get() = contact == Contact.UpToDate
-    }
+data class TodayPage(
+    val session: Session,
+    val dogs: List<Dog>,
+    /** Null without dogs, and for a moment while one is being read. */
+    val shown: ShownDay?,
+    /** By user ID. Also those who were removed, because the history mentions them. */
+    val names: Map<String, String>,
+    /** By user ID. Those who can feed the dog now. */
+    val active: List<String>,
+    val sent: Boolean,
+    /** About the dog that is shown and what the household has. What was read about [several] dogs doesn't count. */
+    val contact: Contact,
+    val incomplete: Boolean,
+    /** By dog ID, and only those that have been read. Empty in a household with one dog. */
+    val several: Map<String, LoggedDog> = emptyMap(),
+    /** By dog ID, worked out from [several]. A dog without anything here may just not have been read. */
+    val needsAnswer: Map<String, Set<NeedsAnswer>> = emptyMap(),
+) {
+    /** Everything was read from the server. Otherwise something may be missing or out of date. */
+    val current: Boolean get() = contact == Contact.UpToDate
 }
 
 /** A log names the dog and the meal it was made for, also if the screen has moved on by then. */
@@ -232,7 +222,7 @@ interface TodayActions {
 }
 
 /** The meal as it is now. Null if another dog is shown, or while the dog is being read. */
-internal fun TodayState.Ready.latest(
+internal fun TodayPage.latest(
     dogId: String,
     key: MealKey,
 ): Meal? = shown?.takeIf { it.record.dog.id == dogId }?.run { logged.find { it.key == key } ?: Meal(key) }

@@ -3,12 +3,10 @@ package logre.app.today
 import androidx.lifecycle.SavedStateHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import logre.app.data.EventRepository
-import logre.app.data.NotNotedException
 import logre.app.data.Observed
-import logre.app.data.RefusedException
 import logre.app.data.Session
+import logre.app.data.store
 import logre.app.ui.savedValue
 import logre.domain.dog.Versioned
 import logre.domain.event.Event
@@ -87,13 +85,13 @@ data class EventForm(
     val isWarned: Boolean get() = event.before?.let { seen?.saysTheSameAs(it) } == false
 }
 
-internal fun TodayState.Ready?.day(dogId: String): ShownDay? = this?.shown?.takeIf { it.record.dog.id == dogId }
+internal fun TodayPage?.day(dogId: String): ShownDay? = this?.shown?.takeIf { it.record.dog.id == dogId }
 
 /** It comes back after it was saved, if the app was ended before Android noted that it was closed. */
 internal fun EventForm.isStoredIn(day: ShownDay?) = event.before == null && day.eventWith(event.id) != null
 
 /** Null while nobody can tell what a correction would replace. */
-internal fun TodayState.Ready?.dayFor(form: EventForm): ShownDay? =
+internal fun TodayPage?.dayFor(form: EventForm): ShownDay? =
     day(form.dogId)?.takeIf { form.event.before == null || it.events.isRead || it.eventWith(form.event.id) != null }
 
 internal fun ShownDay?.eventWith(id: String): Event? = this?.events?.expected?.find { it.id == id }
@@ -129,7 +127,7 @@ abstract class Events(
     saved: SavedStateHandle,
     key: String,
     private val scope: CoroutineScope,
-    protected val ready: () -> TodayState.Ready?,
+    protected val ready: () -> TodayPage?,
 ) : EventActions {
     private val opened = saved.savedValue<EventForm>(key)
     val form: StateFlow<EventForm?> = opened.flow
@@ -211,14 +209,6 @@ abstract class Events(
 
     override fun now(): Instant = clock.instant()
 
-    /** Never waits for the server. The list of unsaved logs tells about one that failed, however it failed. */
-    private fun store(write: suspend () -> Unit) {
-        scope.launch {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-            } catch (_: RefusedException) {
-            }
-        }
-    }
+    /** The bar for what wasn't saved has an event also when it couldn't be noted. */
+    private fun store(write: suspend () -> Unit) = scope.store(onNotNoted = {}, write = write)
 }

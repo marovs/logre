@@ -66,7 +66,7 @@ class TodayReturnTest {
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
-                val contact = (state as? TodayState.Ready)?.contact
+                val contact = state.ready?.contact
                 SideEffect { if (contact != null) drawn += contact }
             }
         }

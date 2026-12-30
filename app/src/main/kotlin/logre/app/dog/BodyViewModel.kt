@@ -7,33 +7,29 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import logre.app.data.AccessLostException
 import logre.app.data.BodyCheckRepository
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
-import logre.app.data.NoConnectionException
-import logre.app.data.NotNotedException
 import logre.app.data.PageRead
-import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
-import logre.app.data.StorageException
+import logre.app.data.asStates
 import logre.app.data.contact
 import logre.app.data.days
+import logre.app.data.isAnsweredWith
 import logre.app.data.shown
+import logre.app.data.store
 import logre.app.data.today
 import logre.app.ui.savedValue
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.BodyCheck
 import logre.domain.dog.BodyCheckDraft
 import logre.domain.dog.BodyChecks
@@ -45,34 +41,24 @@ import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
 
-sealed interface BodyState {
-    data object Loading : BodyState
+data class BodyPage(
+    val session: Session,
+    /** Null while it is being read. */
+    val record: DogRecord?,
+    /** Null while they are being read, and when they can't be, which [incomplete] tells. */
+    val checks: BodyChecks?,
+    val today: LocalDate,
+    val sent: Boolean,
+    val contact: Contact,
+    /** This version of the app can't read some of the body checks, or with no [checks] that none of them can be read. */
+    val incomplete: Boolean = false,
+    /** With what has been saved here but isn't stored yet. Only for what is saved. */
+    val expected: List<BodyCheck>? = null,
+) {
+    val current: Boolean get() = contact == Contact.UpToDate
 
-    data object CannotStart : BodyState
-
-    data object AccessLost : BodyState
-
-    data object NoStorage : BodyState
-
-    data class Ready(
-        val session: Session,
-        /** Null while it is being read. */
-        val record: DogRecord?,
-        /** Null while they are being read, and when they can't be, which [incomplete] tells. */
-        val checks: BodyChecks?,
-        val today: LocalDate,
-        val sent: Boolean,
-        val contact: Contact,
-        /** This version of the app can't read some of the body checks, or with no [checks] that none of them can be read. */
-        val incomplete: Boolean = false,
-        /** With what has been saved here but isn't stored yet. Only for what is saved. */
-        val expected: List<BodyCheck>? = null,
-    ) : BodyState {
-        val current: Boolean get() = contact == Contact.UpToDate
-
-        /** The form's dog, once it is known that the form hasn't been saved already. */
-        fun recordFor(form: BodyForm): DogRecord? = record?.takeIf { it.dog.id == form.dogId && expected != null }
-    }
+    /** The form's dog, once it is known that the form hasn't been saved already. */
+    fun recordFor(form: BodyForm): DogRecord? = record?.takeIf { it.dog.id == form.dogId && expected != null }
 }
 
 data class BodyForm(
@@ -111,31 +97,21 @@ class BodyViewModel(
 
     val form: StateFlow<BodyForm?> = openForm.flow
 
-    val state: StateFlow<BodyState> =
+    val state: StateFlow<PageState<BodyPage>> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, contacts.whileWatched(), BodyState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), PageState.Loading)
 
-    private fun observe(): Flow<BodyState> =
-        flow {
-            val before = state.value as? BodyState.Ready
-            if (before == null) emit(BodyState.Loading)
-            val read = { page: BodyState.Ready -> PageRead(page.record?.run { dog.id }, page.current) }
-            emitAll(
-                contacts
-                    .open(sessions, before, BodyState.Ready::session, read, keeps = false, ::observe)
-                    .map { (page, contact) -> page.copy(contact = contact) },
-            )
-        }.catch {
-            when (it) {
-                is NoConnectionException -> emit(BodyState.CannotStart)
-                is AccessLostException -> emit(BodyState.AccessLost)
-                is StorageException -> emit(BodyState.NoStorage)
-                else -> throw it
-            }
-        }
+    private fun observe(): Flow<PageState<BodyPage>> {
+        val before = state.value.ready
+        val read = { page: BodyPage -> PageRead(page.record?.run { dog.id }, page.current) }
+        return contacts
+            .open(sessions, before, BodyPage::session, read, keeps = false, ::observe)
+            .map { (page, contact) -> page.copy(contact = contact) }
+            .asStates(before)
+    }
 
-    private fun observe(session: Session): Flow<BodyState.Ready> {
+    private fun observe(session: Session): Flow<BodyPage> {
         val list = dogs.observeDogs(session)
         val dog =
             list.shown(selected).flatMapLatest { dog ->
@@ -147,13 +123,13 @@ class BodyViewModel(
             }
         return combine(list, dog, clock.days(session)) { all, read, today ->
             val (record, checks) = read ?: (null to null)
-            BodyState.Ready(
+            BodyPage(
                 session = session,
                 record = record?.value,
                 checks = checks?.value?.sorted(clock.instant()),
                 today = today,
                 sent = record?.sent != false && checks?.sent != false,
-                contact = contact(all.current && record?.current != false && checks?.current != false),
+                contact = contact(all.isAnsweredWith(record) && checks?.current != false),
                 incomplete = checks?.incomplete == true,
                 expected = checks?.expected,
             )
@@ -176,7 +152,7 @@ class BodyViewModel(
     }
 
     override fun open(dogId: String) {
-        val ready = state.value as? BodyState.Ready ?: return
+        val ready = state.value.ready ?: return
         if (ready.record?.dog?.id != dogId) return
         openForm.value = BodyForm(ready.session, dogId, clock.today(ready.session), checks.newId())
     }
@@ -187,7 +163,7 @@ class BodyViewModel(
 
     fun save(draft: BodyCheckDraft) {
         val form = openForm.value ?: return
-        val record = (state.value as? BodyState.Ready)?.recordFor(form) ?: return
+        val record = state.value.ready?.recordFor(form) ?: return
         val score = draft.score ?: return
         if (draft.problems(record.dog.birthDate, clock.today(form.session)).isNotEmpty()) return
         val now = clock.instant()
@@ -208,21 +184,13 @@ class BodyViewModel(
         check: BodyCheck,
         deleted: Boolean,
     ) {
-        val ready = state.value as? BodyState.Ready ?: return
+        val ready = state.value.ready ?: return
         if (ready.record?.dog?.id != dogId) return
         val expected = ready.expected?.find { it.id == check.id } ?: return
         if (expected.deleted == deleted) return
         store { checks.setDeleted(ready.session, dogId, check, deleted) }
     }
 
-    /** Never waits for the server. The bar for what wasn't saved tells when it fails, also when it couldn't be noted. */
-    private fun store(write: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-            } catch (_: RefusedException) {
-            }
-        }
-    }
+    /** The bar for what wasn't saved has a body check also when it couldn't be noted. */
+    private fun store(write: suspend () -> Unit) = viewModelScope.store(onNotNoted = {}, write = write)
 }

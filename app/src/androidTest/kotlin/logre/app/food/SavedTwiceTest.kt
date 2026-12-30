@@ -10,8 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -30,7 +30,6 @@ import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.plain
 import logre.app.data.today
-import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.newSettings
 import logre.app.puppyWithQuestions
@@ -110,8 +109,7 @@ class SavedTwiceTest {
 
     private fun puppy() = Samples.puppy(clock.today(session), session.timeZone)
 
-    private suspend fun ready(until: (FoodState.Ready) -> Boolean) =
-        viewModel.state.filterIsInstance<FoodState.Ready>().first(until)
+    private suspend fun ready(until: (FoodPage) -> Boolean) = viewModel.state.mapNotNull { it.ready }.first(until)
 
     /** Saves [change] of what the form shows. */
     private fun save(
@@ -327,7 +325,7 @@ class SavedTwiceTest {
         )
     }
 
-    private fun openFood(until: (FoodState.Ready) -> Boolean = { true }): FoodDraft {
+    private fun openFood(until: (FoodPage) -> Boolean = { true }): FoodDraft {
         waitingFor("the food to open") { ready(until) }
         return runBlocking(Dispatchers.Main) {
             viewModel.open("Test", FoodForm.Kind.FOOD, ready { true }.record?.foods?.first { it.id == "dry" })
@@ -475,18 +473,16 @@ class SavedTwiceTest {
         fun settled() {
             phone.writes.waitUntilConfirmed(session)
             waitingFor("both view models to have everything") {
-                dogs.state.first {
-                    it is DogState.Ready &&
-                        it.sent &&
+                dogs.state.mapNotNull { it.ready }.first {
+                    it.sent &&
                         it.shown
                             ?.weights
                             .orEmpty()
                             .size >= puppy.weights.size &&
                         it.shown == it.expected
                 }
-                food.state.first {
-                    it is FoodState.Ready &&
-                        it.sent &&
+                food.state.mapNotNull { it.ready }.first {
+                    it.sent &&
                         it.record?.foods?.size == 2 &&
                         it.record == it.expected
                 }

@@ -15,14 +15,14 @@ import logre.app.dog.BodyActions
 import logre.app.dog.BodyContent
 import logre.app.dog.BodyForm
 import logre.app.dog.BodyFormScreen
-import logre.app.dog.BodyState
+import logre.app.dog.BodyPage
 import logre.app.dog.DogActions
 import logre.app.dog.DogContent
 import logre.app.dog.DogForm
 import logre.app.dog.DogFormScreen
 import logre.app.dog.DogNews
 import logre.app.dog.DogNotice
-import logre.app.dog.DogState
+import logre.app.dog.DogPage
 import logre.app.dog.WeightContent
 import logre.app.food.AmountForm
 import logre.app.food.Bag
@@ -31,7 +31,7 @@ import logre.app.food.FoodActions
 import logre.app.food.FoodContent
 import logre.app.food.FoodFields
 import logre.app.food.FoodForm
-import logre.app.food.FoodState
+import logre.app.food.FoodPage
 import logre.app.food.MealsForm
 import logre.app.food.SetAside
 import logre.app.food.SharesForm
@@ -40,7 +40,7 @@ import logre.app.food.StopChangeForm
 import logre.app.food.TreatShareForm
 import logre.app.household.HouseholdActions
 import logre.app.household.HouseholdContent
-import logre.app.household.HouseholdState
+import logre.app.household.HouseholdPage
 import logre.app.household.Removal
 import logre.app.start.ChooseScreen
 import logre.app.start.DamagedScreen
@@ -56,7 +56,7 @@ import logre.app.today.MessageList
 import logre.app.today.Messages
 import logre.app.today.TodayActions
 import logre.app.today.TodayContent
-import logre.app.today.TodayState
+import logre.app.today.TodayPage
 import logre.app.today.at
 import logre.app.ui.BarePage
 import logre.app.ui.FoodChangeCard
@@ -68,6 +68,7 @@ import logre.app.ui.StartLoading
 import logre.app.unsaved.UnsavedDialog
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Amount
 import logre.domain.dog.BodyCheck
@@ -128,7 +129,7 @@ internal class ScreenPicturesTest(
 
     private val joined = Instant.parse("2026-12-28T12:00:00Z")
     private val household =
-        HouseholdState.Ready(
+        HouseholdPage(
             session = Session("ann", "home", ZoneOffset.UTC),
             me = Member("ann", "Ann", true, joined),
             others = listOf(Member("bo", "Bo", true, joined)),
@@ -162,12 +163,18 @@ internal class ScreenPicturesTest(
 
     private fun household(
         id: String,
-        state: HouseholdState,
+        page: HouseholdPage,
+        removal: Removal? = null,
+    ) = household(id, PageState.Ready(page), removal = removal)
+
+    private fun household(
+        id: String,
+        state: PageState<HouseholdPage>,
         problem: Int? = null,
         removal: Removal? = null,
     ) = sheet("household-$id") {
         val bar = @Composable { PartBar(Part.HOUSEHOLD, "Ada") {} }
-        Frame(nothingLost, bar.takeIf { state is HouseholdState.Ready }) {
+        Frame(nothingLost, bar.takeIf { state.ready != null }) {
             HouseholdContent(state, problem, isWorking = false, removal, nothing<HouseholdActions>(), {})
         }
     }
@@ -177,9 +184,9 @@ internal class ScreenPicturesTest(
     private val heavier =
         ada.weights.single().run { copy(id = "second", grams = 3_900, measuredAt = joined, createdAt = joined) }
 
-    private fun dog(change: DogRecord.() -> DogRecord = { copy(weights = weights + heavier) }): DogState.Ready {
+    private fun dog(change: DogRecord.() -> DogRecord = { copy(weights = weights + heavier) }): DogPage {
         val record = ada.change()
-        return DogState.Ready(
+        return DogPage(
             session = household.session,
             dogs = listOf(record.dog),
             shown = record,
@@ -195,19 +202,24 @@ internal class ScreenPicturesTest(
 
     private fun dog(
         id: String,
-        state: DogState,
+        page: DogPage,
         notice: DogNotice? = null,
     ) = sheet("dog-$id") {
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { DogContent(state, false, DogNews(notice), nothing<DogActions>(), {}, {}, {}, {}) }
+        Frame(nothingLost, bar) {
+            DogContent(PageState.Ready(page), false, DogNews(notice), nothing<DogActions>(), {}, {}, {}, {})
+        }
     }
 
     private fun weights(
         id: String,
-        state: DogState,
+        page: DogPage,
     ) = sheet("weights-$id") {
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { WeightContent(state, false, DogNews(), nothing<DogActions>(), {}, {}) }
+        Frame(
+            nothingLost,
+            bar,
+        ) { WeightContent(PageState.Ready(page), false, DogNews(), nothing<DogActions>(), {}, {}) }
     }
 
     private fun check(
@@ -222,12 +234,12 @@ internal class ScreenPicturesTest(
     private fun body(
         id: String,
         vararg checks: BodyCheck,
-        change: BodyState.Ready.() -> BodyState.Ready = { this },
+        change: BodyPage.() -> BodyPage = { this },
     ) = sheet("body-$id") {
         val all = checks.toList().sorted(joined)
-        val state = BodyState.Ready(household.session, ada, all, today, sent = true, contact = Contact.UpToDate)
+        val page = BodyPage(household.session, ada, all, today, sent = true, contact = Contact.UpToDate)
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { BodyContent(state.change(), nothing<BodyActions>(), {}, {}) }
+        Frame(nothingLost, bar) { BodyContent(PageState.Ready(page.change()), nothing<BodyActions>(), {}, {}) }
     }
 
     private fun bodyForm(
@@ -261,15 +273,15 @@ internal class ScreenPicturesTest(
 
     private fun food(
         id: String,
-        state: FoodState.Ready,
+        page: FoodPage,
         refused: Boolean = false,
     ) = sheet("food-$id") {
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { FoodContent(state, refused, nothing<FoodActions>(), {}, {}) }
+        Frame(nothingLost, bar) { FoodContent(PageState.Ready(page), refused, nothing<FoodActions>(), {}, {}) }
     }
 
     private fun food(record: DogRecord = ada) =
-        FoodState.Ready(household.session, record, today, sent = true, contact = Contact.UpToDate)
+        FoodPage(household.session, record, today, sent = true, contact = Contact.UpToDate)
 
     private fun DogRecord.with(vararg values: SettingValue) =
         copy(settings = settings + values.mapIndexed { index, value -> Setting("new$index", value, joined, joined) })
@@ -297,7 +309,7 @@ internal class ScreenPicturesTest(
 
     private fun mealForm(
         id: String,
-        state: TodayState.Ready?,
+        state: TodayPage?,
         entry: MealEntry? = null,
     ) = sheet("meal-$id") {
         val shown = checkNotNull((state ?: Samples.ready(ada, today)).shown).meals.first()
@@ -305,7 +317,7 @@ internal class ScreenPicturesTest(
         MealFields(MealForm(household.session, "Ada", meal, emptySet()), state, { joined }, {}, {}, {}, {})
     }
 
-    private fun logged(entry: MealEntry): TodayState.Ready {
+    private fun logged(entry: MealEntry): TodayPage {
         val key = MealKey(today, "a")
         return Samples.ready(ada, today, listOf(Meal(key, listOf(entry))))
     }
@@ -407,12 +419,12 @@ internal class ScreenPicturesTest(
 
     private fun today(
         id: String,
-        state: TodayState,
+        page: TodayPage,
         logs: LogKeeper = nothingLost,
         question: DayQuestion? = null,
     ) = sheet("today-$id") {
         Frame(logs, @Composable { PartBar(Part.TODAY, "Ada") {} }) {
-            TodayContent(state, false, recordingActions { }, {}, {}, {}, question)
+            TodayContent(PageState.Ready(page), false, recordingActions { }, {}, {}, {}, question)
         }
     }
 
@@ -522,7 +534,7 @@ internal class ScreenPicturesTest(
                 household("invite", household.copy(invite = invite)),
                 household("offline", household.copy(sent = false, contact = old, incomplete = true)),
                 household("removing", household, removal = Removal("bo", "Bo", replacesPhone = false)),
-                household("lost", HouseholdState.AccessLost),
+                household("lost", PageState.AccessLost),
                 sheet("update-needed") { NewEnough(isTooOld = true, oneLost) {} },
             ),
         )

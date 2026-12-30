@@ -52,7 +52,7 @@ private fun Notice(
 
 @Composable
 internal fun Changes(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     actions: TodayActions,
     onDogs: (String?) -> Unit,
@@ -67,7 +67,7 @@ internal fun Changes(
 
 @Composable
 private fun Change(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     change: PlanChange,
     actions: TodayActions,
@@ -285,7 +285,7 @@ private fun NoLessFood.text() =
 /** What somebody has to answer, also when the plan still holds. */
 @Composable
 internal fun Questions(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     messages: Messages,
     actions: TodayActions,

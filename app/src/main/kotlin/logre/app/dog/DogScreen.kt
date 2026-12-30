@@ -14,14 +14,12 @@ import logre.app.ui.CardTextButton
 import logre.app.ui.ChartPoint
 import logre.app.ui.ContactLine
 import logre.app.ui.DogChips
-import logre.app.ui.Failed
 import logre.app.ui.FormProblem
 import logre.app.ui.GrowthChart
 import logre.app.ui.ListRow
 import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard
-import logre.app.ui.LostAccess
 import logre.app.ui.MessageKind
 import logre.app.ui.NoDogYet
 import logre.app.ui.Page
@@ -30,6 +28,7 @@ import logre.app.ui.QuestionMessage
 import logre.app.ui.RowCard
 import logre.app.ui.Small
 import logre.app.ui.WeightQuestionMessage
+import logre.app.ui.WhenReady
 import logre.app.ui.age
 import logre.app.ui.day
 import logre.app.ui.kilos
@@ -37,6 +36,7 @@ import logre.app.ui.rememberPageScroll
 import logre.app.ui.step
 import logre.app.ui.title
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.DogRecord
@@ -77,7 +77,7 @@ class DogNews(
 @Composable
 private fun WithForm(
     viewModel: DogViewModel,
-    page: @Composable (DogState, refused: Boolean, DogNews) -> Unit,
+    page: @Composable (PageState<DogPage>, refused: Boolean, DogNews) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val refused by viewModel.refused.collectAsStateWithLifecycle()
@@ -85,10 +85,10 @@ private fun WithForm(
     val kept by viewModel.kept.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
-    if (open == null || state is DogState.AccessLost) {
+    if (open == null || state is PageState.AccessLost) {
         page(state, refused, DogNews(notice, kept))
     } else {
-        val ready = state as? DogState.Ready
+        val ready = state.ready
         val now = ready?.expected?.takeIf { it.dog.id == open.before?.dog?.id }
         val today = ready?.today ?: open.today
         val canSave = if (open.before == null) ready != null else now != null
@@ -100,7 +100,7 @@ private fun WithForm(
 
 @Composable
 fun DogContent(
-    state: DogState,
+    state: PageState<DogPage>,
     refused: Boolean,
     news: DogNews,
     actions: DogActions,
@@ -109,7 +109,7 @@ fun DogContent(
     onBody: (String) -> Unit,
     onJoin: () -> Unit,
 ) {
-    val shown = (state as? DogState.Ready)?.shown
+    val shown = state.ready?.shown
     Page(
         shown?.dog?.name ?: stringResource(R.string.dogs),
         scroll = rememberDogScroll(state, refused, news),
@@ -130,14 +130,14 @@ fun DogContent(
 /** What there is to weigh, and how the dog grows. Questions about a weight stand here too, because it is changed here. */
 @Composable
 fun WeightContent(
-    state: DogState,
+    state: PageState<DogPage>,
     refused: Boolean,
     news: DogNews,
     actions: DogActions,
     onBack: () -> Unit,
     onJoin: () -> Unit,
 ) {
-    val shown = (state as? DogState.Ready)?.shown
+    val shown = state.ready?.shown
     Page(
         stringResource(R.string.weight_and_growth),
         onBack = onBack,
@@ -157,11 +157,11 @@ fun WeightContent(
 
 @Composable
 private fun rememberDogScroll(
-    state: DogState,
+    state: PageState<DogPage>,
     refused: Boolean,
     news: DogNews,
 ): PageScroll {
-    val ready = state as? DogState.Ready
+    val ready = state.ready
     val asks =
         ready?.shown?.weightQuestion != null || news.kept != null || !ready?.adultWeightQuestions.isNullOrEmpty()
     val isUnsure = ready?.incomplete == true || ready?.contact is Contact.NotUpToDate
@@ -169,50 +169,34 @@ private fun rememberDogScroll(
 }
 
 @Composable
-private fun Line(state: DogState) {
-    if (state is DogState.Ready) ContactLine(state.contact, state.sent, state.today, state.session.timeZone)
+private fun Line(state: PageState<DogPage>) {
+    state.ready?.run { ContactLine(contact, sent, today, session.timeZone) }
 }
 
 /** What to say while there is no dog to show, and how sure the phone is when there is one. */
 @Composable
 private fun ColumnScope.Known(
-    state: DogState,
+    state: PageState<DogPage>,
     refused: Boolean,
     actions: DogActions,
     onJoin: () -> Unit,
-    page: @Composable ColumnScope.(DogState.Ready, DogRecord) -> Unit,
+    page: @Composable ColumnScope.(DogPage, DogRecord) -> Unit,
 ) {
     if (refused) FormProblem(stringResource(R.string.dog_not_saved))
-    when (state) {
-        DogState.Loading -> LoadingPage()
-        DogState.CannotStart ->
-            Failed(
-                stringResource(R.string.cannot_start),
-                stringResource(R.string.cannot_start_help),
-                actions::tryAgain,
-            )
-        DogState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-        DogState.NoStorage ->
-            Failed(
-                stringResource(R.string.no_storage),
-                stringResource(R.string.no_storage_help),
-                actions::tryAgain,
-            )
-        is DogState.Ready -> {
-            if (state.incomplete) FormProblem(stringResource(R.string.dog_incomplete))
-            for (dog in state.coming) Small(stringResource(R.string.being_saved, dog.name))
-            val shown = state.shown
-            when {
-                state.dogs.isEmpty() && state.coming.isNotEmpty() -> AddAnother(actions)
-                state.dogs.isEmpty() && state.current ->
-                    NoDogYet(hasLogresDog = state.sent && !state.incomplete && !refused, actions::startAdding)
-                state.dogs.isEmpty() -> {
-                    Text(stringResource(R.string.no_dogs_here))
-                    LogreButton(stringResource(R.string.add_dog), actions::startAdding)
-                }
-                shown == null -> LoadingPage()
-                else -> key(shown.dog.id) { page(state, shown) }
+    WhenReady(state, actions::tryAgain, onJoin) { ready ->
+        if (ready.incomplete) FormProblem(stringResource(R.string.dog_incomplete))
+        for (dog in ready.coming) Small(stringResource(R.string.being_saved, dog.name))
+        val shown = ready.shown
+        when {
+            ready.dogs.isEmpty() && ready.coming.isNotEmpty() -> AddAnother(actions)
+            ready.dogs.isEmpty() && ready.current ->
+                NoDogYet(hasLogresDog = ready.sent && !ready.incomplete && !refused, actions::startAdding)
+            ready.dogs.isEmpty() -> {
+                Text(stringResource(R.string.no_dogs_here))
+                LogreButton(stringResource(R.string.add_dog), actions::startAdding)
             }
+            shown == null -> LoadingPage()
+            else -> key(shown.dog.id) { page(ready, shown) }
         }
     }
 }
@@ -220,7 +204,7 @@ private fun ColumnScope.Known(
 /** What must be answered or known before the weights can be trusted. */
 @Composable
 private fun WeightNews(
-    state: DogState.Ready,
+    state: DogPage,
     record: DogRecord,
     news: DogNews,
     actions: DogActions,
@@ -251,7 +235,7 @@ private fun WeightNews(
 
 @Composable
 private fun Rows(
-    state: DogState.Ready,
+    state: DogPage,
     record: DogRecord,
     actions: DogActions,
     onWeight: () -> Unit,

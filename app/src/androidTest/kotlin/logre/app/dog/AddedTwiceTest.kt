@@ -7,8 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
@@ -90,8 +90,7 @@ class AddedTwiceTest {
         scope.launch { viewModel.state.collect {} }
     }
 
-    private suspend fun ready(until: (DogState.Ready) -> Boolean) =
-        viewModel.state.filterIsInstance<DogState.Ready>().first(until)
+    private suspend fun ready(until: (DogPage) -> Boolean) = viewModel.state.mapNotNull { it.ready }.first(until)
 
     private val draft get() = DogDraft("Test", clock.today(session).minusWeeks(12), Sex.FEMALE, "", "8", "")
 
