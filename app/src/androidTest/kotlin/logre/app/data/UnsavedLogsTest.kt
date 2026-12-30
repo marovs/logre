@@ -35,6 +35,7 @@ import logre.domain.dog.DogChange
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
+import logre.domain.dog.TreatShare
 import logre.domain.dog.Weight
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
@@ -714,6 +715,23 @@ class UnsavedLogsTest {
             bo.phone.writes.tryAgain(lost.id)
             bo.until { it.logs.single().state == State.OVERTAKEN }
             assertEquals(Amount.Calculated(0), ann.record().amount)
+        }
+
+    @Test
+    fun aLostSettingIsOnlyHeldBackByAnotherOneOfTheSameKind() =
+        test { ann, bo ->
+            bo.record { it.foods.size == 2 }
+            bo.become("removed")
+            for (value in listOf(Amount.Pinned(200), TreatShare(5))) {
+                assertTrue(runCatching { bo.phone.dogs(clock).addSetting(bo.session, "Test", value) }.isFailure)
+            }
+            bo.become("active")
+            ann.phone.dogs(clock).addSetting(ann.session, "Test", Amount.Calculated(-10))
+            val (amount, share) = bo.logs()
+            assertEquals(listOf(State.OVERTAKEN, State.LOST), bo.triedAgain(amount.id))
+            assertEquals(listOf(State.OVERTAKEN), bo.triedAgain(share.id))
+            val stored = ann.record { it.treatShare == TreatShare(5) }
+            assertEquals(Amount.Calculated(-10), stored.amount)
         }
 
     @Test

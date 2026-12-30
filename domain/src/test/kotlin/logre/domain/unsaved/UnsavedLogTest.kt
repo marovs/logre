@@ -227,6 +227,8 @@ class UnsavedLogTest {
             NotedWrite("$DOG/settings/s", NotedWrite.Kind.NEW, mapOf(listOf("kind") to kind) + stamps("ann", at(0)))
         for (kind in listOf("amount", "adultWeight", "lifeStage")) assertTrue(setting(kind).isJudgedWithWeights)
         for (kind in listOf("foodMix", "mealSlots", "treatShare")) assertFalse(setting(kind).isJudgedWithWeights)
+        for (kind in listOf("amount", "adultWeight", "foodMix", "treatShare")) assertTrue(setting(kind).isJudged)
+        assertFalse(mealWrite(at(0)).isJudged)
         assertEquals("amount", setting("amount").settingKind)
         assertTrue(weight("w", at(0)).isJudgedWithWeights)
         assertEquals(null, weight("w", at(0)).settingKind)
