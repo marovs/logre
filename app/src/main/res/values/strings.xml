@@ -108,6 +108,8 @@
     <string name="range">%1$s to %2$s</string>
     <string name="weights">Weights</string>
     <string name="weight_in_use">Used now</string>
+    <string name="weight_is_approved">Approved</string>
+    <string name="weight_stays_deleted">The weight stays deleted after you save. Restore it to use it.</string>
     <string name="weight_refused">Marked as wrong. Not used</string>
     <string name="weight_late">Entered later. Not used</string>
     <string name="weight_slightly_lower">Slightly lower. Not used</string>

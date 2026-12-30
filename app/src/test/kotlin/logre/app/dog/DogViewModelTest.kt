@@ -213,7 +213,9 @@ class DogViewModelTest {
             viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3,5", puppy.birthDate!!.minusDays(1)))
             viewModel.log(viewModel.id(), dogs.newId(), WeightDraft("3500", today))
             val first = viewModel.record().weights.single()
-            viewModel.correct(viewModel.id(), first, emptySet(), WeightDraft("3,5", today.plusDays(1)))
+            viewModel.startCorrecting(viewModel.id(), first.id)
+            viewModel.save(WeightDraft("3,5", today.plusDays(1)))
+            assertNotNull(viewModel.weightForm.value)
             assertEquals(emptyList(), dogs.changes)
         }
 
@@ -227,7 +229,8 @@ class DogViewModelTest {
             runCurrent()
             assertEquals(4_800, viewModel.used())
             val older = viewModel.record().weights.first { it.grams == 3_400 }
-            viewModel.correct(viewModel.id(), older, emptySet(), WeightDraft("2,5", today))
+            viewModel.startCorrecting(viewModel.id(), older.id)
+            viewModel.save(WeightDraft("2,5", today))
             runCurrent()
             val change = dogs.changes.last()
             assertEquals(2_500, change.after.grams)

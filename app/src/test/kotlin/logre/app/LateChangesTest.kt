@@ -146,6 +146,7 @@ class LateChangesTest {
             override fun Household.open(): (Int, Int) -> Unit {
                 val ready = checkNotNull(dog.state.value.ready)
                 val shown = checkNotNull(ready.expected).weights.first()
+                dog.startCorrecting("Ada", shown.id)
                 val draft = WeightDraft(kilosText(shown.grams, '.'), shown.day())
                 return { field, value ->
                     val new =
@@ -156,7 +157,8 @@ class LateChangesTest {
                         } else {
                             draft.copy(date = day(value))
                         }
-                    dog.correct("Ada", shown, ready.under, new)
+                    dog.save(new)
+                    if (dog.weightForm.value != null) dog.save(new)
                 }
             }
 

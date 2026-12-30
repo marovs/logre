@@ -45,7 +45,6 @@ import logre.domain.dog.LifeStage
 import logre.domain.dog.Setting
 import logre.domain.dog.Sex
 import logre.domain.dog.UsedBefore
-import logre.domain.dog.Versioned
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
@@ -92,12 +91,10 @@ class DogContentTest {
                 draft: WeightDraft,
             ) = record("log ${draft.kilos}").also { loggedId = weightId }
 
-            override fun correct(
+            override fun startCorrecting(
                 dogId: String,
-                shown: Weight,
-                under: Set<Versioned>,
-                draft: WeightDraft,
-            ) = record("correct ${shown.id}")
+                weightId: String,
+            ) = record("correct $weightId")
 
             override fun setDeleted(
                 dogId: String,
@@ -409,6 +406,11 @@ class DogContentTest {
         val row = text(R.string.label_and_value, day(today.minusDays(7)), text(R.string.kilos, "4.3"))
         compose.onNodeWithText(row).performScrollTo().performClick()
         tap(R.string.change)
+        assertEquals(listOf("correct used"), calls)
+        logged = {
+            val form = WeightForm(session, today, "dog", "Test", used)
+            CorrectWeight(form, state.shown, today, {}, {}, {})
+        }
         val field = compose.onNode(hasSetTextAction() and hasText(text(R.string.weight)))
         field.assertIsFocused().performTextInput("5")
         compose.onNode(hasSetTextAction()).assertTextContains("4.35")

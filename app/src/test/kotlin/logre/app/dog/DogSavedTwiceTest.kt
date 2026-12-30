@@ -28,6 +28,7 @@ import logre.domain.dog.Sex
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDecision
 import logre.domain.dog.WeightDraft
+import logre.domain.dog.day
 import logre.domain.dog.settingChangedBy
 import logre.domain.dog.toDraft
 import java.time.Instant
@@ -91,6 +92,22 @@ class DogSavedTwiceTest {
     private fun DogViewModel.ready() = assertNotNull(state.value.ready)
 
     private fun DogViewModel.edit() = startEditing(record().dog.id, reviewsAdultWeight = false)
+
+    private fun DogViewModel.correct(draft: WeightDraft) {
+        startCorrecting("Ada", "first")
+        save(draft)
+        assertNull(weightForm.value)
+    }
+
+    /** The first tap only tells what has happened to the weight. */
+    private fun DogViewModel.saveAnyway(draft: WeightDraft) {
+        val before = first()
+        save(draft)
+        assertTrue(assertNotNull(weightForm.value).isWarned)
+        assertEquals(before, first())
+        save(draft)
+        assertNull(weightForm.value)
+    }
 
     private fun DogViewModel.draft() = assertNotNull(form.value?.before).toDraft('.')
 
@@ -156,7 +173,7 @@ class DogSavedTwiceTest {
                 val viewModel = open()
                 val draft = WeightDraft("3.6", first().day(session.timeZone))
                 if (!isNoted) hold()
-                viewModel.correct("Ada", first(), emptySet(), draft)
+                viewModel.correct(draft)
                 runCurrent()
                 assertEquals(
                     3_600,
@@ -165,8 +182,7 @@ class DogSavedTwiceTest {
                         ?.grams,
                     "$isNoted",
                 )
-                val (weight, under) = viewModel.ready().run { assertNotNull(expected).weights.first() to under }
-                viewModel.correct("Ada", weight, under, draft)
+                viewModel.correct(draft)
                 assertNull(viewModel.notice.value, "$isNoted")
                 noted()
                 assertEquals(3_600, first().grams)
@@ -188,13 +204,9 @@ class DogSavedTwiceTest {
                 viewModel.closeNotice()
             }
             assertLeft { viewModel.decide("Ada", weight, use = false) }
+            viewModel.startCorrecting("Ada", weight.id)
             assertLeft {
-                viewModel.correct(
-                    "Ada",
-                    weight,
-                    emptySet(),
-                    WeightDraft("3.6", weight.day(session.timeZone)),
-                )
+                viewModel.save(WeightDraft("3.6", weight.day(session.timeZone)))
             }
             assertLeft { viewModel.setDeleted("Ada", weight, deleted = true) }
             noted()
@@ -249,10 +261,15 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
             hold()
-            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day))
-            val shown = assertNotNull(viewModel.ready().expected).weights.first()
-            assertEquals(3_600, shown.grams)
-            viewModel.correct("Ada", shown, viewModel.ready().under, WeightDraft("3.47", day))
+            viewModel.correct(WeightDraft("3.6", day))
+            viewModel.startCorrecting("Ada", "first")
+            assertEquals(
+                3_600,
+                viewModel.weightForm.value
+                    ?.before
+                    ?.grams,
+            )
+            viewModel.save(WeightDraft("3.47", day))
             noted()
             assertEquals(3_470, first().grams)
         }
@@ -263,12 +280,7 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val shown = first()
             hold()
-            viewModel.correct(
-                "Ada",
-                shown,
-                viewModel.ready().under,
-                WeightDraft("3.6", shown.measuredAt.atZone(session.timeZone).toLocalDate()),
-            )
+            viewModel.correct(WeightDraft("3.6", shown.day(session.timeZone)))
             viewModel.decide("Ada", shown, use = false)
             noted()
             assertEquals(3_600, first().grams)
@@ -305,11 +317,11 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
             dogs.server = CompletableDeferred()
-            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day))
-            val (shown, under) = first() to viewModel.ready().under
-            assertTrue(under.isNotEmpty())
+            viewModel.correct(WeightDraft("3.6", day))
+            viewModel.startCorrecting("Ada", "first")
+            assertTrue(assertNotNull(viewModel.weightForm.value).under.isNotEmpty())
             arrives { at -> firstWeight { copy(grams = 3_400, changedAt = at, changedBy = "bo") } }
-            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(1)))
+            viewModel.saveAnyway(WeightDraft("3.6", day.minusDays(1)))
             assertEquals(3_400, first().grams)
             assertEquals(day.minusDays(1), first().measuredAt.atZone(session.timeZone).toLocalDate())
         }
@@ -320,11 +332,17 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
             hold()
-            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day))
-            val (shown, under) = assertNotNull(viewModel.ready().expected).weights.first() to viewModel.ready().under
+            viewModel.correct(WeightDraft("3.6", day))
+            viewModel.startCorrecting("Ada", "first")
+            assertEquals(
+                3_600,
+                viewModel.weightForm.value
+                    ?.before
+                    ?.grams,
+            )
             notNoted()
             assertEquals(3_470, first().grams)
-            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(1)))
+            viewModel.saveAnyway(WeightDraft("3.6", day.minusDays(1)))
             assertEquals(3_600, first().grams)
         }
 
@@ -340,14 +358,20 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
             dogs.server = CompletableDeferred()
-            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.47", day.minusDays(1)))
+            viewModel.correct(WeightDraft("3.47", day.minusDays(1)))
             clock.now = clock.now.plusSeconds(1)
             hold()
-            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day.minusDays(1)))
-            val (shown, under) = assertNotNull(viewModel.ready().expected).weights.first() to viewModel.ready().under
+            viewModel.correct(WeightDraft("3.6", day.minusDays(1)))
+            viewModel.startCorrecting("Ada", "first")
+            assertEquals(
+                3_600,
+                viewModel.weightForm.value
+                    ?.before
+                    ?.grams,
+            )
             notNoted()
             arrivesUnderMine { firstWeight { copy(grams = 3_550) } }
-            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(2)))
+            viewModel.saveAnyway(WeightDraft("3.6", day.minusDays(2)))
             assertEquals(3_550, first().grams)
             assertEquals(day.minusDays(2), first().measuredAt.atZone(session.timeZone).toLocalDate())
         }
@@ -358,14 +382,20 @@ class DogSavedTwiceTest {
             val viewModel = open()
             val day = first().measuredAt.atZone(session.timeZone).toLocalDate()
             dogs.server = CompletableDeferred()
-            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.47", day.minusDays(1)))
+            viewModel.correct(WeightDraft("3.47", day.minusDays(1)))
             clock.now = clock.now.plusSeconds(1)
             hold()
-            viewModel.correct("Ada", first(), viewModel.ready().under, WeightDraft("3.6", day.minusDays(1)))
-            val (shown, under) = assertNotNull(viewModel.ready().expected).weights.first() to viewModel.ready().under
+            viewModel.correct(WeightDraft("3.6", day.minusDays(1)))
+            viewModel.startCorrecting("Ada", "first")
+            assertEquals(
+                3_600,
+                viewModel.weightForm.value
+                    ?.before
+                    ?.grams,
+            )
             notNoted()
             arrivesUnderMine { firstWeight { copy(decision = WeightDecision(true, grams), decidedAt = clock.now) } }
-            viewModel.correct("Ada", shown, under, WeightDraft("3.6", day.minusDays(2)))
+            viewModel.saveAnyway(WeightDraft("3.6", day.minusDays(2)))
             assertEquals(3_600, first().grams)
             assertEquals(day.minusDays(2), first().measuredAt.atZone(session.timeZone).toLocalDate())
         }

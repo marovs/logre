@@ -25,19 +25,15 @@ import logre.app.ui.RowCard
 import logre.app.ui.SectionHeading
 import logre.app.ui.UndoButton
 import logre.app.ui.day
-import logre.app.ui.decimalSeparator
 import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.kilos
-import logre.app.ui.rememberSaved
 import logre.domain.dog.DogRecord
-import logre.domain.dog.Versioned
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.WeightOutcome
-import logre.domain.dog.kilosText
+import logre.domain.dog.day
 import logre.domain.dog.outcomeOf
 import logre.domain.food.PlanChange
-import java.io.Serializable
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
@@ -68,7 +64,10 @@ internal fun LogWeight(
         initial = WeightDraft("", today),
         birthDate = record.dog.birthDate,
         today = today,
-        onSave = { actions.log(record.dog.id, id, it) },
+        onSave = {
+            actions.log(record.dog.id, id, it)
+            newId = null
+        },
         onClose = { newId = null },
     )
 }
@@ -87,7 +86,6 @@ internal fun Weights(
     val undoable = state.undoable.changes.filterIsInstance<PlanChange.ByWeight>()
     var showsDeleted by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    var correctedId by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = review.weights.asReversed().map { it.weight to it.outcome } + justDeleted.map { it to null }
     val rows =
         shown.sortedByDescending { it.first.measuredAt }.map<_, @Composable () -> Unit> { (weight, outcome) ->
@@ -130,43 +128,11 @@ internal fun Weights(
             outcome = review.outcomeOf(weight.id),
             zone = zone,
             actions = actions,
-            onCorrect = { correctedId = weight.id },
+            onCorrect = { actions.startCorrecting(dogId, weight.id) },
             onClose = { openId = null },
         )
     }
-    (state.expected ?: record).weights.find { it.id == correctedId }?.let {
-        key(it.id) {
-            CorrectWeight(ShownWeight(it, state.under), record, state.today, actions) { correctedId = null }
-        }
-    }
 }
-
-internal data class ShownWeight(
-    val weight: Weight,
-    val under: Set<Versioned>,
-) : Serializable
-
-@Composable
-private fun CorrectWeight(
-    opened: ShownWeight,
-    record: DogRecord,
-    today: LocalDate,
-    actions: DogActions,
-    onClose: () -> Unit,
-) {
-    val form by rememberSaved { opened }
-    val shown = form.weight
-    WeightDialog(
-        title = stringResource(R.string.change_weight, record.dog.name),
-        initial = WeightDraft(kilosText(shown.grams, decimalSeparator), shown.day(record.householdZone)),
-        birthDate = record.dog.birthDate,
-        today = today,
-        onSave = { actions.correct(record.dog.id, shown, form.under, it) },
-        onClose = onClose,
-    )
-}
-
-internal fun Weight.day(zone: ZoneId) = measuredAt.atZone(zone).toLocalDate()
 
 @StringRes
 private fun status(

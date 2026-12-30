@@ -28,6 +28,7 @@ import logre.domain.dog.DogRecord
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightDraft
 import logre.domain.dog.changeWeight
+import logre.domain.dog.day
 import logre.domain.unsaved.UnsavedLog
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -89,18 +90,30 @@ class OwnChangesCollideTest {
 
     private fun DogPage.weight() = checkNotNull(shown).weight()
 
-    private fun open(until: (Weight) -> Boolean): ShownWeight =
+    /** The dialog stays open until it is saved. */
+    private fun open(until: (Weight) -> Boolean): Weight {
         waitingFor("the change to be on its way") {
             ready { state -> state.expected?.weight()?.let(until) == true }
-        }.run { ShownWeight(checkNotNull(expected).weight(), under) }
+        }
+        return onMain {
+            viewModel.startCorrecting("Test", viewModel.expected().id)
+            checkNotNull(viewModel.weightForm.value).before
+        }
+    }
+
+    private fun DogViewModel.expected() = checkNotNull(checkNotNull(state.value.ready).expected).weight()
 
     private fun save(
-        opened: ShownWeight,
         kilos: String,
         daysBefore: Long,
+        isTold: Boolean = false,
     ) = onMain {
         clock.now = clock.now.plusSeconds(1)
-        viewModel.correct("Test", opened.weight, opened.under, WeightDraft(kilos, measuredOn.minusDays(daysBefore)))
+        val draft = WeightDraft(kilos, measuredOn.minusDays(daysBefore))
+        viewModel.save(draft)
+        assertEquals(isTold, viewModel.weightForm.value?.isWarned == true)
+        if (isTold) viewModel.save(draft)
+        assertEquals(null, viewModel.weightForm.value)
     }
 
     private fun setOnline(isOnline: Boolean) =
@@ -122,23 +135,20 @@ class OwnChangesCollideTest {
     private fun stored() = phone.stored(session, phone.dogs(clock).observeRecord(session, puppy().dog)).weight()
 
     /** The server refuses a weight from three days ahead, which a phone with a wrong clock can send. */
-    private fun saveRefused(
-        opened: ShownWeight,
-        kilos: String,
-    ) {
+    private fun saveRefused(kilos: String) {
         val now = clock.now
         clock.now = now.plus(Duration.ofDays(3))
         val ahead = clock.today(session)
-        save(opened, kilos, daysBefore = measuredOn.toEpochDay() - ahead.toEpochDay())
+        save(kilos, daysBefore = measuredOn.toEpochDay() - ahead.toEpochDay())
         clock.now = now.plusSeconds(2)
     }
 
     /** The job that Android runs in the app is what finds the first change on the server. */
-    private fun refused(first: ShownWeight): Weight =
+    private fun refused(first: Weight): Weight =
         waitingFor("the refusal") {
             phone.saved.observe().first { logs -> logs?.logs.orEmpty().any { it.state == UnsavedLog.State.LOST } }
             phone.writes.confirm()
-            ready { it.sent && it.weight().isLeftBy(first.weight) }
+            ready { it.sent && it.weight().isLeftBy(first) }
         }.weight()
 
     private fun Weight.isLeftBy(first: Weight) = changedAt == first.changedAt && changedBy == session.uid
@@ -146,15 +156,16 @@ class OwnChangesCollideTest {
     @Test
     fun whatSomebodyElseStoredIsKeptWhenMyFirstChangeIsStoredAndMySecondRefused() {
         setOnline(false)
-        save(open { true }, "3.47", daysBefore = 1)
+        open { true }
+        save("3.47", daysBefore = 1)
         val first = open { it.day(session.timeZone) == measuredOn.minusDays(1) }
-        saveRefused(first, "3.6")
-        val opened = open { it.grams == 3_600 }
+        saveRefused("3.6")
+        open { it.grams == 3_600 }
         changedByBo(3_550)
         setOnline(true)
         val now = refused(first)
         assertEquals(3_550, now.grams)
-        save(opened, "3.6", daysBefore = 2)
+        save("3.6", daysBefore = 2, isTold = true)
         assertEquals(3_550 to measuredOn.minusDays(2), stored().run { grams to day(session.timeZone) })
     }
 
@@ -162,17 +173,18 @@ class OwnChangesCollideTest {
     @Test
     fun whatSomebodyElseStoredIsKeptWhenITryMyRefusedChangeAgain() {
         setOnline(false)
-        save(open { true }, "3.47", daysBefore = 1)
+        open { true }
+        save("3.47", daysBefore = 1)
         val first = open { it.day(session.timeZone) == measuredOn.minusDays(1) }
-        waitingFor("the note") { ready { it.weight() == first.weight } }
+        waitingFor("the note") { ready { it.weight() == first } }
         disk.hold()
-        save(first, "3.6", daysBefore = 1)
+        save("3.6", daysBefore = 1)
         open { it.grams == 3_600 }
         changedByBo(3_550)
         setOnline(true)
         waitingFor("the first change to be stored") { phone.firestore.waitForPendingWrites().await() }
         val now = waitingFor("Bo's figure") { ready { it.weight().grams == 3_550 } }.weight()
-        assertEquals(true, now.isLeftBy(first.weight))
+        assertEquals(true, now.isLeftBy(first))
         Admin.setMember(session.householdId, session.uid, "paused")
         disk.release()
 
@@ -196,33 +208,35 @@ class OwnChangesCollideTest {
     @Test
     fun whatSomebodyElseStoredIsKeptWhenMySecondChangeCouldNotBeNoted() {
         setOnline(false)
-        save(open { true }, "3.47", daysBefore = 1)
+        open { true }
+        save("3.47", daysBefore = 1)
         val first = open { it.day(session.timeZone) == measuredOn.minusDays(1) }
-        waitingFor("the note") { ready { it.weight() == first.weight } }
+        waitingFor("the note") { ready { it.weight() == first } }
         disk.hold()
-        save(first, "3.6", daysBefore = 1)
-        val opened = open { it.grams == 3_600 }
+        save("3.6", daysBefore = 1)
+        open { it.grams == 3_600 }
         disk.fail()
         waitingFor("the note to fail") { viewModel.refused.first { it } }
         changedByBo(3_550)
         setOnline(true)
         val now = waitingFor("Bo's figure") { ready { it.sent && it.weight().grams == 3_550 } }.weight()
-        assertEquals(true, now.isLeftBy(first.weight))
-        save(opened, "3.6", daysBefore = 2)
+        assertEquals(true, now.isLeftBy(first))
+        save("3.6", daysBefore = 2, isTold = true)
         assertEquals(3_550 to measuredOn.minusDays(2), stored().run { grams to day(session.timeZone) })
     }
 
     @Test
     fun everythingShownIsStoredWhenNobodyElseHasChangedAnything() {
         setOnline(false)
-        save(open { true }, "3.5", daysBefore = 1)
+        open { true }
+        save("3.5", daysBefore = 1)
         val first = open { it.grams == 3_500 }
-        saveRefused(first, "3.6")
-        val opened = open { it.grams == 3_600 }
+        saveRefused("3.6")
+        open { it.grams == 3_600 }
         setOnline(true)
         val now = refused(first)
         assertEquals(3_500, now.grams)
-        save(opened, "3.6", daysBefore = 2)
+        save("3.6", daysBefore = 2, isTold = true)
         assertEquals(3_600 to measuredOn.minusDays(2), stored().run { grams to day(session.timeZone) })
     }
 }
