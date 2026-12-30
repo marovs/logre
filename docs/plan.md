@@ -254,7 +254,7 @@ The first puppy is already home and growing, so feeding comes first. Each row is
 6. **Toilet logs** with stool quality
 7. **Reminder experiment**, then meal, toilet and weigh-in reminders, notification actions, status screen
 8. **Treats and extras, food change plan, body condition check**
-9. **Sleep and activity logs** with their reminders
+9. **Sleep and activity logs.** Their reminders are #135 (awake for long), after #9 (do reminders arrive) and #10 (reminders)
 10. **Vaccines, medicine and vet visits**
 11. **Widget**
 12. **Weekly overviews**, then two weeks of use and fixes for v1

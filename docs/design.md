@@ -32,7 +32,7 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 
 | Part | Holds |
 |---|---|
-| **Today** | The meals, the form for one meal, how much was eaten, the food change that is on its way, *Why this much?*, messages, earlier meals. Trips outside and treats. Later sleep and activity (#12) |
+| **Today** | The meals, the form for one meal, how much was eaten, the food change that is on its way, *Why this much?*, messages, earlier meals. Trips outside, sleep, activity and treats |
 | **Overview** | With #15 (weekly overview): the week, and everything that was logged |
 | **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, body check, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. *Body check* has the latest score in words, the growth beside it, earlier checks, and what the scale is. *Food and meals* holds the food change. Later health (#13) |
 | **Household** | People, invitations, change phone or household. Later reminders and their status (#10) |
@@ -47,7 +47,7 @@ From the top:
 2. *Last fed 12:10 by you*, and under it whether the phone is up to date (choice 6)
 3. The line about messages (choice 4)
 4. The meals, always in the order of the plan
-5. Quick buttons (choice 5), each with the last trips or treats under it, then the messages
+5. Quick buttons (choice 5), each with the last that was logged under it, then the messages
 
 **A meal card** has the name and time, the grams, and one line that says how it stands. *Given* is large and on the right. The text buttons are at the bottom left.
 
@@ -125,13 +125,17 @@ With meals at 07:00, 12:00 and 17:00:
 
 ## 5. Quick buttons: under the meals
 
-Toilet, sleep and treats each get a button that also says how it stands: *Toilet, 2 h 10 min ago*. A tap on toilet opens a sheet from the bottom, where one more tap says what happened. Sleep comes with #12 (sleep and activity).
+Toilet, sleep, activity and treats each get a button that also says how it stands: *Toilet, 2 h 10 min ago*. A tap on toilet opens a sheet from the bottom, where one more tap says what happened. The others work the same way.
 
 - **The sheet** has four answers that look the same: *Pee*, *Poo*, *Pee and poo* and *Went out, nothing happened*. One tap saves and closes. What is optional stands under them and is chosen first: an accident inside, and how the poo looked. An answer that can't be true with what is chosen is off.
 - **Another time, somebody else or a note** has a page with *Save*, because something is typed there. A correction uses the same page.
 - **What the button says** is as certain as what the phone has read: *Last known: 2 h 10 min ago: pee. Others may have been out with the dog.* From a day on it says the day and the time. When nothing happened on the last trip, it also says when something last did. Before the phone has read the trips it says *The last trip isn't known yet*, and never that there were none. The meals don't wait for them.
 - **The last trip** stands under the button with *Undo* and *Change*, and so does the one that was logged or undone last, when that is another. *Show the last three days* shows the rest. A trip that was undone keeps its place, with *Restore*, for two days.
 
+- **Sleep** says *Asleep for 40 min* or *Awake for 2 h 10 min*. It is as certain as what the phone has read, like the trips, and also only as certain as the logs: *The nap from 13:20 has no end. The dog may be awake.* With two open naps it says *Asleep. 2 naps have no end*, and when each began. When it stops believing the logs is in `docs/data-model.md`. It never says whether that is much or little.
+- **The sheet for sleep** has *Start a nap now*, and above it one button for each open nap: *End the nap from 13:20 now*. A nap that somebody else ends while the sheet is open keeps its place there, turned off, so that *Start* doesn't come under the finger. Every open nap stays in the list under the button.
+- **Activity** says *1 h ago: walk, 40 min*, counted from the end when it has one. The sheet has *Walk*, *Play*, *Training* and *Other activity*, which log that it starts now.
+- **An end** is on the page for both, with its own day, because a night has two. Another day for the start moves the end along. The page says how long it lasted, so that a wrong day is seen before *Save*. *No, still asleep* takes an end away again. *Undo* in the list is about the whole nap, not only its end.
 - **Treats** says how much the dog has got today: *45 of 50 kcal today*, or only the kcal when nothing is set aside. More than the share is told as a fact, *104 kcal today, 54 more than you set aside*, without a colour or advice. It is as certain as what the phone has read, like the trips.
 - **The sheet for treats** gives the last four different ones again with one tap. With none to repeat, the button opens the page at once. The page asks for one of the dog's own foods in grams, or a name and the kcal, and says that a treat never changes the meals.
 
@@ -365,7 +369,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | List with explanations | Chosen, not chosen, wrong | One choice per row, each with a title and a few words. The whole row can be tapped. For the body check, where the words decide |
 | Check box with text | On, off | The whole row can be tapped |
 | Dialog | Question, removing, with a field, a form with a message, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
-| Bottom sheet | | `surfaceContainerLow`. For toilet, treats and #12 (sleep) |
+| Bottom sheet | | `surfaceContainerLow`. For toilet, sleep, activity and treats |
 | Small menu | | `surfaceContainer`, rows of 48 dp. *Eaten?* |
 | Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
 | Keeps its height | | One helper, `KeepsHeight`, used by the status line, the message line, the meal card and the choice of dog |
