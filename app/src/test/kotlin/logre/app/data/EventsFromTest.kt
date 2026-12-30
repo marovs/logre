@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import logre.app.Samples
+import logre.app.asReadings
+import logre.app.withNothingOnItsWay
 import logre.domain.event.Event
 import java.time.Instant
 import kotlin.test.Test
@@ -29,6 +31,11 @@ class EventsFromTest {
         vararg events: Event,
         change: Observed<List<Event>>.() -> Observed<List<Event>> = { this },
     ) = Observed(events.toList(), sent = true, current = true, incomplete = false).change()
+
+    private fun eventsFrom(
+        happened: Flow<Observed<List<Event>>>,
+        deleted: Flow<Observed<List<Event>>>,
+    ) = eventsFrom(happened.asReadings(), deleted.asReadings()) { it.withNothingOnItsWay() }
 
     private suspend fun last(
         happened: Observed<List<Event>>,

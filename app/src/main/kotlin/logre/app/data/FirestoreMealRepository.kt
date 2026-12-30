@@ -3,6 +3,7 @@ package logre.app.data
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
@@ -25,13 +26,16 @@ class FirestoreMealRepository(
         session: Session,
         dogId: String,
         from: LocalDate,
-    ): Flow<Observed<List<Meal>>> =
-        with(writes) {
-            meals(session, dogId)
+    ): Flow<Observed<List<Meal>>> {
+        val meals = meals(session, dogId)
+        return with(writes) {
+            meals
                 .whereGreaterThanOrEqualTo("date", from.toString())
                 .observe { _, stored -> mealFrom(stored) }
-                .untilConfirmed(session)
+                .map { read -> { _: Unsettled -> read } }
+                .untilConfirmed(session, setOf(meals.path))
         }
+    }
 
     override suspend fun log(
         session: Session,

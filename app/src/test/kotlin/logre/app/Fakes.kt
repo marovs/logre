@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import logre.app.data.AccessLostException
 import logre.app.data.BodyCheckRepository
 import logre.app.data.ClosedNotices
@@ -19,10 +20,12 @@ import logre.app.data.MemberRepository
 import logre.app.data.NewInvite
 import logre.app.data.NotNotedException
 import logre.app.data.Observed
+import logre.app.data.Reading
 import logre.app.data.RefusedException
 import logre.app.data.SavedContacts
 import logre.app.data.Session
 import logre.app.data.Sessions
+import logre.app.data.Unsettled
 import logre.app.data.changesTo
 import logre.app.data.documentForFirestore
 import logre.app.data.eventFrom
@@ -116,11 +119,11 @@ class FakeDogs(
     private var ids = 0
 
     override fun observeDogs(session: Session) =
-        combine(records, coming, added, isListCurrent) { all, coming, added, isCurrent ->
+        combine(records, added, isListCurrent) { all, added, isCurrent ->
             val stored = all.map { it.dog }
             Observed(
                 value = stored,
-                sent = coming.isEmpty() && added.isEmpty(),
+                sent = added.isEmpty(),
                 current = isCurrent,
                 incomplete = false,
                 expected = stored + added.filter { new -> stored.none { it.id == new.id } },
@@ -455,6 +458,10 @@ class FakeMeals : MealRepository {
     }
 }
 
+internal fun <T> Flow<Observed<T>>.asReadings(): Flow<Reading<T>> = map { read -> { _: Unsettled -> read } }
+
+internal fun <T> Flow<Reading<T>>.withNothingOnItsWay(): Flow<Observed<T>> = map { it(Unsettled()) }
+
 /** Merges corrections as Firestore does, through the documents that the app stores. */
 class FakeEvents(
     private val clock: TestClock,
@@ -490,11 +497,12 @@ class FakeEvents(
     ): Flow<Observed<List<Event>?>> {
         observed += dogId
         return eventsFrom(
-            happened = observe(dogId, neverAnswers) { it.startedAt >= from },
+            happened = observe(dogId, neverAnswers) { it.startedAt >= from }.asReadings(),
             deleted =
                 observe(dogId, neverAnswers || neverAnswersAboutDeleted) { event ->
                     event.deletedAt?.let { it >= from } == true
-                },
+                }.asReadings(),
+            untilConfirmed = { it.withNothingOnItsWay() },
         )
     }
 

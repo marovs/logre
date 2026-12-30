@@ -25,13 +25,12 @@ class FirestoreEventRepository(
         val events = events(session, dogId)
 
         fun since(field: String) =
-            with(writes) {
-                events
-                    .whereGreaterThanOrEqualTo(field, Timestamp(from))
-                    .observe(events.path, writes.unsettled, { it["type"] in readTypes }, ::eventFrom)
-                    .untilConfirmed(session)
-            }
-        return eventsFrom(happened = since("startedAt"), deleted = since("deletedAt"))
+            events
+                .whereGreaterThanOrEqualTo(field, Timestamp(from))
+                .readings(events.path, { it["type"] in readTypes }, ::eventFrom)
+        return eventsFrom(happened = since("startedAt"), deleted = since("deletedAt")) {
+            with(writes) { it.untilConfirmed(session, setOf(events.path)) }
+        }
     }
 
     override fun newId(): String = firestore.collection("households").document().id

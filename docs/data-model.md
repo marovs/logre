@@ -351,6 +351,8 @@ A write shows on the phone once it has been noted, which can take a moment, or f
 
 A form, and everything that is worked out when something is saved, builds on what will be stored: the documents with this phone's own writes on their way laid on top, in the order they were made. A change made right after another therefore gives the same documents as with plenty of time between them, also `usedBefore` and the yes to another weight.
 
+A page hears that a write is on its way and what it is in the same moment. Otherwise a change back to the old value would look like no change, and be dropped. The part of the page that knows the write tells at the tap. Other parts, and pages about something else, tell once the phone has noted it.
+
 - If a write couldn't be noted, nothing that was worked out from it is stored either. That goes for all writes about the same dog, except meals, events and body checks, which are never worked out from each other. The app says that it wasn't saved. Those three are then told about in the bar described below, and other changes on the page where they were made.
 - An open form that showed such a change says that it was not saved, and what is stored now. If the person still saves, everything they see in the form is stored. The same goes for a change that the server refused.
 - A change counts as lost only when the document is back at a version that the change was built on, by `updatedBy` and `updatedAt`. Those are what was stored, the phone's own changes before it, and what the note says was there. An older time alone means nothing, because a change made offline arrives with the time when it was made.

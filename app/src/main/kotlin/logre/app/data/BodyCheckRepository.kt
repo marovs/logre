@@ -46,10 +46,12 @@ class FirestoreBodyCheckRepository(
     override fun observe(
         session: Session,
         dogId: String,
-    ): Flow<Observed<List<BodyCheck>?>> =
-        with(writes) {
-            checks(session, dogId).observe(writes.unsettled, read = ::bodyCheckFrom).untilConfirmed(session)
+    ): Flow<Observed<List<BodyCheck>?>> {
+        val checks = checks(session, dogId)
+        return with(writes) {
+            checks.readings(read = ::bodyCheckFrom).untilConfirmed(session, setOf(checks.path))
         }.unreadAtFirst().unreadIfItFails()
+    }
 
     override fun newId(): String = firestore.collection("households").document().id
 

@@ -2,6 +2,7 @@ package logre.app.data
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import logre.domain.event.Event
 import java.time.Instant
 
@@ -36,21 +37,34 @@ interface EventRepository {
 
 /**
  * Two queries as one. A query that finds nothing on the phone can wait long for the server, and the server can refuse
- * events alone when its rules are older than the app. Neither may hold back the meals.
+ * events alone when its rules are older than the app. Neither may hold back the meals. [untilConfirmed] gives both the
+ * same view of what is on its way, because the two may have the same event.
  */
 internal fun eventsFrom(
-    happened: Flow<Observed<List<Event>>>,
-    deleted: Flow<Observed<List<Event>>>,
-): Flow<Observed<List<Event>?>> =
-    combine(happened.unreadAtFirst(), deleted.unreadAtFirst()) { first, second ->
-        Observed(
-            value = first.value?.with(second.value),
-            sent = first.sent && second.sent,
-            current = first.current && second.current,
-            incomplete = first.incomplete || second.incomplete,
-            expected = first.expected?.with(second.expected),
-            under = first.under + second.under,
-        )
-    }.unreadIfItFails()
+    happened: Flow<Reading<List<Event>>>,
+    deleted: Flow<Reading<List<Event>>>,
+    untilConfirmed: (Flow<Reading<List<Event>?>>) -> Flow<Observed<List<Event>?>>,
+): Flow<Observed<List<Event>?>> {
+    val both: Flow<Reading<List<Event>?>> =
+        combine(happened.orUnread(), deleted.orUnread()) { first, second ->
+            { unsettled -> eventsFrom(first(unsettled), second(unsettled)) }
+        }
+    return untilConfirmed(both).unreadAtFirst().unreadIfItFails()
+}
+
+private fun Flow<Reading<List<Event>>>.orUnread(): Flow<Reading<List<Event>?>> =
+    onStart<Reading<List<Event>?>> { emit { UNREAD } }
+
+private fun eventsFrom(
+    first: Observed<List<Event>?>,
+    second: Observed<List<Event>?>,
+) = Observed(
+    value = first.value?.with(second.value),
+    sent = first.sent && second.sent,
+    current = first.current && second.current,
+    incomplete = first.incomplete || second.incomplete,
+    expected = first.expected?.with(second.expected),
+    under = first.under + second.under,
+)
 
 private fun List<Event>.with(more: List<Event>?) = (this + more.orEmpty()).distinctBy { it.id }
