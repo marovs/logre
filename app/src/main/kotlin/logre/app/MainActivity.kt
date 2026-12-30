@@ -19,7 +19,9 @@ class MainActivity : ComponentActivity() {
             LogreTheme {
                 val start: StartViewModel = viewModel(factory = ViewModels.start)
                 StartScreen(start, around = { page -> Frame(writes, screen = page) }) { household ->
-                    Logre(household, writes, onJoin = { start.open(StartStep.JOIN) })
+                    NewEnough(household, writes) {
+                        Logre(household, writes, onJoin = { start.open(StartStep.JOIN) })
+                    }
                 }
             }
         }

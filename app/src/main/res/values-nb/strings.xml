@@ -394,6 +394,10 @@
     <string name="no_storage_problem">Logre får ikke lagret noe på telefonen. Den er trolig full. Frigjør litt plass og prøv igjen.</string>
     <string name="access_lost_help">Noen kan ha fjernet den. Be en i husstanden om å lage en ny invitasjon. Det som er lagret i husstanden, er ikke borte.</string>
     <string name="access_lost_alone">Hvis ingen andre var med i husstanden, kan den ikke åpnes igjen. Vil du starte en egen, må du slette appens data i telefoninnstillingene og åpne Logre på nytt. Det som ikke er sendt, går da tapt.</string>
+    <string name="update_needed">Oppdater Logre på denne telefonen</string>
+    <string name="update_needed_help">En annen telefon i husstanden har en nyere versjon, som regner ut maten på en annen måte. Denne telefonen ville vist feil mengder, og viser derfor ingen.</string>
+    <string name="update_needed_before_feeding">Se på den andre telefonen eller spør før du gir hunden mat.</string>
+    <string name="update_needed_saved">Alt som er lagret, ligger fortsatt i husstanden. Det denne telefonen ikke har sendt ennå, blir sendt når den får kontakt.</string>
     <string name="have_invite">Jeg har en invitasjon</string>
     <string name="welcome">Velkommen til Logre</string>
     <string name="welcome_help">En husstand deler hunder, måltider og logger. Alle ser det samme på hver sin telefon.</string>

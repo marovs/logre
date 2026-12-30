@@ -276,6 +276,14 @@ object Admin {
         founder: String,
     ) = send("PATCH", "/households/$householdId", """{"fields":{"createdBy":{"stringValue":"$founder"}}}""")
 
+    fun setMinAppVersion(
+        householdId: String,
+        version: Long,
+    ) {
+        val fields = """{"fields":{"minAppVersion":{"integerValue":"$version"}}}"""
+        send("PATCH", "/households/$householdId?updateMask.fieldPaths=minAppVersion", fields)
+    }
+
     fun setMember(
         householdId: String,
         uid: String,

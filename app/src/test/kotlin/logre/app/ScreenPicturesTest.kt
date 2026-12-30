@@ -436,6 +436,7 @@ internal class ScreenPicturesTest(
                 household("offline", household.copy(sent = false, contact = old, incomplete = true)),
                 household("removing", household, removal = Removal("bo", "Bo", replacesPhone = false)),
                 household("lost", HouseholdState.AccessLost),
+                sheet("update-needed") { NewEnough(isTooOld = true, oneLost) {} },
             ),
         )
 

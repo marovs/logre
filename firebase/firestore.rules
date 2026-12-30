@@ -32,6 +32,9 @@ service cloud.firestore {
     function meta() { return ['createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'deletedAt']; }
     function deletedOk() { return optional('deletedAt', new().deletedAt is timestamp); }
 
+    // The same number as SAME_FOOD_SINCE in the app. Nobody can ask for a newer app than there is, and lock everyone out.
+    function sameFoodSince() { return 1; }
+
     function open(i) { return i.get('usedBy', null) == null && i.expiresAt > request.time; }
 
     // The invite is claimed in the same write as the member is stored, so neither can happen alone.
@@ -65,9 +68,12 @@ service cloud.firestore {
         && new().keys().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion',
              'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && text(new().name, 60) && text(new().timeZone, 60)
-        && new().schemaVersion is int && new().minAppVersion is int
+        && new().schemaVersion is int && whole(new().minAppVersion, 1, sameFoodSince())
         && stamped()
         && getAfter(member(h, uid())).data.status == 'active';
+      allow update: if active(h) && restamped()
+        && changed().hasOnly(['minAppVersion', 'updatedBy', 'updatedAt'])
+        && whole(new().minAppVersion, old().minAppVersion, sameFoodSince());
 
       match /members/{m} {
         allow get: if request.auth != null && (m == uid() || active(h));

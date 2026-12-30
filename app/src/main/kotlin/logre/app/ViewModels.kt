@@ -5,6 +5,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import logre.app.data.Session
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdViewModel
@@ -16,6 +17,8 @@ private val CreationExtras.app get() = this[APPLICATION_KEY] as LogreApplication
 /** Builds the view models, so that no part of the app has to know [LogreApplication]. */
 internal object ViewModels {
     val start = viewModelFactory { initializer { StartViewModel(app.households, createSavedStateHandle()) } }
+
+    fun version(session: Session) = viewModelFactory { initializer { VersionViewModel(app.versions, session) } }
 
     val today =
         viewModelFactory {

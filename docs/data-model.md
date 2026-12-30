@@ -35,7 +35,7 @@ The detailed design behind the data model section of [plan.md](plan.md). Where t
 | Field | Type | Notes |
 |---|---|---|
 | `name`, `timeZone` | text | Time zone such as `Europe/Oslo` |
-| `schemaVersion`, `minAppVersion` | whole number | Can only go up |
+| `schemaVersion`, `minAppVersion` | whole number | Can only go up. See *When an app is too old* |
 
 ### `households/{id}/members/{uid}`
 
@@ -185,7 +185,7 @@ So far the app and the rules know `toilet` only. `readTypes` in `EventDocuments.
 
 ### Only on the phone
 
-Household ID and time zone, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, which notices about changed food have been closed, and when Today last had contact with the server (see *When the phone may be behind*).
+Household ID and time zone, which app the household asks for, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, which notices about changed food have been closed, and when Today last had contact with the server (see *When the phone may be behind*).
 
 ## How a phone works out the plan
 
@@ -299,6 +299,7 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 
 | Action | Writes | Offline? |
 |---|---|---|
+| Ask for a newer app | `minAppVersion`, in a transaction | No |
 | Start a household | Household and first member, together | No. Anonymous sign-in needs a connection the first time |
 | Add a dog | Dog, first settings and weight, together | Yes |
 | Add the first food | Food and food mix, together | Yes |
@@ -419,6 +420,24 @@ It is cleared for all households right before Firestore's copy, in the same star
 - Apps update only the fields they know, so an old app can't erase a new one's data.
 - If old and new would calculate different grams, the first updated phone raises `minAppVersion`. The other phone then asks for an update instead of showing its own numbers.
 
+### When an app is too old
+
+**What is compared.** Each app has a number, `logre.version` in `gradle.properties`, which is also its version code. It is too old when that is lower than `minAppVersion` in the household.
+
+**Who raises it.** `SAME_FOOD_SINCE` in `:domain` is the first version that works out the same food as this one. When a phone has an answer from the server, and the household asks for less than `SAME_FOOD_SINCE`, it raises `minAppVersion` to that, in a transaction. No person has to do anything.
+
+**When the food changes in a release:** set `SAME_FOOD_SINCE` in the app and `sameFoodSince()` in `firestore.rules` to the new `logre.version`, in the same PR. That also goes for a change that is taken back: the new version then works out other food than the one before it. A release that changes no amounts leaves both alone, and the phones can be updated on different days. A test fails if the two numbers differ, or are above `logre.version`.
+
+**The rules** let any member raise it, never lower it, and never above `sameFoodSince()`. Without that limit, one mistake could lock every phone out for good. The rules go out first, so the limit is there before the app that needs it.
+
+**What an app that is too old shows.** One page instead of everything else: why it shows no amounts, that what was saved is still there, and to ask or look at the other phone before feeding. The bar for what wasn't saved is still there, and what waits is still sent. It logs nothing new, because a log holds the amount.
+
+**Outside the app.** Everything that shows an amount without `MainActivity`, such as reminders (#10) and the widget (#14), must ask `AppVersions.isTooOld` first, and show no amount when it says yes.
+
+**Without a connection.** The phone saves the number for each household, so it asks for an update offline too, also right after a start. A phone that hasn't been in contact since the other one was updated can't know, and shows its own amounts until then. *Not up to date* says so already.
+
+**A way out.** The phone follows the number on the server, also down. If it is ever wrong, it can be corrected in the Firebase console.
+
 ## Room for what comes after v1
 
 | Later | What v1 already does |
@@ -432,7 +451,7 @@ It is cleared for all households right before Firestore's copy, in the same star
 
 | | Read | Create | Change |
 |---|---|---|---|
-| Household | Members | Anyone, with themselves as first member | Nobody yet. Later members, and versions only go up |
+| Household | Members | Anyone, with themselves as first member | Members, only `minAppVersion`, and only up to the newest that is needed |
 | Member | Members, and yourself | Yourself, as founder or with a valid invite | Your name. Removing others. Returning with a new invite |
 | Invite | Anyone with the exact code. No listing | Members | Claiming it while joining |
 | Dog, weight, food, event, body check, health | Members | Members, as themselves | Members |
@@ -450,7 +469,7 @@ It is cleared for all households right before Firestore's copy, in the same star
 <details>
 <summary>Full rules</summary>
 
-This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in these places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt`, `removedAt` and `usedAt` are times, a meal entry, its answer and a bag reading hold only known fields, a founder has no invite code, and an invite holds the code its maker came in with. Changing a household has not been moved, because the app doesn't do it yet. The feature that needs it must allow only the fields it writes, and limit `minAppVersion`: as written below, any member can raise it so far that every phone is locked out for good. It leaves out one check that could never decide anything: that a returning member's code differs from the last one, since a used code is refused anyway.
+This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in these places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt`, `removedAt` and `usedAt` are times, a meal entry, its answer and a bag reading hold only known fields, a founder has no invite code, and an invite holds the code its maker came in with. Only `minAppVersion` of a household can be changed, and only up to `sameFoodSince()`. The feature that needs to change more must allow only the fields it writes. It leaves out one check that could never decide anything: that a returning member's code differs from the last one, since a used code is refused anyway.
 
 ```
 rules_version = '2';
