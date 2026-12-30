@@ -36,7 +36,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -229,8 +228,7 @@ internal fun FormPage(
     val onTap: () -> Unit = {
         onSave()
         scope.launch {
-            // Until the fields have been drawn with what is wrong in them.
-            repeat(2) { withFrameNanos {} }
+            waitUntilDrawn()
             if (isWrong) scroll.state.scrollTo(0)
             mistakes.showFirst()
         }

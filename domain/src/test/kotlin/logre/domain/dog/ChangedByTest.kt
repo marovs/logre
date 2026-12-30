@@ -176,6 +176,32 @@ class ChangedByTest {
         }
     }
 
+    private fun DogRecord.first(change: Weight.() -> Weight) =
+        copy(weights = listOf(weights.first().change()) + weights.drop(1))
+
+    @Test
+    fun `a weight was changed by somebody else, by me or by nobody, whatever its time says`() {
+        val shown = stored.first { copy(grams = 3_600, changedAt = at(-1), changedBy = "ann") }.weights.first()
+        val under = setOf(stored.weights.first())
+
+        fun by(change: Weight.() -> Weight) = stored.first { shown.change() }.weightChangedBy(shown, under, "ann")
+        for (time in listOf(at(-5), at(1))) {
+            val theirs =
+                listOf<Weight.() -> Weight>(
+                    { copy(grams = 3_700) },
+                    { copy(measuredAt = measuredAt.minusSeconds(86_400)) },
+                    { copy(deleted = true) },
+                    { copy(decision = WeightDecision(false, grams)) },
+                )
+            for (change in theirs) {
+                assertEquals(ChangedBy.SOMEBODY_ELSE, by { change().copy(changedAt = time, changedBy = "bo") })
+            }
+        }
+        assertEquals(ChangedBy.MYSELF, by { copy(grams = 3_700, changedAt = at(1)) })
+        assertEquals(ChangedBy.SOMEBODY_ELSE, by { copy(grams = 3_700) })
+        assertEquals(ChangedBy.NOBODY, stored.weightChangedBy(shown, under, "ann"))
+    }
+
     /** Ann changes the day, and then the figure. The second change is lost, and what Bo stored is under the first. */
     @Test
     fun `what somebody else stored under my first change is kept when my second was lost`() {

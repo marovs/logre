@@ -45,6 +45,7 @@ import logre.domain.dog.LifeStage
 import logre.domain.dog.Weight
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.adultWeightSavedAt
+import logre.domain.dog.day
 import logre.domain.dog.growthAt
 import logre.domain.dog.weightQuestion
 import logre.domain.food.changeOn
@@ -87,6 +88,14 @@ private fun WithForm(
     val open = form
     if (open == null || state is PageState.AccessLost) {
         page(state, refused, DogNews(notice, kept))
+        val correction by viewModel.weightForm.collectAsStateWithLifecycle()
+        correction?.takeUnless { state is PageState.AccessLost }?.let { weight ->
+            val now = state.ready?.expected?.takeIf { it.dog.id == weight.dogId }
+            val today = state.ready?.today ?: weight.today
+            key(weight.before.id) {
+                CorrectWeight(weight, now, today, viewModel::save, viewModel::tryAgain, viewModel::closeWeight)
+            }
+        }
     } else {
         val ready = state.ready
         val now = ready?.expected?.takeIf { it.dog.id == open.before?.dog?.id }

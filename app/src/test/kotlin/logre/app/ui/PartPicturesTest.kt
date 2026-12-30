@@ -9,7 +9,7 @@ internal class PartPicturesTest(
     setup: PhoneSetup,
     private val isWindow: Boolean,
 ) : Pictures(setup) {
-    override val withFields = setOf("fields", "form", "dialog-field")
+    override val withFields = setOf("fields", "form", "dialog-field", "dialog-form")
 
     @Test
     fun looksAndWorksAsDecided() = assertLookAndWorkAsDecided(partSheets.filter { it.isWindow == isWindow })

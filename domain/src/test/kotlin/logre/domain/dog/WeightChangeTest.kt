@@ -7,10 +7,14 @@ import logre.domain.oslo
 import logre.domain.record
 import logre.domain.weight
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class WeightChangeTest {
     private fun DogRecord.change(changed: Weight) = assertNotNull(changeWeight(changed))
@@ -100,6 +104,28 @@ class WeightChangeTest {
         assertEquals(4_100, newer.corrected(shown, 3_900, dayOld(69)).grams)
         assertEquals(dayOld(69), newer.corrected(shown, 3_900, dayOld(69)).measuredAt)
         assertEquals(4_000, newer.corrected(shown, 4_000, shown.measuredAt).grams)
+    }
+
+    @Test
+    fun `a correction replaces only what both have changed`() {
+        val shown = weight(3_900, dayOld(70), id = "a")
+        val zone = ZoneOffset.UTC
+        val day = shown.day(zone)
+        val refused = shown.copy(decision = WeightDecision(false, 3_900))
+
+        fun Weight.isReplaced(
+            kilos: String,
+            date: LocalDate = day,
+        ) = isReplacedBy(WeightDraft(kilos, date), shown, emptySet(), zone)
+        assertTrue(shown.copy(grams = 4_100).isReplaced("4"))
+        assertTrue(shown.copy(grams = 4_100).isReplaced(""))
+        assertTrue(refused.isReplaced("4"))
+        assertTrue(shown.copy(measuredAt = dayOld(68)).isReplaced("3.9", day.minusDays(1)))
+        assertFalse(shown.copy(grams = 4_100).isReplaced("4.1"))
+        assertFalse(shown.copy(grams = 4_100).isReplaced("3.9", day.minusDays(1)))
+        assertFalse(refused.isReplaced("3.9", day.minusDays(1)))
+        assertFalse(shown.copy(measuredAt = dayOld(68)).isReplaced("4"))
+        assertFalse(shown.copy(deleted = true).isReplaced("4"))
     }
 
     @Test

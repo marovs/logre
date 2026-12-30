@@ -107,6 +107,8 @@
     <string name="range">%1$s til %2$s</string>
     <string name="weights">Veiinger</string>
     <string name="weight_in_use">Brukes nå</string>
+    <string name="weight_is_approved">Godkjent</string>
+    <string name="weight_stays_deleted">Vekten er fortsatt slettet etter at du har lagret. Gjenopprett den for å bruke den.</string>
     <string name="weight_refused">Markert som feil. Brukes ikke</string>
     <string name="weight_late">Lagt inn i etterkant. Brukes ikke</string>
     <string name="weight_slightly_lower">Litt lavere. Brukes ikke</string>

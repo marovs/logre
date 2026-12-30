@@ -252,7 +252,10 @@ class DogRecreationTest {
         screen.emulateSavedInstanceStateRestore()
         waitFor("3.9")
         saveWeight()
-        compose.waitForIdle()
+        waitFor(text(R.string.save_anyway))
+        compose.onAllNodesWithText(text(R.string.only_yours_saved)).assertCountEquals(1)
+        compose.clickWhenStill(hasText(text(R.string.save_anyway)))
+        compose.waitUntilDoesNotExist(hasText(text(R.string.save_anyway)), 20_000)
         assertEquals(listOf(4_100), grams("Ada"))
     }
 

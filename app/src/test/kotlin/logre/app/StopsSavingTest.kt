@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,6 +22,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.data.Session
 import logre.app.dog.BodyForm
 import logre.app.dog.BodyFormScreen
+import logre.app.dog.CorrectWeight
+import logre.app.dog.WeightForm
 import logre.app.food.AmountForm
 import logre.app.food.ChangeDaysForm
 import logre.app.food.FoodFields
@@ -88,6 +91,10 @@ class StopsSavingTest {
     private fun assertSeen(
         @StringRes said: Int,
     ) = compose.onNode(hasText(text(said).substringBefore("%"), substring = true)).assertIsDisplayed()
+
+    private fun assertNotSeen(
+        @StringRes said: Int,
+    ) = compose.onNode(hasText(text(said).substringBefore("%"), substring = true)).assertIsNotDisplayed()
 
     private fun changedByBo(value: SettingValue) =
         ada.copy(settings = ada.settings + Setting("bo", value, noon, noon, updatedBy = "bo"))
@@ -312,6 +319,21 @@ class StopsSavingTest {
         var form by mutableStateOf(foodForm(FoodForm.Kind.FOOD).copy(food = ada.foods.first { it.id == "dry" }))
         show { FoodFields(form, Now(now, today), { form = form.copy(seen = now) }, { _, _, _ -> }, {}, {}) }
         assertStops(hasSetTextAction() and hasText(text(R.string.bag_kilos)))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h400dp", fontScale = 2f)
+    fun aWeightThatSomebodyElseHasChanged() {
+        val shown = ada.weights.first()
+        val theirs = shown.copy(grams = 3_600, changedAt = noon, changedBy = "bo")
+        val now = ada.copy(weights = ada.weights.map { if (it.id == shown.id) theirs else it })
+        var form by mutableStateOf(WeightForm(session, today, "Ada", "Ada", shown))
+        show { CorrectWeight(form, now, today, { form = form.copy(seen = theirs) }, {}, {}) }
+        field(R.string.weight).performTextReplacement("3.9")
+        compose.onNode(hasText(text(R.string.weighed_on), substring = true)).performScrollTo()
+        assertNotSeen(R.string.changed_meanwhile)
+        tapSave()
+        assertSeen(R.string.changed_meanwhile)
     }
 
     @Test

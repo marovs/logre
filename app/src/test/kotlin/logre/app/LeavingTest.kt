@@ -70,7 +70,7 @@ internal class LeavingTest(
         @StringRes val field: Int,
         val shown: String,
         val typed: String,
-        /** What the question must say when somebody else changes the same thing. The weight dialog doesn't tell. */
+        /** What the question must say when somebody else changes the same thing. */
         @StringRes val news: Int? = R.string.changed_meanwhile,
         val of: String? = null,
     ) {
@@ -78,7 +78,7 @@ internal class LeavingTest(
         FIRST_WEIGHT(R.string.weight, "", "3.9", news = null),
         DOG(R.string.name, "Ada", "Ada II"),
         NEW_WEIGHT(R.string.weight, "", "3.9", news = null),
-        WEIGHT(R.string.weight, "3.47", "3.9", news = null),
+        WEIGHT(R.string.weight, "3.47", "3.9"),
         NEW_FOOD(R.string.food_name, "", "New", news = null),
         FOOD(R.string.food_name, "Dry test", "Other"),
         SHARES(R.string.share_of, "70", "60", of = "Dry test"),

@@ -19,6 +19,7 @@ import androidx.compose.ui.text.withStyle
 import logre.app.R
 import logre.domain.dog.Activity
 import logre.domain.dog.AdultWeight
+import logre.domain.dog.ChangedBy
 import logre.domain.dog.Dog
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodChange
@@ -68,6 +69,11 @@ internal val partSheets =
         PartSheet("question", "A question", isWindow = true) { Question() },
         PartSheet("removing", "A question before removing", isWindow = true) { Removing() },
         PartSheet("dialog-field", "A dialog with a field", isWindow = true) { DialogWithField() },
+        PartSheet(
+            "dialog-form",
+            "A form in a dialog that somebody must read first",
+            isWindow = true,
+        ) { FormInDialog() },
         PartSheet("dialog-list", "A dialog with a list", isWindow = true) { DialogWithList() },
         PartSheet("sheet", "A sheet from the bottom", isWindow = true) { Sheet() },
         PartSheet("menu", "A small menu", isWindow = true) { Menu() },
@@ -473,6 +479,23 @@ private fun DialogWithField() =
         confirm = { DialogButton(stringResource(R.string.save), {}) },
         dismiss = { Cancel() },
     ) { Field(stringResource(R.string.your_name), stringResource(R.string.sample_person), {}) }
+
+@Composable
+private fun FormInDialog() =
+    FormDialog(
+        stringResource(R.string.change_name),
+        {},
+        save = stringResource(R.string.save_anyway),
+        onSave = {},
+        decidesSave = Unit,
+        isChanged = { false },
+    ) {
+        MayStopSaving(true) {
+            ChangedMeanwhile(stringResource(R.string.sample_person), ChangedBy.SOMEBODY_ELSE)
+            Text(stringResource(R.string.save_again))
+        }
+        Field(stringResource(R.string.your_name), stringResource(R.string.sample_person), {})
+    }
 
 @Composable
 private fun DialogWithList() =

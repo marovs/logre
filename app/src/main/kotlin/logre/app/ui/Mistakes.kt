@@ -6,7 +6,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 
@@ -25,10 +27,16 @@ internal class Mistakes {
         places -= place
     }
 
+    /** From its first line, also when there isn't room for all of it. */
     suspend fun showFirst() {
-        places.minByOrNull { it.value }?.key?.bringIntoView()
+        val first = places.minByOrNull { it.value }?.key ?: return
+        first.bringIntoView()
+        first.bringIntoView(Rect(0f, 0f, 1f, 1f))
     }
 }
+
+/** The fields have then been drawn with what is wrong in them. */
+internal suspend fun waitUntilDrawn() = repeat(2) { withFrameNanos {} }
 
 internal val LocalMistakes = compositionLocalOf<Mistakes?> { null }
 

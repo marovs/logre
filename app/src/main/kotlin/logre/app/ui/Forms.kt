@@ -6,16 +6,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import logre.app.R
 import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogRecord
@@ -52,6 +58,47 @@ internal fun Form(
         obstacle = obstacle,
         content = content,
     )
+}
+
+/** A [Form] that is so small that it is a dialog, such as the one for a weight. */
+@Composable
+internal fun FormDialog(
+    title: String,
+    onClose: () -> Unit,
+    save: String,
+    onSave: () -> Unit,
+    decidesSave: Any,
+    isChanged: () -> Boolean,
+    obstacle: (@Composable ColumnScope.() -> Unit)? = null,
+    meanwhile: @Composable ColumnScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) = InOwnWindow {
+    val mistakes = remember { Mistakes() }
+    val scope = rememberCoroutineScope()
+    val scroll = rememberScrollState()
+    LaunchedEffect(obstacle != null) { if (obstacle != null) scroll.scrollTo(0) }
+    val onTap: () -> Unit = {
+        onSave()
+        scope.launch {
+            waitUntilDrawn()
+            mistakes.showFirst()
+        }
+    }
+    AsksBeforeLeaving(isChanged, onClose, meanwhile = meanwhile) { leave ->
+        LogreDialog(
+            title,
+            leave,
+            confirm = { DialogButton(save, onTap, isEnabled = obstacle == null) },
+            modifier = Modifier.ignoresTapsForOthers(decidesSave),
+            dismiss = { DialogButton(stringResource(R.string.cancel), leave) },
+            scroll = scroll,
+        ) {
+            CompositionLocalProvider(LocalMistakes provides mistakes) {
+                obstacle?.invoke(this)
+                content()
+            }
+        }
+    }
 }
 
 /** Holds what must be read or answered before anything is saved. The form moves here when it [stopsSaving]. */

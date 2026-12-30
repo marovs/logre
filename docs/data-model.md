@@ -355,7 +355,8 @@ A form, and everything that is worked out when something is saved, builds on wha
 - An open form that showed such a change says that it was not saved, and what is stored now. If the person still saves, everything they see in the form is stored. The same goes for a change that the server refused.
 - A change counts as lost only when the document is back at a version that the change was built on, by `updatedBy` and `updatedAt`. Those are what was stored, the phone's own changes before it, and what the note says was there. An older time alone means nothing, because a change made offline arrives with the time when it was made.
 - The stamp alone isn't enough. Each field is stored by itself, so what somebody else stored just before a change from this phone keeps its value under this phone's stamp. Each field of a weight, a food, the dog or a trip is therefore judged by itself. It counts as lost when the document is at a version that the change was built on, and the field is as it was there. What the person sees in that field is then stored, also when somebody else has changed another one.
-- When it can't be told, such as when somebody else's change of the same field arrived as well, what they stored is kept, and only what the person changed in this form is saved. The form shows the new value first. In the weight dialog, which shows no such message, the other person's figure or day is kept in the same way.
+- When it can't be told, such as when somebody else's change of the same field arrived as well, what they stored is kept, and only what the person changed in this form is saved. The form shows the new value first.
+- The dialog for correcting a weight does the same as a form, for the figure, the day, the answer to a question about it, and a deletion. The time of day is never shown, so a change of only that isn't told about. Nothing is asked when what is stored is just what the person has typed, unless it is deleted or marked as wrong.
 - If an earlier one of the person's own changes was refused and a later one stored, the old value is kept as well. The form for a food then says that the change was not saved, and that only what they change now is.
 - A form tells whether somebody else or the person has changed the same thing, from `updatedBy`. That is the phone, not the human behind it.
 - A new dog that is on its way is named with *Saving*, and isn't among the dogs until it has been noted. The same goes for a new food. The person can still go on with another dog, or add one more.
@@ -453,6 +454,7 @@ It is cleared for all households right before Firestore's copy, in the same star
 | **11.** B is removed while offline and has unsent logs | The server rejects them and B's phone says so. It then clears its local copy |
 | **12.** A corrects an old weight, which confirms the one in use, while B refuses that one | The decision that reaches the server last wins, so B's "no" can be lost. Both see which weight is used, and B can refuse it again |
 | **13.** A and B correct the same thing about a trip, such as the time or what happened | The one that reaches the server last wins. Both see the result. Corrections of different things both apply |
+| **14.** A deletes a weight while B has the dialog for it open | B is told before anything is saved. If B still saves, the weight stays deleted with B's figure, and the food stays the same. *Restore* uses B's figure, and asks about it like any other correction |
 
 ## Changing the model later
 

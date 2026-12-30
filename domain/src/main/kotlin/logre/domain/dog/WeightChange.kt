@@ -107,6 +107,51 @@ fun Weight.corrected(
     )
 }
 
+/** The same from what is typed. Null when that is no weight. [now] is only used for a weight that is moved to today. */
+fun Weight.corrected(
+    draft: WeightDraft,
+    shown: Weight,
+    under: Set<Versioned>,
+    now: Instant,
+    householdZone: ZoneId,
+): Weight? {
+    val typed = measuredAt(draft.date, now, householdZone, shown.measuredAt)
+    val isMovedAlready = typed != shown.measuredAt && day(householdZone) == draft.date
+    return corrected(shown, parseWeight(draft.kilos) ?: return null, if (isMovedAlready) measuredAt else typed, under)
+}
+
+/** What a person sees of a weight. The time of day is never shown. */
+internal fun shownParts(householdZone: ZoneId): List<(Weight) -> Any?> =
+    listOf({ it.grams }, { it.day(householdZone) }, { it.use }, { it.deleted })
+
+fun Weight.saysTheSameAs(
+    other: Weight,
+    householdZone: ZoneId,
+): Boolean = shownParts(householdZone).all { it(this) == it(other) }
+
+/** A person must be told before this is saved over what the weight is [now], unless they have [seen] it. */
+fun WeightDraft.wouldReplaceUnseen(
+    shown: Weight,
+    seen: Weight,
+    now: Weight,
+    householdZone: ZoneId,
+): Boolean {
+    val isTold = listOf(shown, seen).any { now.saysTheSameAs(it, householdZone) }
+    val isTheSame = parseWeight(kilos) == now.grams && date == now.day(householdZone)
+    return !isTold && !(isTheSame && now.use != false && !now.deleted)
+}
+
+/** Whether saving [draft] would replace something in this weight that is no longer as it was [shown]. */
+fun Weight.isReplacedBy(
+    draft: WeightDraft,
+    shown: Weight,
+    under: Set<Versioned>,
+    householdZone: ZoneId,
+): Boolean {
+    val after = corrected(draft, shown, under, measuredAt, householdZone) ?: return grams != shown.grams
+    return shownParts(householdZone).any { it(this) != it(shown) && it(this) != it(after) }
+}
+
 /** The newest weight that waits for an answer. Older ones no longer matter for the weight in use. */
 val WeightReview.question: ReviewedWeight?
     get() = weights.takeLastWhile { it.weight != inUse }.lastOrNull { it.outcome.needsDecision }

@@ -54,6 +54,7 @@ import logre.domain.dog.isAnswered
 import logre.domain.dog.measuredAt
 import logre.domain.dog.parseWeight
 import logre.domain.dog.problems
+import logre.domain.dog.saysTheSameAs
 import logre.domain.dog.wouldReplaceUnseen
 import logre.domain.food.PlanChange
 import logre.domain.food.Undoable
@@ -63,6 +64,7 @@ import logre.domain.food.undoable
 import java.io.Serializable
 import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 data class DogPage(
@@ -135,6 +137,28 @@ data class DogForm(
         if (now == null) before else before?.asItCame(now, under, session.uid)
 }
 
+/** A weight that is being corrected. */
+data class WeightForm(
+    val session: Session,
+    val today: LocalDate,
+    val dogId: String,
+    val dogName: String,
+    /** What the person was shown when they opened it. It only tells what they changed. */
+    val before: Weight,
+    /** What this person's own changes were built on, and are back at if they are never stored. */
+    val under: Set<Versioned> = emptySet(),
+    /** The newest that the person has been told about. */
+    val seen: Weight = before,
+) : Serializable {
+    val zone: ZoneId get() = session.timeZone
+
+    /** The person has pressed save once, and been told what has changed. */
+    val isWarned: Boolean get() = !seen.saysTheSameAs(before, zone)
+}
+
+/** Null when nobody can tell what a change of it would lead to. */
+internal fun DogRecord.weightToCorrect(id: String): Weight? = if (review == null) null else weights.find { it.id == id }
+
 /** A change names the dog it was made for, and is not saved if another dog is shown by then. */
 interface DogActions {
     fun tryAgain()
@@ -155,11 +179,9 @@ interface DogActions {
         draft: WeightDraft,
     )
 
-    fun correct(
+    fun startCorrecting(
         dogId: String,
-        shown: Weight,
-        under: Set<Versioned>,
-        draft: WeightDraft,
+        weightId: String,
     )
 
     fun setDeleted(
@@ -207,11 +229,13 @@ class DogViewModel(
     private val lastNotice = MutableStateFlow<DogNotice?>(null)
     private val keptWeight = MutableStateFlow<KeptWeight?>(null)
     private val openForm = saved.savedValue<DogForm>("form")
+    private val openWeight = saved.savedValue<WeightForm>("weight")
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val notice: StateFlow<DogNotice?> = lastNotice.asStateFlow()
     val kept: StateFlow<KeptWeight?> = keptWeight.asStateFlow()
     val form: StateFlow<DogForm?> = openForm.flow
+    val weightForm: StateFlow<WeightForm?> = openWeight.flow
 
     val state: StateFlow<PageState<DogPage>> =
         attempts
@@ -220,6 +244,7 @@ class DogViewModel(
 
     init {
         openForm.value = openForm.value?.let { it.copy(today = clock.today(it.session)) }
+        openWeight.value = openWeight.value?.let { it.copy(today = clock.today(it.session)) }
     }
 
     private fun observe(): Flow<PageState<DogPage>> {
@@ -379,16 +404,35 @@ class DogViewModel(
         }
     }
 
-    override fun correct(
+    override fun startCorrecting(
         dogId: String,
-        shown: Weight,
-        under: Set<Versioned>,
-        draft: WeightDraft,
-    ) = changeWeight(dogId, shown) { ready, record ->
-        val grams = parseWeight(draft.kilos)
-        if (grams == null || !draft.isValidFor(record, ready.session)) return@changeWeight null
-        val measuredAt = measuredAt(draft.date, clock.instant(), ready.session.timeZone, shown.measuredAt)
-        record.latest(shown)?.corrected(shown, grams, measuredAt, under)
+        weightId: String,
+    ) {
+        val (ready, record) = shown(dogId) ?: return
+        val weight = record.weightToCorrect(weightId)?.takeUnless { it.deleted } ?: return
+        openWeight.value =
+            WeightForm(ready.session, clock.today(ready.session), dogId, record.dog.name, weight, ready.under)
+    }
+
+    fun closeWeight() {
+        openWeight.value = null
+    }
+
+    /** The dialog stays open when somebody else has changed the weight. Saving once more stores the correction. */
+    fun save(draft: WeightDraft) {
+        val form = openWeight.value ?: return
+        val (ready, record) = shown(form.dogId) ?: return
+        val now = record.weightToCorrect(form.before.id) ?: return
+        if (!draft.isValidFor(record, form.session)) return
+        if (draft.wouldReplaceUnseen(form.before, form.seen, now, form.zone)) {
+            openWeight.value = form.copy(seen = now)
+            return
+        }
+        val after = now.corrected(draft, form.before, form.under, clock.instant(), form.zone) ?: return
+        val change = record.changeWeight(after) ?: return
+        closeWeight()
+        lastChangeRefused.value = false
+        store(form.dogId, ready, change, hasSeenIt = form.before.saysTheSameAs(after, form.zone))
     }
 
     override fun setDeleted(
@@ -432,9 +476,6 @@ class DogViewModel(
 
     private fun DogRecord.latest(shown: Weight) = weights.find { it.id == shown.id }
 
-    private fun Weight.saysTheSameAs(other: Weight) =
-        grams == other.grams && measuredAt == other.measuredAt && deleted == other.deleted && decision == other.decision
-
     private fun changeWeight(
         dogId: String,
         seen: Weight? = null,
@@ -443,7 +484,7 @@ class DogViewModel(
         lastChangeRefused.value = false
         val (ready, record) = shown(dogId) ?: return tellNotSaved()
         val change = changed(ready, record)?.let { record.changeWeight(it) } ?: return tellNotSaved()
-        store(dogId, ready, change, hasSeenIt = seen?.saysTheSameAs(change.after) == true)
+        store(dogId, ready, change, hasSeenIt = seen?.saysTheSameAs(change.after, record.householdZone) == true)
     }
 
     private fun store(

@@ -16,6 +16,7 @@ import logre.app.dog.BodyContent
 import logre.app.dog.BodyForm
 import logre.app.dog.BodyFormScreen
 import logre.app.dog.BodyPage
+import logre.app.dog.CorrectWeight
 import logre.app.dog.DogActions
 import logre.app.dog.DogContent
 import logre.app.dog.DogForm
@@ -24,6 +25,7 @@ import logre.app.dog.DogNews
 import logre.app.dog.DogNotice
 import logre.app.dog.DogPage
 import logre.app.dog.WeightContent
+import logre.app.dog.WeightForm
 import logre.app.food.AmountForm
 import logre.app.food.Bag
 import logre.app.food.ChangeDaysForm
@@ -79,6 +81,7 @@ import logre.domain.dog.FoodPart
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
 import logre.domain.dog.TreatShare
+import logre.domain.dog.Weight
 import logre.domain.dog.sorted
 import logre.domain.food.BagCheck
 import logre.domain.food.BagReading
@@ -110,7 +113,10 @@ internal class ScreenPicturesTest(
     setup: PhoneSetup,
 ) : Pictures(setup) {
     override val withFields =
-        setOf("start-found", "start-join", "dog-new", "dog-form", "dog-form-waits") + formsWithFields
+        setOf("start-found", "start-join", "dog-new", "dog-form", "dog-form-waits") + formsWithFields + corrections
+
+    private val corrections
+        get() = setOf("weights-correcting", "weights-changed", "weights-deleted-meanwhile", "weights-waits")
 
     private val formsWithFields
         get() =
@@ -220,6 +226,20 @@ internal class ScreenPicturesTest(
             nothingLost,
             bar,
         ) { WeightContent(PageState.Ready(page), false, DogNews(), nothing<DogActions>(), {}, {}) }
+    }
+
+    private fun corrected(change: Weight.() -> Weight) =
+        ada.copy(weights = ada.weights.map { it.change().copy(changedAt = joined, changedBy = "bo") })
+
+    private fun correction(
+        id: String,
+        now: DogRecord?,
+        isTold: Boolean = false,
+    ) = sheet("weights-$id") {
+        val weight = ada.weights.single()
+        val seen = if (isTold) checkNotNull(now).weights.single() else weight
+        val form = WeightForm(household.session, today, "Ada", "Ada", weight, seen = seen)
+        CorrectWeight(form, now, today, {}, {}, {})
     }
 
     private fun check(
@@ -509,6 +529,10 @@ internal class ScreenPicturesTest(
                     dog { copy(weights = weights + heavier.copy(deleted = true)) }
                         .copy(undoable = Undoable(deletedIds = setOf("second"))),
                 ),
+                correction("correcting", ada),
+                correction("changed", corrected { copy(grams = 3_600) }, isTold = true),
+                correction("deleted-meanwhile", corrected { copy(deleted = true) }, isTold = true),
+                correction("waits", now = null),
                 weights("asks", dog { copy(weights = weights + heavier.copy(grams = 3_000)) }),
                 dog("none", dog().copy(dogs = emptyList(), shown = null)),
                 dogForm("new", before = null),
