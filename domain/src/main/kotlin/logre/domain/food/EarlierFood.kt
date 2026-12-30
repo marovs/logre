@@ -47,10 +47,10 @@ internal fun DogRecord.foodJustBefore(
     today: LocalDate,
     isUncertain: (Setting) -> Boolean = { it.isRestored },
 ): EarlierFood? {
-    val corrected = foods.filter { it.updatedAt >= moment && it.isCorrected }
+    val corrected = foods.filter { known(it.id, it.updatedAt) >= moment && it.isCorrected }
     val weighed = weightsJustBefore(moment, isUncertain)
     val possible =
-        settings.possiblyJustBefore(moment, isUncertain).map { settings ->
+        settings.possiblyJustBefore(moment, isUncertain, ::known).map { settings ->
             val then = copy(settings = settings)
             if (corrected.any { then.uses(it.id, today) }) return null
             val needsWeight = then.amount !is Amount.Pinned && then.lifeStage !is LifeStage.Adult
@@ -71,8 +71,13 @@ internal val Food.isCorrected get() = updatedAt != createdAt
 internal val Setting.isRestored get() = deletedAt == null && updatedAt != createdAt
 
 /** Only the last time a setting was taken back or restored is stored, so before that it was the other way round. */
-internal fun List<Setting>.justBefore(moment: Instant): List<Setting> =
-    filter { it.createdAt < moment }.map { if (it.updatedAt < moment) it else it.undone(moment) }
+internal fun List<Setting>.justBefore(
+    moment: Instant,
+    known: (String, Instant) -> Instant = { _, at -> at },
+): List<Setting> =
+    filter { known(it.id, it.createdAt) < moment }.map {
+        if (known(it.id, it.updatedAt) < moment) it else it.undone(moment)
+    }
 
 /**
  * The first is the likely one. A restored setting was there for a while before it was taken back. One that is taken
@@ -81,9 +86,11 @@ internal fun List<Setting>.justBefore(moment: Instant): List<Setting> =
 internal fun List<Setting>.possiblyJustBefore(
     moment: Instant,
     isUncertain: (Setting) -> Boolean,
+    known: (String, Instant) -> Instant,
 ): List<List<Setting>> {
-    val then = justBefore(moment)
-    val uncertain = filter { it.createdAt < moment && moment < it.updatedAt && isUncertain(it) }
+    val then = justBefore(moment, known)
+    val uncertain =
+        filter { known(it.id, it.createdAt) < moment && moment < known(it.id, it.updatedAt) && isUncertain(it) }
     return listOf(then) + uncertain.map { then.replacing(it) }
 }
 
@@ -93,12 +100,18 @@ private fun DogRecord.weightsJustBefore(
     moment: Instant,
     isUncertain: (Setting) -> Boolean,
 ): DogRecord? {
-    val changed = weights.filter { it.changedAt >= moment }
-    if (changed.all { it.createdAt >= moment }) return copy(weights = weights - changed.toSet())
+    val changed = weights.filter { known(it.id, it.changedAt) >= moment }
+    if (changed.all { known(it.id, it.createdAt) >= moment }) return copy(weights = weights - changed.toSet())
+    val here = cameLate.inUseBefore.filterKeys { it >= moment }.minByOrNull { it.key }
+    if (here?.key == moment) return using(here.value)
     if (changed.any { it.usedBefore == null }) return null
-    val move = changed.flatMap { it.usedBefore.orEmpty() }.filter { it.at >= moment }.minByOrNull { it.at }
-    if (!judgesAlike(moment, move?.at ?: changed.maxOf { it.changedAt }, isUncertain)) return null
-    return if (move == null) this else using(move.grams)
+    val moves =
+        changed.flatMap { weight -> weight.usedBefore.orEmpty().map { known(weight.id, it.at) to it.grams } } +
+            listOfNotNull(here?.toPair())
+    val move = moves.filter { (at, _) -> at >= moment }.minByOrNull { (at, _) -> at }
+    val until = move?.first ?: changed.maxOf { known(it.id, it.changedAt) }
+    if (!judgesAlike(moment, until, isUncertain)) return null
+    return if (move == null) this else using(move.second)
 }
 
 /** Whether nothing that decides which weights to trust changed from just before [from] through [until]. */
@@ -110,10 +123,10 @@ private fun DogRecord.judgesAlike(
     val changes =
         settings
             .filter { it.value is AdultWeight || it.value is LifeStage }
-            .flatMap { listOf(it.createdAt, it.updatedAt) }
+            .flatMap { listOf(known(it.id, it.createdAt), known(it.id, it.updatedAt)) }
             .filter { it in from..until }
     return (changes.map { it.plusNanos(1) } + from)
-        .flatMap { settings.possiblyJustBefore(it, isUncertain) }
+        .flatMap { settings.possiblyJustBefore(it, isUncertain, ::known) }
         .map { copy(settings = it) }
         .distinctBy { it.adultWeight to it.lifeStage }
         .size == 1
