@@ -15,10 +15,14 @@ export const stamps = (uid) => ({ createdBy: uid, createdAt: now(), ...updated(u
 
 const rulesFile = process.env.RULES_FILE ?? new URL("../firestore.rules", import.meta.url);
 
+/** The tests have versions to choose from, whatever the newest one is. */
+export const NEWEST_FOOD = 3;
+const rules = readFileSync(rulesFile, "utf8").replace(/(function sameFoodSince\(\) { return )\d+/, (_, start) => start + NEWEST_FOOD);
+
 export const environment = (name) =>
   initializeTestEnvironment({
     projectId: `demo-${name}${process.env.PROJECT_SUFFIX ?? ""}`,
-    firestore: { rules: readFileSync(rulesFile, "utf8") },
+    firestore: { rules },
   });
 
 export const household = (uid) => ({

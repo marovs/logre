@@ -10,6 +10,9 @@ const folder = mkdtempSync(join(tmpdir(), "sabotage-"));
 const householdKeys = `&& new().keys().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion',
              'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])`;
 const householdAccess = "allow get: if active(h);\n      allow create";
+const householdUpdate = `allow update: if active(h) && restamped()
+        && changed().hasOnly(['minAppVersion', 'updatedBy', 'updatedAt'])
+        && whole(new().minAppVersion, old().minAppVersion, sameFoodSince());`;
 const dogKeyCheck = "new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed'].concat(meta()))";
 const weightKeyCheck = "new().keys().hasOnly(['grams', 'measuredAt', 'decision', 'usedBefore'].concat(meta()))";
 const settingKeyCheck = "new().keys().hasOnly(['kind', 'value', 'effectiveFrom'].concat(meta()))";
@@ -67,12 +70,17 @@ const holes = [
   ["outsiders read a household", householdAccess, householdAccess.replace("active(h)", signedIn)],
   ["outsiders list households", householdAccess, `allow list: if ${signedIn};\n      ${householdAccess}`],
   ["household changes", householdAccess, `allow update: if active(h);\n      ${householdAccess}`],
+  within("outsiders ask for a newer app", householdUpdate, "active(h) && "),
+  within("asking for a newer app in someone else's name", householdUpdate, " && restamped()"),
+  within("other household changes", householdUpdate, "&& changed().hasOnly(['minAppVersion', 'updatedBy', 'updatedAt'])"),
+  within("asking for an older app", householdUpdate, "old().minAppVersion, same", "0, same"),
+  within("asking for an app that doesn't exist", householdUpdate, "sameFoodSince())", "2000000)"),
   ["household deletion", householdAccess, `allow delete: if active(h);\n      ${householdAccess}`],
   without("unknown household fields", householdKeys),
   without("household name", "&& text(new().name, 60) "),
   without("household time zone", "&& text(new().timeZone, 60)"),
   without("household schemaVersion", "&& new().schemaVersion is int "),
-  without("household minAppVersion", "&& new().minAppVersion is int"),
+  without("household minAppVersion", "&& whole(new().minAppVersion, 1, sameFoodSince())"),
   without("household without a member", "&& getAfter(member(h, uid())).data.status == 'active'"),
 
   ["outsiders read a member", "(m == uid() || active(h))", "true"],

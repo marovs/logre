@@ -377,3 +377,11 @@ internal fun LostAccess(
     LogreButton(stringResource(R.string.have_invite), onJoin, kind = ButtonKind.FILLED, isLarge = true)
     LogreButton(stringResource(R.string.try_again), onTryAgain)
 }
+
+/** The only thing a phone shows when another one works out the food in a newer way. */
+@Composable
+internal fun UpdateNeeded() =
+    WholePage(stringResource(R.string.update_needed), stringResource(R.string.update_needed_help)) {
+        Text(stringResource(R.string.update_needed_before_feeding), textAlign = TextAlign.Center)
+        Text(stringResource(R.string.update_needed_saved), textAlign = TextAlign.Center)
+    }
