@@ -1,5 +1,6 @@
 package logre.app
 
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -7,6 +8,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.firebase.FirebaseException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +114,20 @@ fun NotedWrites.waitUntilConfirmed(session: Session) {
 
 private val LIMIT = 30.seconds
 
+/** The auth emulator closes a connection that has been idle for 6 s, also when the next request is on its way. */
+private suspend fun FirebaseAuth.signInForTest() {
+    repeat(2) {
+        try {
+            signInAnonymously().await()
+            return
+        } catch (e: FirebaseException) {
+            if ("unexpected end of stream" !in e.message.orEmpty()) throw e
+            Log.w("TestBackend", "Signs in again, because the auth emulator dropped the connection", e)
+        }
+    }
+    signInAnonymously().await()
+}
+
 /** Shuts the phones down after each test. Android allows an app 100 network callbacks, and every phone holds some. */
 class Phones : ExternalResource() {
     private val open = mutableListOf<Phone>()
@@ -128,8 +144,10 @@ class Phones : ExternalResource() {
         return phone
     }
 
-    suspend fun start(disk: DataStore<UnsavedLogs> = newList()): Phone =
-        create(disk = disk).also { it.auth.signInAnonymously().await() }
+    suspend fun start(
+        disk: DataStore<UnsavedLogs> = newList(),
+        firestorePort: Int = Backend.FIRESTORE_PORT,
+    ): Phone = create(firestorePort, disk).also { it.auth.signInForTest() }
 
     /** Like Android ending the app: what was waiting for an answer never gets one. */
     suspend fun restart(phone: Phone): Phone {
