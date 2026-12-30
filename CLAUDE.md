@@ -7,7 +7,7 @@ Logre is Martin's own private project: an Android app where a household shares a
 ## Read first
 
 - `docs/plan.md`: decisions, order of work and why. Don't reopen a decision without new facts.
-- `docs/data-model.md`: every field, write and conflict. It wins where it differs from the plan. Its appendix holds the full approved rules. Move a part into `firebase/firestore.rules` when a feature needs it.
+- `docs/data-model.md`: every field, write and conflict. It wins where it differs from the plan. Its appendix holds the approved rules for what isn't built yet. When a feature needs a part, move it into `firebase/firestore.rules` and out of the appendix.
 - `docs/design.md`: how the app should be to use, and what must survive when a screen is rebuilt.
 - `REVIEW.md`: the mistakes that matter most here.
 
@@ -102,7 +102,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 
 ## How it fits together
 
-- `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
+- `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, the calculator, later reminders. `:app` stores and shows it.
 - `LogreApplication` wires everything by hand, and `ViewModels` builds the view models from it. There is no DI framework.
 - `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release gets the names from `google-services.json` in `~/logre-release` when it is built (`WriteFirebaseOptions` in `app/build.gradle.kts`), and `release/check_apk.py` stops a release that knows the emulators.
 - `NewEnough` shows a page that asks for an update instead of `Logre` when the household asks for a newer app. `HouseholdVersions` in `data` listens, and raises `minAppVersion` when `SAME_FOOD_SINCE` is higher. *When an app is too old* in `docs/data-model.md` says when to raise that.
@@ -135,7 +135,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - `FoodMix.changeOn(date)` in `FoodChanging.kt` is the only place that decides how far a food change has come. A new mix is built on `settledOn(today)`, which leaves out a change that is over, and what the dog gets on a day is `percentPerFood(date)`, never `parts`. The newest mix applies today and later. For a day that is over, use `planOfPast(date)`, which takes the mix from when that day ended.
 - `needsAnswer` in `:domain` decides which of the other dogs are marked on Today. It asks about the same as `Messages` does for the dog that is shown, but only what somebody must answer.
 - `foodJustBefore` in `EarlierFood.kt` is the only place that works out what the dog got before a change. It answers null when that isn't stored. Never guess instead.
-- Every write goes through `NotedWrites`, which notes it in `SavedLogs` first and keeps the note until the document has been read back. A meal or an event that can't be noted is kept there too (`keepUnwritten`), so `LogKeeper` is the only place that says a meal wasn't saved. `UnsavedLog.kt` in `:domain` decides whether a write arrived and whether it may be sent again. `OnlyNotedWritesTest` fails if a class writes around it. Transactions may, because they fail offline instead of queueing.
+- Every write goes through `NotedWrites`, which notes it in `SavedLogs` first and keeps the note until the document has been read back. A meal, an event or a body check that can't be noted is kept there too (`keepUnwritten`), so `LogKeeper` is the only place that says one of them wasn't saved. `UnsavedLog.kt` in `:domain` decides whether a write arrived and whether it may be sent again. `OnlyNotedWritesTest` fails if a class writes around it. Transactions may, because they fail offline instead of queueing.
 - The phone's own copy includes changes that the server may refuse, so what it says is never proof of what the server had. `NotedWrite.earlier` holds the states the server may still be in.
 - `ContactWatch` in `:domain` is the only place that decides whether Today is up to date. `Contacts.follow` feeds it, saves the time through `SavedContacts`, and reads everything again when the phone has slept. A new read that Today is built from must count in `TodayState.Ready.contact`. Only the marks on the other dogs (`needsAnswer`) don't. Any other page opens with `keeps = false`, because its time would be too new for Today.
 - `HouseholdAccess` is the only place that says this phone was removed. `LocalCopy` clears the times of last contact and then Firestore's cache on the strength of it, before Firestore is used in the next start.

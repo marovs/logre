@@ -2,7 +2,7 @@
 
 ## Context
 
-Logre is a private Android app for a household and its dogs. The repo holds only a README and a .gitignore.
+Logre is a private Android app for a household and its dogs. The repo is public, but the app isn't published.
 
 **First user:** Martin's household and their puppy, a small-to-medium breed that is already home. **The app working well for that dog comes first. Other dogs and a public release are improvements.** That decides the order of work and which cases are tested hardest. It is never built into the app.
 
@@ -57,19 +57,19 @@ Reviewed choice by choice against current documentation. Both phones are Samsung
 | Constructor injection by hand | Keep for now | Google recommends Hilt where possible. Two modules don't need it yet. Reconsider when wiring becomes a chore |
 | Android Lint, ktlint, GitHub Actions | Keep | Missing translations are a lint error |
 | `minSdk` | **Changed: 29 to 33** | Both phones are on 37. Starting at 33 removes the old notification and alarm permission paths. Lower it if a public release needs it |
-| JDK | **Changed: add 25** | The Firebase emulator now requires JDK 25 or newer. This machine has 21 and 23, so tests would have failed. CI needs 25 too |
+| JDK | **Changed: add 25** | The Firebase emulator requires JDK 25 or newer. This machine had 21 and 23, so tests would have failed. CI uses 25 too |
 | Exact alarms | **Changed** | See Reminders |
 
-**Versions seen in the documentation:** AGP 9.5.3 with Gradle 9.6.0 (supports API 37), Compose BOM 2026.12.00, Firebase BoM 35.3.0 (its separate Kotlin modules are gone), Glance 1.2.0, WorkManager 2.12.0, DataStore 1.3.0. Pinned in `gradle/libs.versions.toml`. Whether AGP still needs the separate Kotlin plugin is checked at scaffolding.
+**Versions** are pinned in `gradle/libs.versions.toml`, and Gradle's in `gradle/wrapper/gradle-wrapper.properties`. AGP 9.5 supports API 37 and has Kotlin built in, so `org.jetbrains.kotlin.android` isn't used. Firebase's separate Kotlin modules are gone. Glance, 1.2.0 when this was planned, comes with the widget.
 
-- `compileSdk` and `targetSdk` 37. This machine has KVM but no SDK platform or emulator device. Both get installed first.
-- Auto Backup is on by default and could restore old data or identity to a new phone. Exclude Firebase data and app settings from both cloud backup and device transfer.
+- `compileSdk` 37.1 and `targetSdk` 37.
+- Auto Backup is on by default and could restore old data or identity to a new phone. Logre therefore leaves everything out of both cloud backup and device transfer.
 
 **Cost:** nothing. Two phones use about 4,000 of the 50,000 free reads a day by my estimate. No billing account. Look at it again only before going public.
 
 ## Data model
 
-This is the direction, not the final model. **Before any code**, a deeper design goes in `docs/data-model.md` for Martin's approval. It covers:
+This was the direction. The final model is in `docs/data-model.md`, which Martin approved before any code. It wins where they differ, such as in the fields below. It covers:
 - every field with type, unit, whether it is required, and who may write it
 - each screen's reads and each action's writes, to find missing indexes and awkward queries
 - worked conflicts between two phones: same meal, weight and setting, correction and deletion, joining and removal
@@ -108,7 +108,7 @@ invites/{code}                      householdId, createdBy, expiresAt, usedBy
 - A changed number of meals applies from the next day.
 
 **Other rules**
-- Any member may correct any entry or event. It records `editedBy`.
+- Any member may correct any entry or event. It records `updatedBy`.
 - `startedAt` is when something happened. Toilet reminders count from it.
 - Stool quality is firm, soft or loose. Optional, one extra tap.
 - Reminder choices and quiet hours stay on each phone.
@@ -243,7 +243,7 @@ The household sets the intervals. The app makes no veterinary claim about them.
 
 ## Order of work
 
-The first puppy is already home and growing, so feeding comes first. Each row is one PR or a short stack.
+The first puppy is already home and growing, so feeding comes first. Each row is one PR or a short stack. The issues under #1 (v1 epic) say what is done, and their blocked-by links give the order now.
 
 0. **Data model document**, approved by Martin before any code
 1. **Walking skeleton** (below), using the approved model
@@ -265,35 +265,22 @@ If time runs short, cut from the bottom.
 
 ## First PR: walking skeleton
 
-**The path:** open the app, get an anonymous identity and a household, see today's *Dinner*, tap *Given*, and see it stored in Firestore through real security rules and still there after a restart.
+Done. It was the thinnest path through everything: open the app, get an anonymous identity and a household, see today's *Dinner*, tap *Given*, and see it stored in Firestore through real security rules and still there after a restart. A test proved that two people's entries both survive. Its placeholder dog went away in step 3.
 
-**Contents**
-- Gradle wrapper, version catalogue, `:domain` and `:app`
-- One Compose screen, in Norwegian and English
-- `MealRepository` with a Firestore implementation using the meal ID and per-person entries above
-- `firebase/firestore.rules` for founding, member and meal, with emulator tests including takeover of an existing household
-- Tests: meal date and ID (JVM), rules, two-person merge, one UI test of the whole path
-- `.github/workflows/ci.yml`: ktlint, Android Lint, JVM tests, rules tests, debug build, one emulator run. Actions pinned by commit SHA
-- README: how to build, test and run
+What was decided there still applies:
 
-**Repo setup, also in this PR** (added through an Orca handoff on Martin's behalf)
-- `.worktreeinclude` with `local.properties`, which the Android build uses to find the SDK
-- `orca.yaml` with one setup step: `npm ci` in `firebase/`, needed by the rules tests. Check the file format against Orca's documentation first
-- `REVIEW.md` in the root, telling `/code-review` what to look for: changed feeding numbers without a reference case and source, a real dog's data or breed-specific values in code, writes that can erase another person's data, rules changes without tests, Android or Firebase imports in `:domain`, reminders not re-armed, missing translations, a committed secret. It is read from `main`, so it takes effect after the merge
-- `CLAUDE.md`, made with `/init` once the skeleton works and kept short. It says this is Martin's private project and that work process rules in the global CLAUDE.md do not apply
-
-**Not in it:** adding dogs, calculator, invites, reminders, widget, real grams. The skeleton creates a placeholder dog with one *Dinner* slot, and step 3 removes both.
-
-**Done when** CI is green, a debug build works against the emulator on this machine, and a test proves two people's entries both survive.
-
-- Emulator builds use a `demo-` project with Firebase options set in code, so no `google-services.json` is needed yet. Prove this first. The fallback is a dummy file for the demo project.
-- The repo is private, so the emulator job spends the GitHub plan's Actions minutes. It runs on pull requests only.
+- Actions in the workflows are pinned by commit SHA.
+- `.worktreeinclude` has `local.properties`, which the Android build uses to find the SDK. `orca.yaml` runs `npm ci` in `firebase/`, needed by the rules tests.
+- `REVIEW.md` tells `/code-review` what to look for. It is read from `main`, so a change takes effect after the merge.
+- `CLAUDE.md` says that this is Martin's private project, and that work process rules in the global CLAUDE.md do not apply.
+- Debug builds use a `demo-` project with Firebase options set in code, so they need no `google-services.json`.
+- The repo is public, so Actions minutes are free. The emulator job runs on pull requests and on `main`.
 
 ## applicationId and signing
 
 - **The ID is `io.github.marovs.logre`, for good.** Decided by Martin. No domain is bought. A changed ID is a different app to Android, and so is a changed signing key in practice: both force a reinstall, which loses the phone's identity. Code packages use `logre.*`, independent of it.
 - **The key and `google-services.json` are kept outside the repo.** `release/build.sh` signs with Android's own tool, so the password never goes through Gradle, a file or the shell history.
-- **Releases aren't shrunk.** R8 could remove or rename something that only fails in the installed app, and what it saves is download size, which doesn't matter for two phones.
+- **Releases aren't shrunk.** R8 also promises [a faster start, less memory and smoother running](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization), not only a smaller download. But it could remove or rename something that only fails in the installed app, and that weighs more.
 - **`logre.version` in `gradle.properties` is both the version code and the name.** One number to raise, and the one a person reads is the one `minAppVersion` compares with.
 
 ### Google's developer verification
@@ -323,11 +310,9 @@ The dog's details are entered in the app at step 5.
 
 ## After approval
 
-The `plan-reviewer` agent has already attacked this plan. Its five blockers and most other findings are fixed above.
+The `plan-reviewer` agent attacked this plan before it was approved. Its five blockers and most other findings were fixed.
 
-1. Save this file as `docs/plan.md`, show the diff and stop. Commit and push only when Martin says so.
-2. Write `docs/data-model.md` and stop for approval. Then the skeleton.
-3. Once the first PR is merged with green CI, remind Martin once to protect `main`: PR and passing checks required. The repo is private, so this may need a paid GitHub plan.
+`main` is protected, also for admins: it takes only a PR where the checks `ci` and `risk` pass. The repo is public, so this needs no paid GitHub plan.
 
 ## Sources
 
