@@ -168,9 +168,8 @@ private fun hasBar(
             val state by today.state.collectAsStateWithLifecycle()
             val meal by today.mealForm.collectAsStateWithLifecycle()
             val adult by today.adultForm.collectAsStateWithLifecycle()
-            val trip by today.trips.form.collectAsStateWithLifecycle()
-            val treat by today.treats.form.collectAsStateWithLifecycle()
-            val isOnPage = trip?.isPage == true || treat?.isPage == true
+            val forms = today.kinds.map { it.form.collectAsStateWithLifecycle().value }
+            val isOnPage = forms.any { it?.isPage == true }
             state != PageState.AccessLost && meal == null && adult == null && !isOnPage
         }
         Page.DOG, Page.WEIGHT -> {

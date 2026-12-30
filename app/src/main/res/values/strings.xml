@@ -680,7 +680,7 @@
     <string name="treat_energy">That is %1$s</string>
     <string name="treat_changes_nothing">A treat never changes the meals.</string>
     <string name="who_gave_it">Who gave it?</string>
-    <string name="event_unreadable">This version of Logre can\'t read one of the trips or treats. Look for an update.</string>
+    <string name="event_unreadable">This version of Logre can\'t read something that is logged here. Look for an update.</string>
     <string name="treat_stays_undone">The treat stays undone after you save. Restore it to bring it back with your changes.</string>
     <string name="treats_today" tools:ignore="PluralsCandidate">%1$d kcal today</string>
     <string name="treats_of_share" tools:ignore="PluralsCandidate">%1$d of %2$d kcal today</string>
@@ -699,4 +699,60 @@
     <string name="treat_share_large">This is a large part of the day\'s food, and the meals get that much smaller. Is it meant?</string>
     <string name="treat_share_is_meant">Yes, this much is meant</string>
     <string name="foods_kcal_and_treats">%1$s (%2$s), and %3$s for treats</string>
+    <string name="sleep">Sleep</string>
+    <string name="sleep_for">Sleep: %1$s</string>
+    <string name="change_nap_for">Change the nap: %1$s</string>
+    <string name="nap">Nap</string>
+    <string name="not_ended">not ended</string>
+    <string name="start_nap">Start a nap now</string>
+    <string name="end_nap">End the nap from %1$s now</string>
+    <string name="say_when_nap_ended">Say when the nap from %1$s ended</string>
+    <string name="asleep">Asleep for %1$s</string>
+    <string name="asleep_now">Fell asleep just now</string>
+    <string name="asleep_in_several" tools:ignore="PluralsCandidate">Asleep. %1$d naps have no end, from %2$s</string>
+    <string name="awake">Awake for %1$s</string>
+    <string name="awake_now">Woke up just now</string>
+    <string name="nap_unsure">The nap from %1$s has no end. The dog may be awake</string>
+    <string name="last_nap">The last nap ended %1$s</string>
+    <string name="no_naps">No naps logged lately</string>
+    <string name="no_naps_known">Last known: no naps</string>
+    <string name="naps_refused">The naps can\'t be read right now</string>
+    <string name="naps_not_read">It isn\'t known yet whether the dog is asleep</string>
+    <string name="others_may_have_logged_sleep">Others may have logged sleep.</string>
+    <string name="nap_ahead">A nap is logged with the time %1$s, which hasn\'t come yet. Check that time, and the clock on this phone.</string>
+    <string name="nap_stays_undone">The nap stays undone after you save. Restore it to bring it back with your changes.</string>
+    <string name="is_nap_over">Is the nap over?</string>
+    <string name="nap_over">Yes</string>
+    <string name="still_asleep">No, still asleep</string>
+    <string name="activity_for">Activity: %1$s</string>
+    <string name="change_activity_for">Change the activity: %1$s</string>
+    <string name="walk">Walk</string>
+    <string name="play">Play</string>
+    <string name="training">Training</string>
+    <string name="other_activity">Other activity</string>
+    <string name="starts_now">Logged as started now.</string>
+    <string name="activity_more">Another time, an end or a note</string>
+    <string name="which_activity">What did the dog do?</string>
+    <string name="which_activity_problem">Choose what the dog did</string>
+    <string name="has_end">End</string>
+    <string name="with_end">With a time</string>
+    <string name="without_end">Not given</string>
+    <string name="start_day">Day it started</string>
+    <string name="start_time">Started</string>
+    <string name="end_day">Day it ended</string>
+    <string name="end_time">Ended</string>
+    <string name="end_problem">The end must be after the start</string>
+    <string name="lasted">Lasted %1$s</string>
+    <string name="no_exercises">No activity logged lately</string>
+    <string name="no_exercises_known">Last known: no activity</string>
+    <string name="exercises_refused">The activities can\'t be read right now</string>
+    <string name="exercises_not_read">The last activity isn\'t known yet</string>
+    <string name="others_may_have_logged_activity">Others may have logged activity.</string>
+    <string name="exercise_ahead">An activity is logged with the time %1$s, which hasn\'t come yet. Check that time, and the clock on this phone.</string>
+    <string name="activity_stays_undone">The activity stays undone after you save. Restore it to bring it back with your changes.</string>
+    <string name="time_with_person">%1$s with %2$s</string>
+    <string name="from_time">from %1$s</string>
+    <string name="length_minutes" tools:ignore="PluralsCandidate">%1$d\u00A0min</string>
+    <string name="length_hours" tools:ignore="PluralsCandidate">%1$d\u00A0h</string>
+    <string name="length_hours_and_minutes" tools:ignore="PluralsCandidate">%1$d\u00A0h %2$d\u00A0min</string>
 </resources>

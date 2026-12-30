@@ -177,17 +177,30 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 | `type` | `details` |
 |---|---|
 | `toilet` | `pee`, `poop`, `accident` (yes or no), `stool`? (`firm`, `soft`, `loose`). Both `pee` and `poop` can be no: went out, nothing happened |
-| `sleep` | None. No `endedAt` means still asleep |
-| `activity` | `kind`: `walk`, `play`, `training`, `other` |
+| `sleep` | Empty. No `endedAt` means that nobody has ended it |
+| `activity` | `kind`: `walk`, `play`, `training`, `other`. No `endedAt` means that nobody said when it was over |
 | `extra` | `name`, `kcal`, and `foodId`? with `grams`? |
 
-So far the app and the rules know `toilet` and `extra`. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
+Only `sleep` and `activity` can have `endedAt`. It is never before `startedAt`, and at most a day ahead of the server, like `startedAt`.
+
+`readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them. An app from before sleep and activity therefore goes on as before.
 
 - **The last trip** is the one with the newest `startedAt`, whoever logged it and whenever. When nothing happened on it, the app also says when something last did. A deleted one doesn't count.
 - **A time that hasn't come** is never the last trip. Up to 5 minutes ahead is taken for the difference between two clocks, and counts as now. After that, Today says that a trip is logged for later, and that what it shows is only the last it knows of. When that time comes, the trip counts as any other: nothing stored tells that the clock of the phone that logged it was ahead.
 - **Two people who log the same trip** make two events, and both stay in the list. The last trip is still right, and one of them can be undone. The app doesn't guess that two are one, because a dog can be out twice in ten minutes.
 - **A correction** writes only what differs. When what happened is changed, all of `details` is written, because an accident and how the stool looked belong to that answer. If somebody else has changed the answer too, *Save anyway* stores all of yours. What still can't be true, such as an accident where nothing happened, is left out when it is read, so every phone shows the same.
 - **An event that was deleted** can be restored for two days from Today.
+
+- **Whether the dog is asleep** is worked out by `sleepNow` in `:domain`, and never stored. A nap that has begun and isn't ended goes on. With none, the dog has been awake since the latest `endedAt` of any nap. Not since the end of the nap that began last, because naps can overlap and be logged late.
+- **Two open naps** are never taken for one. Today says that there are two and when each began, and each is ended or deleted by itself.
+- **The logs are believed for twelve hours.** Somebody may have forgotten to end a nap or to log the next one. After twelve hours Today says that the nap has no end and that the dog may be awake, or only when the last nap ended. The same goes for an open nap at once, when a trip, a treat, an activity or the end of another nap is logged more than 5 minutes after it began. Meals aren't looked at. Twelve hours is about the logs, and says nothing about how much a dog should sleep.
+- **A nap that nobody ended leaves Today** when it began before the three days that Today reads, as trips do.
+- **A start or an end that hasn't come** is treated as for trips: up to 5 minutes ahead counts as now. After that Today says that what it shows is only the last it knows of. A start ahead is no nap yet, and an end ahead means that the nap goes on.
+- **To end a nap** writes only `endedAt`, and never a time before the start, because the phone that started it can have a clock that is ahead. One tap only ends a nap that is believed to go on. For the others a person must say when it ended, and the page suggests nothing that can be saved. Otherwise a forgotten nap would last for days, and the dog would have been awake since now. A nap that this phone knows somebody has ended keeps its end.
+- **The start and the end are corrected each by itself,** so a start from one and an end from another both apply. If they don't fit together, *Save anyway* stores both times as they are in the form. When the phone doesn't know about the other's change, the server refuses the later one, and it is in the list of what wasn't saved.
+- **The last activity** is the one that was over last, counted from `endedAt`, or from `startedAt` when it has no end.
+- **How long something lasted** is the time between the two moments, so a night when the clock is changed is an hour shorter or longer. When a typed end comes twice that night, it is the first one after the start.
+- **Sleep and activity never touch the food,** and nothing that works out food may read them.
 
 - **A treat** (`extra`) is anything the dog got besides its meals. `kcal` is what that portion had. For one of the dog's own foods, `foodId` and `grams` come together, the app works out `kcal` from the food as it is then, and `name` is the food's name at that time. A later change of the food changes no treat that is logged already, but the next one gets the new energy, also when it is given again with one tap.
 - **A treat never touches the food.** It isn't a meal, isn't in *Last fed*, and is never given to `planDay`. Two phones therefore show the same grams whether or not they have seen each other's treats. Only `treatShare` makes the meals smaller, by exactly that share of the day's kcal.
@@ -319,8 +332,8 @@ Which notices a person has closed is kept on the phone. A full phone can't save 
 
 - The other dogs are read to mark those that need an answer (`needsAnswer` in `:domain`). They are read when Today opens, and followed while it is open, like the dog on the screen. Choosing another dog on Today the same day then reads only its events anew. Those of the other dogs are never read, because no mark is about them.
 - Each query filters and sorts on one field, so Firestore's automatic indexes are enough. Deleted items are filtered on the phone.
-- Today reads events with two queries: those with `startedAt` since midnight two days ago, and those with `deletedAt` since then. The second is there so that an old one can be restored after it was deleted, and is nearly always empty.
-- **Events never hold back the meals.** When a query finds nothing on the phone and the server doesn't answer, Firestore waits for about ten seconds before it says so. Until then the trips that were on the screen stay, or Today says that the last trip isn't known yet. If the server refuses events alone, only the trips can't be read. A person who was removed is told by the other reads.
+- Today reads events with two queries: those with `startedAt` since midnight two days ago, and those with `deletedAt` since then. The second is there so that an old one can be restored after it was deleted, and is nearly always empty. Sleep and activity come from the same two, so they add documents and no queries: about ten a day in a household that logs six naps and four activities.
+- **Events never hold back the meals.** When a query finds nothing on the phone and the server doesn't answer, Firestore waits for about ten seconds before it says so. Until then the events that were on the screen stay, or Today says that the last trip isn't known yet, and the same for the others. If the server refuses events alone, only they can't be read. A person who was removed is told by the other reads.
 - Rules add at least one read per request, for membership.
 - 20 opens a day is about 3,000 reads of the 50,000 free. The weekly overview is the expensive screen, but would have to be opened dozens of times a day to matter.
 
@@ -466,13 +479,14 @@ It is cleared for all households right before Firestore's copy, in the same star
 | **5.** A corrects 3.9 to 4.1 kg, B confirms 3.9 | The confirmation no longer matches, so the app asks again if it still needs to |
 | **6.** A answers "same meal", then C's entry arrives | The answer didn't cover C, so the app asks again |
 | **7.** A changes the meal slots, B logs a meal from the old ones | The meal still shows, marked as no longer in the plan |
-| **8.** Both start a nap | Two open naps. Someone deletes one |
+| **8.** Both start a nap | Two open naps, and Today says so. Someone deletes one, or ends each |
 | **9.** A deletes an event, B corrects it | It stays deleted with B's correction, and undo brings that back |
 | **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **A correction can be lost here and in example 13, and a decision in example 12, but nowhere else.** Both are about the same entry, and the result is visible to both |
 | **11.** B is removed while offline and has unsent logs | The server rejects them and B's phone says so. It then clears its local copy |
 | **12.** A corrects an old weight, which confirms the one in use, while B refuses that one | The decision that reaches the server last wins, so B's "no" can be lost. Both see which weight is used, and B can refuse it again |
 | **13.** A and B correct the same thing about a trip, such as the time or what happened | The one that reaches the server last wins. Both see the result. Corrections of different things both apply |
 | **14.** A deletes a weight while B has the dialog for it open | B is told before anything is saved. If B still saves, the weight stays deleted with B's figure, and the food stays the same. *Restore* uses B's figure, and asks about it like any other correction |
+| **15.** A ends a nap at 13:50, B corrects its start to 14:00 | The one that reaches the server last is refused, and that phone says so. Nothing is lost for the other |
 
 ## Changing the model later
 
@@ -528,7 +542,7 @@ It is cleared for all households right before Firestore's copy, in the same star
 <details>
 <summary>Rules for what isn't built yet</summary>
 
-What is built is in `firebase/firestore.rules`, and only that file applies. Left here are doses, health records, and sleep and activity among the events, as they were approved. When a feature needs a part, move it there with its tests and its holes in `firebase/sabotage.js`, and remove it here. The functions that aren't written out are in the file. `entriesOk` is there under meals, and must move out from it to be shared.
+What is built is in `firebase/firestore.rules`, and only that file applies. Left here are doses and health records, as they were approved. When a feature needs a part, move it there with its tests and its holes in `firebase/sabotage.js`, and remove it here. The functions that aren't written out are in the file. `entriesOk` is there under meals, and must move out from it to be shared.
 
 What has been built became stricter than what was approved, and these parts must too: `deletedAt` is a time (`deletedOk`), a map such as a dose entry, its answer or `details` holds only known fields, and an answer carries the name of the person who writes it.
 
@@ -560,12 +574,6 @@ Two choices about what is built:
           allow create: if active(h) && doseOk({});
           allow update: if active(h) && doseOk(old().entries);
         }
-
-        // Events: add 'endedAt' to the known fields in eventOk(), and this
-              && optional('endedAt', new().endedAt is timestamp && new().endedAt >= new().startedAt)
-              // and these types, where t is new().type and d is new().details
-                || t == 'sleep'
-                || (t == 'activity' && d.kind in ['walk', 'play', 'training', 'other'])
 
         match /health/{id} {
           function healthOk() {

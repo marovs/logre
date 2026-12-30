@@ -143,6 +143,12 @@ class StillMealsTest {
     private val allTreats =
         List(4) { Samples.treat("$it", later.plusSeconds(it * 60L), note = "A long note about the treat") }
 
+    private val allNaps =
+        List(4) { Samples.nap("$it", later.plusSeconds(it * 60L), note = "A long note about the nap") }
+
+    private val allWalks =
+        List(4) { Samples.walk("$it", later.plusSeconds(it * 60L), note = "A long note about the walk") }
+
     private fun trips(count: Int) =
         ready { copy(events = ShownEvents(allTrips.take(count)).at(later.plusSeconds(3_600))) }
 
@@ -152,6 +158,11 @@ class StillMealsTest {
             "four trips" to trips(4),
             "a treat" to ready { copy(events = ShownEvents(allTreats.take(1)).at(later.plusSeconds(3_600))) },
             "four treats" to ready { copy(events = ShownEvents(allTreats).at(later.plusSeconds(3_600))) },
+            "an open nap" to ready { copy(events = ShownEvents(allNaps.take(1)).at(later.plusSeconds(3_600))) },
+            "four open naps" to ready { copy(events = ShownEvents(allNaps).at(later.plusSeconds(3_600))) },
+            "a walk" to ready { copy(events = ShownEvents(allWalks.take(1)).at(later.plusSeconds(3_600))) },
+            "four walks" to ready { copy(events = ShownEvents(allWalks).at(later.plusSeconds(3_600))) },
+            "a nap that hasn't come" to ready { copy(events = ShownEvents(allNaps).at(later.minusSeconds(3_600))) },
             "a trip that hasn't come" to ready { copy(events = ShownEvents(allTrips).at(later.minusSeconds(3_600))) },
             "a refused weight" to refusedWeight(),
             "a no to a weight that waited" to saidNo(),

@@ -18,8 +18,13 @@ data class Event(
     val updatedBy: String?,
     val note: String? = null,
     val deletedAt: Instant? = null,
+    /** Only for [Sleep] and [Exercise]. Null means that the dog still sleeps, or that nobody said when it was over. */
+    val endedAt: Instant? = null,
 ) : Versioned {
     val deleted: Boolean get() = deletedAt != null
+
+    /** The newest that it tells about. Until the server has answered, a corrected start can be later than the end. */
+    val lastMoment: Instant get() = maxOf(startedAt, endedAt ?: startedAt)
 
     override val version get() = Version(id, updatedAt, updatedBy)
 }
@@ -66,22 +71,34 @@ data class TreatFood(
 val TREAT_KCAL = 0..5_000
 val TREAT_GRAMS = 1..1_000
 
+/** A nap, or a whole night. */
+data object Sleep : EventDetails
+
+data class Exercise(
+    val kind: ExerciseKind,
+) : EventDetails
+
+enum class ExerciseKind { WALK, PLAY, TRAINING, OTHER }
+
+val Event.canHaveEnd: Boolean get() = details is Sleep || details is Exercise
+
 /** What happened is another answer, so the rest of the answer goes with it. */
 fun EventDetails.isAnsweredAnew(after: EventDetails): Boolean =
     when (this) {
         is Toilet -> happened != (after as? Toilet)?.happened
-        is Treat -> this != after
+        is Treat, is Exercise -> this != after
+        is Sleep -> false
     }
 
 enum class Stool { FIRM, SOFT, LOOSE }
 
 /** What a person can see and correct, each on its own. */
-private fun Event.parts(): List<Any?> = listOf(startedAt, doneBy, note) + details.parts()
+private fun Event.parts(): List<Any?> = listOf(startedAt, endedAt, doneBy, note) + details.parts()
 
 private fun EventDetails.parts(): List<Any?> =
     when (this) {
         is Toilet -> listOf(happened, accident, stool)
-        is Treat -> listOf(this)
+        is Treat, is Exercise, is Sleep -> listOf(this)
     }
 
 /** Leaves out who stored it and when. */
@@ -94,6 +111,7 @@ fun Event.isReplacedBy(
 ): Boolean {
     val (before, mine, theirs) = listOf(this, corrected, now).map { it.parts() }
     return details.isReplacedBy(corrected.details, now.details) ||
+        isTimeReplacedBy(corrected, now) ||
         before.indices.any { mine[it] != before[it] && theirs[it] != before[it] }
 }
 
@@ -103,6 +121,16 @@ private fun EventDetails.isReplacedBy(
     now: EventDetails,
 ) = corrected != this && now != this && (isAnsweredAnew(corrected) || isAnsweredAnew(now))
 
+/** Whether the start from one and the end from the other would give an end before the start. */
+private fun Event.isTimeReplacedBy(
+    corrected: Event,
+    now: Event,
+): Boolean {
+    val start = if (corrected.startedAt == startedAt) now.startedAt else corrected.startedAt
+    val end = if (corrected.endedAt == endedAt) now.endedAt else corrected.endedAt
+    return end != null && end < start
+}
+
 /** What [corrected] is compared with, so that a part of an answer is never stored on top of another answer. */
 fun Event.comparedWith(
     corrected: Event,
@@ -111,7 +139,13 @@ fun Event.comparedWith(
 ): Event {
     val before = asItCame(now, under)
     val isWhole = before.details.isReplacedBy(corrected.details, now.details)
-    return if (isWhole) before.copy(details = now.details) else before
+    val timed =
+        if (before.isTimeReplacedBy(corrected, now)) {
+            before.copy(startedAt = now.startedAt, endedAt = now.endedAt)
+        } else {
+            before
+        }
+    return if (isWhole) timed.copy(details = now.details) else timed
 }
 
 /** Only for an event that is no longer as it was [shown]. */
@@ -132,6 +166,7 @@ fun Event.asItCame(
     fun <V> came(field: (Event) -> V) = field(if (now.isBackFrom(this, under, field)) now else this)
     return copy(
         startedAt = came { it.startedAt },
+        endedAt = came { it.endedAt },
         doneBy = came { it.doneBy },
         note = came { it.note },
         deletedAt = came { it.deletedAt },
@@ -141,7 +176,7 @@ fun Event.asItCame(
                     val (pee, poop) = came { event -> event.toilet().run { pee to poop } }
                     Toilet(pee, poop, came { it.toilet().accident }, came { it.toilet().stool })
                 }
-                is Treat -> came { it.details }
+                is Treat, is Exercise, is Sleep -> came { it.details }
             },
     )
 }

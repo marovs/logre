@@ -323,6 +323,19 @@ object Admin {
         send("PATCH", "/households/$householdId/members/$uid", fields)
     }
 
+    /** As a newer app could have stored it. */
+    fun setEvent(
+        householdId: String,
+        dogId: String,
+        type: String,
+        startedAt: Instant,
+    ) {
+        val fields =
+            """{"fields":{"type":{"stringValue":"$type"},"startedAt":{"timestampValue":"$startedAt"},""" +
+                """"details":{"mapValue":{}}}}"""
+        send("PATCH", "/households/$householdId/dogs/$dogId/events/$type", fields)
+    }
+
     fun setInvite(
         code: InviteCode,
         householdId: String,

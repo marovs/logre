@@ -678,7 +678,7 @@
     <string name="treat_energy">Det er %1$s</string>
     <string name="treat_changes_nothing">En godbit endrer aldri måltidene.</string>
     <string name="who_gave_it">Hvem ga den?</string>
-    <string name="event_unreadable">Denne versjonen av Logre kan ikke lese en av turene eller godbitene. Se etter en oppdatering.</string>
+    <string name="event_unreadable">Denne versjonen av Logre kan ikke lese noe av det som er logget her. Se etter en oppdatering.</string>
     <string name="treat_stays_undone">Godbiten er fortsatt angret etter at du har lagret. Gjenopprett den for å få den tilbake med endringene dine.</string>
     <string name="treats_today" tools:ignore="PluralsCandidate">%1$d kcal i dag</string>
     <string name="treats_of_share" tools:ignore="PluralsCandidate">%1$d av %2$d kcal i dag</string>
@@ -697,4 +697,60 @@
     <string name="treat_share_large">Dette er en stor del av dagens fôr, og måltidene blir like mye mindre. Er det meningen?</string>
     <string name="treat_share_is_meant">Ja, så mye er meningen</string>
     <string name="foods_kcal_and_treats">%1$s (%2$s), og %3$s til godbiter</string>
+    <string name="sleep">Søvn</string>
+    <string name="sleep_for">Søvn: %1$s</string>
+    <string name="change_nap_for">Endre luren: %1$s</string>
+    <string name="nap">Lur</string>
+    <string name="not_ended">ikke avsluttet</string>
+    <string name="start_nap">Start en lur nå</string>
+    <string name="end_nap">Avslutt luren fra %1$s nå</string>
+    <string name="say_when_nap_ended">Oppgi når luren fra %1$s sluttet</string>
+    <string name="asleep">Sover, sovnet for %1$s siden</string>
+    <string name="asleep_now">Sovnet akkurat nå</string>
+    <string name="asleep_in_several" tools:ignore="PluralsCandidate">Sover. %1$d lurer er ikke avsluttet, fra %2$s</string>
+    <string name="awake">Har vært våken i %1$s</string>
+    <string name="awake_now">Våknet akkurat nå</string>
+    <string name="nap_unsure">Luren fra %1$s er ikke avsluttet. Hunden kan være våken</string>
+    <string name="last_nap">Siste lur sluttet %1$s</string>
+    <string name="no_naps">Ingen lurer logget nylig</string>
+    <string name="no_naps_known">Sist kjent: ingen lurer</string>
+    <string name="naps_refused">Lurene kan ikke leses akkurat nå</string>
+    <string name="naps_not_read">Det er ikke kjent ennå om hunden sover</string>
+    <string name="others_may_have_logged_sleep">Andre kan ha logget søvn.</string>
+    <string name="nap_ahead">En lur er logget med tidspunktet %1$s, og det er ikke ennå. Sjekk tidspunktet og klokken på denne telefonen.</string>
+    <string name="nap_stays_undone">Luren er fortsatt angret etter at du har lagret. Gjenopprett den for å få den tilbake med endringene dine.</string>
+    <string name="is_nap_over">Er luren over?</string>
+    <string name="nap_over">Ja</string>
+    <string name="still_asleep">Nei, sover fortsatt</string>
+    <string name="activity_for">Aktivitet: %1$s</string>
+    <string name="change_activity_for">Endre aktiviteten: %1$s</string>
+    <string name="walk">Gåtur</string>
+    <string name="play">Lek</string>
+    <string name="training">Trening</string>
+    <string name="other_activity">Annen aktivitet</string>
+    <string name="starts_now">Logges som startet nå.</string>
+    <string name="activity_more">Annet tidspunkt, slutt eller et notat</string>
+    <string name="which_activity">Hva gjorde hunden?</string>
+    <string name="which_activity_problem">Velg hva hunden gjorde</string>
+    <string name="has_end">Slutt</string>
+    <string name="with_end">Med tidspunkt</string>
+    <string name="without_end">Ikke oppgitt</string>
+    <string name="start_day">Dagen den startet</string>
+    <string name="start_time">Startet</string>
+    <string name="end_day">Dagen den sluttet</string>
+    <string name="end_time">Sluttet</string>
+    <string name="end_problem">Slutten må være etter starten</string>
+    <string name="lasted">Varte i %1$s</string>
+    <string name="no_exercises">Ingen aktivitet logget nylig</string>
+    <string name="no_exercises_known">Sist kjent: ingen aktivitet</string>
+    <string name="exercises_refused">Aktivitetene kan ikke leses akkurat nå</string>
+    <string name="exercises_not_read">Siste aktivitet er ikke kjent ennå</string>
+    <string name="others_may_have_logged_activity">Andre kan ha logget aktivitet.</string>
+    <string name="exercise_ahead">En aktivitet er logget med tidspunktet %1$s, og det er ikke ennå. Sjekk tidspunktet og klokken på denne telefonen.</string>
+    <string name="activity_stays_undone">Aktiviteten er fortsatt angret etter at du har lagret. Gjenopprett den for å få den tilbake med endringene dine.</string>
+    <string name="time_with_person">%1$s med %2$s</string>
+    <string name="from_time">fra %1$s</string>
+    <string name="length_minutes" tools:ignore="PluralsCandidate">%1$d\u00A0min</string>
+    <string name="length_hours" tools:ignore="PluralsCandidate">%1$d\u00A0t</string>
+    <string name="length_hours_and_minutes" tools:ignore="PluralsCandidate">%1$d\u00A0t %2$d\u00A0min</string>
 </resources>

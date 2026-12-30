@@ -95,6 +95,11 @@ class TodayViewModel(
     private val openAdult = saved.savedValue<AdultForm>("adult")
     override val trips = Trips(events, clock, saved, viewModelScope) { state.value.ready }
     override val treats = Treats(events, clock, saved, viewModelScope) { state.value.ready }
+    override val naps = Naps(events, clock, saved, viewModelScope) { state.value.ready }
+    override val exercises = Exercises(events, clock, saved, viewModelScope) { state.value.ready }
+
+    /** Every kind that has a form of its own. */
+    internal val kinds: List<Events> = listOf(trips, naps, exercises, treats)
 
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val mealForm: StateFlow<MealForm?> = openMeal.flow

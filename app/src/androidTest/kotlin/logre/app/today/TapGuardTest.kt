@@ -82,6 +82,8 @@ class TapGuardTest {
     private var form by mutableStateOf<MealForm?>(null)
     private var trip by mutableStateOf<EventForm?>(null)
     private var treat by mutableStateOf<EventForm?>(null)
+    private var nap by mutableStateOf<EventForm?>(null)
+    private var exercise by mutableStateOf<EventForm?>(null)
     private var millisToReact by mutableLongStateOf(0)
     private var isInFront = false
     private var isMenuOpen = false
@@ -122,11 +124,16 @@ class TapGuardTest {
                 when {
                     meal != null -> MealFields(meal, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
                     adult != null -> AdultFormScreen(adult, state, { calls += "save" }, {}, {})
-                    else -> TodayContent(PageState.Ready(state), false, actions, {}, {}, {}, question, trip, treat)
+                    else -> {
+                        val page = PageState.Ready(state)
+                        TodayContent(page, false, actions, {}, {}, {}, question, trip, treat, nap, exercise)
+                    }
                 }
             }
             UnsavedBar(unsaved, {}, {})
         }
+
+    private val isSheetOpen get() = listOf(trip, treat, nap, exercise).any { it != null }
 
     private fun nodes(
         @StringRes button: Int,
@@ -151,7 +158,7 @@ class TapGuardTest {
         val before = SystemClock.uptimeMillis()
         change()
         compose.waitForIdle()
-        if (question == null && trip == null && treat == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
+        if (question == null && !isSheetOpen && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
         val now = SystemClock.uptimeMillis()
         millisToReact = now - before
         tap(button, index, now)
@@ -305,6 +312,34 @@ class TapGuardTest {
             val log = EventToLog("treat", before = null, tripAt, "ann", ZoneOffset.UTC)
             treat = EventForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
         }
+    }
+
+    private fun sheet() =
+        EventForm(
+            Samples.ready(puppy, today).session,
+            puppy.dog.id,
+            "Test",
+            EventToLog("new", before = null, tripAt, "ann", ZoneOffset.UTC),
+        )
+
+    @Test
+    fun theSheetForSleepThatHasJustOpened() {
+        show()
+        assertTooSoon("start", R.string.start_nap) { nap = sheet() }
+    }
+
+    @Test
+    fun theSheetForActivityThatHasJustOpened() {
+        show()
+        assertTooSoon("log WALK", R.string.walk) { exercise = sheet() }
+    }
+
+    /** Another nap from another phone moves the button that starts one. */
+    @Test
+    fun theSheetForSleepWhenAnotherNapComes() {
+        show()
+        nap = sheet()
+        assertTooSoon("start", R.string.start_nap) { state = tripsAt(Samples.nap("bos", tripAt)) }
     }
 
     @Test

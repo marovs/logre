@@ -19,6 +19,10 @@ data class EventToLog(
     val at: Instant,
     val by: String,
     val householdZone: ZoneId,
+    /** The end that is suggested, or that was logged. Only for what can have one. */
+    val end: Instant = before?.endedAt ?: at,
+    /** It is opened to say when a nap ended, so the end is there although nobody has given one. */
+    val asksForEnd: Boolean = false,
 ) : Serializable {
     val suggestedDate: LocalDate get() = at.atZone(householdZone).toLocalDate()
     val suggestedTime: LocalTime get() = at.atZone(householdZone).toLocalTime().truncatedTo(ChronoUnit.MINUTES)
@@ -42,7 +46,7 @@ internal fun EventToLog.isAhead(
 private fun EventToLog.isAtTheSameTime(draft: EventDraft) = draft.date == suggestedDate && draft.time == suggestedTime
 
 /** A time that nobody changed is kept to the second. */
-private fun EventToLog.timeOf(draft: EventDraft): Instant =
+internal fun EventToLog.timeOf(draft: EventDraft): Instant =
     if (isAtTheSameTime(draft)) {
         at
     } else {
@@ -57,6 +61,7 @@ internal fun EventToLog.event(
     draft: EventDraft,
     details: EventDetails,
     now: Instant,
+    endedAt: Instant? = null,
 ) = Event(
     id = id,
     startedAt = timeOf(draft),
@@ -66,4 +71,5 @@ internal fun EventToLog.event(
     updatedBy = before?.updatedBy ?: by,
     note = draft.note.trim().ifEmpty { null },
     deletedAt = before?.deletedAt,
+    endedAt = endedAt,
 )

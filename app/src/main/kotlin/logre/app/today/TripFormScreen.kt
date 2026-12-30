@@ -1,6 +1,5 @@
 package logre.app.today
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,13 +12,10 @@ import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.ui.BottomSheet
 import logre.app.ui.ButtonKind
-import logre.app.ui.CannotSaveYet
 import logre.app.ui.Choice
 import logre.app.ui.Field
-import logre.app.ui.Form
 import logre.app.ui.FormMistake
 import logre.app.ui.LogreButton
-import logre.app.ui.MayStopSaving
 import logre.app.ui.SectionHeading
 import logre.app.ui.TimeField
 import logre.app.ui.ignoresTapsForOthers
@@ -31,7 +27,6 @@ import logre.domain.event.TripField
 import logre.domain.event.canBe
 import logre.domain.event.check
 import logre.domain.event.problems
-import logre.domain.event.saysTheSameAs
 import logre.domain.event.toDraft
 
 /** One tap on an answer logs it. Lies over Today, so nothing here moves the meals. */
@@ -107,8 +102,6 @@ internal fun TripFormScreen(
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = trip.problems(draft, actions.now())
     val shown = problems.takeIf { isChecked }.orEmpty()
-    val day = state.dayFor(form)
-    val today = day?.date ?: actions.now().atZone(trip.householdZone).toLocalDate()
 
     @Composable
     fun problem(
@@ -116,29 +109,19 @@ internal fun TripFormScreen(
         text: Int,
     ) = if (field in shown) stringResource(text) else null
 
-    val now = trip.before?.let { day.eventWith(it.id) }
-    val isOther = now != null && trip.before?.let(now::saysTheSameAs) == false
-    val news: @Composable ColumnScope.() -> Unit = {
-        if (state != null && day != null && now != null && isOther) {
-            EventNews(form, state, day, now, trip.check(draft, actions.now()), R.string.trip_stays_undone)
-        }
-    }
-    val obstacle: @Composable ColumnScope.() -> Unit = { CannotSaveYet(onTryAgain) }
-    Form(
-        stringResource(if (trip.before == null) R.string.toilet_for else R.string.change_trip_for, form.dogName),
-        actions::close,
-        save = stringResource(if (form.isWarned) R.string.save_anyway else R.string.save),
+    EventPage(
+        form,
+        state,
+        EventWords(R.string.toilet_for, R.string.change_trip_for, R.string.trip_stays_undone),
+        typed,
+        corrected = { trip.check(draft, actions.now()) },
         onSave = {
             isChecked = true
             actions.save(draft)
         },
-        decidesSave = form to now,
-        isChanged = typed::isChanged,
-        obstacle = obstacle.takeIf { day == null },
-        question = { Modifier.ignoresTapsForOthers(now) },
-        meanwhile = news,
-    ) {
-        if (isOther) MayStopSaving(form.isWarned && problems.isEmpty()) { news() }
+        actions,
+        onTryAgain,
+    ) { today ->
         Choice(
             stringResource(R.string.what_happened),
             Happened.entries.map { it to stringResource(it.label()) },
