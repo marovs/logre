@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -39,6 +40,7 @@ import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.today
 import logre.app.newSettings
+import logre.app.scrollAndClickWhenStill
 import logre.app.ui.LogreTheme
 import logre.app.waitUntilConfirmed
 import logre.app.waitingFor
@@ -140,7 +142,7 @@ class FoodRecreationTest {
     fun aHalfTypedFoodComesBackAndIsSavedForItsDog() {
         tap(text(R.string.add_another_food))
         field(R.string.food_name).performTextInput("New food")
-        tap(text(R.string.dry_food))
+        compose.scrollAndClickWhenStill(hasText(text(R.string.dry_food)))
         endTheProcess()
         waitFor("New food")
         field(R.string.energy).performTextInput("3900")
@@ -155,7 +157,9 @@ class FoodRecreationTest {
         tap(text(R.string.amount_pinned))
         field(R.string.kcal_per_day).performTextInput("60")
         saveForm()
-        tap(text(R.string.amount_is_meant))
+        val isMeant = hasText(text(R.string.amount_is_meant))
+        compose.scrollAndClickWhenStill(isMeant)
+        compose.onNode(isMeant).assertIsOn()
         endTheProcess()
         waitFor(text(R.string.amount_unusual))
         saveForm()

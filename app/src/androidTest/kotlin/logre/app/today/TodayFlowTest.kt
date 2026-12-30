@@ -29,6 +29,7 @@ import logre.app.R
 import logre.app.Samples
 import logre.app.clickWhenStill
 import logre.app.data.today
+import logre.app.scrollAndClickWhenStill
 import logre.app.store
 import logre.app.waitUntilConfirmed
 import org.junit.Assert.assertEquals
@@ -88,7 +89,7 @@ class TodayFlowTest {
             tap(text(R.string.food_and_meals))
             tap(text(R.string.add_food))
             type(R.string.food_name, "Test food")
-            tap(text(R.string.dry_food))
+            compose.scrollAndClickWhenStill(hasText(text(R.string.dry_food)))
             type(R.string.energy, "380")
             compose.clickWhenStill(hasText(text(R.string.save)))
             waitFor(text(R.string.energy_unit_problem))

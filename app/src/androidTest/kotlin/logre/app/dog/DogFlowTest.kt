@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -29,6 +30,7 @@ import logre.app.LogreApplication
 import logre.app.MainActivity
 import logre.app.R
 import logre.app.clickWhenStill
+import logre.app.scrollAndClickWhenStill
 import logre.app.waitUntilConfirmed
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -113,12 +115,13 @@ class DogFlowTest {
             }
 
             type(R.string.name, "Test")
-            tap(text(R.string.label_and_value, text(R.string.birth_date), text(R.string.choose_date)))
-            compose.onNodeWithContentDescription("Switch to text input mode").performClick()
+            val birthDate = text(R.string.label_and_value, text(R.string.birth_date), text(R.string.choose_date))
+            compose.scrollAndClickWhenStill(hasText(birthDate))
+            compose.clickWhenStill(hasContentDescription("Switch to text input mode"))
             val born = LocalDate.now().minusWeeks(12).format(DateTimeFormatter.ofPattern("MMddyyyy"))
             compose.onNode(hasSetTextAction() and hasText("Date", substring = true)).performTextInput(born)
-            compose.onNodeWithText(text(R.string.ok)).performClick()
-            tap(text(R.string.female))
+            compose.clickWhenStill(hasText(text(R.string.ok)))
+            compose.scrollAndClickWhenStill(hasText(text(R.string.female)))
             type(R.string.lowest, "7")
             type(R.string.highest, "9.5")
             type(R.string.weight, "3,4")
