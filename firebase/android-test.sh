@@ -35,6 +35,8 @@ since=()
 [[ -n ${ANDROID_SHARD:-} ]] || since=(-T "$(adb shell date "+%m-%d_%H:%M:%S.000" | tr _ " ")")
 status=0
 timeout "$limit" ./gradlew :app:connectedDebugAndroidTest "${args[@]}" || status=$?
+# Shows in the log of every run how often a test had to sign in again.
+adb logcat -d "${since[@]}" -s TestBackend:W | grep "Signs in again" || true
 if [[ -n ${ANDROID_SHARD:-} ]]; then
   find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' -exec cp {} "$results" \; || status=1
 fi

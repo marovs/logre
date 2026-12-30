@@ -69,7 +69,7 @@ class FirstStartTest {
     fun aFirstStartWhereTheServerComesBackLaterFoundsOneHousehold() =
         test {
             val port = deadPort()
-            val phone = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val phone = phones.start(firestorePort = port)
             val settings = newSettings()
 
             suspend fun start() =
@@ -120,7 +120,7 @@ class FirstStartTest {
     fun leavingTheScreenWhileTheServerIsSlowDoesNotFoundAgain() =
         test {
             val port = deadPort()
-            val phone = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val phone = phones.start(firestorePort = port)
             val foundings = CountingClock()
             val sessions = FirestoreSessions(phone.auth, phone.firestore, newSettings(), foundings)
 
@@ -154,7 +154,7 @@ class FirstStartTest {
     /** The server refuses the founding, because the household was stored after the app looked for it. */
     private suspend fun foundWhileTheMemberBecomes(status: String): Pair<Result<Session>, String> {
         val port = deadPort()
-        val phone = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+        val phone = phones.start(firestorePort = port)
         val settings = newSettings()
         val householdId = UUID.randomUUID().toString()
         settings.saveIds(phone, householdId)
@@ -243,7 +243,7 @@ class FirstStartTest {
     fun aFailureInTheRelayFailsOnlyItsOwnTest() =
         test {
             val port = deadPort()
-            val phone = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val phone = phones.start(firestorePort = port)
             val relay = Relay(port, Backend.FIRESTORE_PORT, beforeFounding = { throw AssertionError("expected") })
             FirestoreSessions(phone.auth, phone.firestore, newSettings(), clock).found("Ann")
             val error = runCatching { relay.close() }.exceptionOrNull()
