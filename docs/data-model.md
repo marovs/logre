@@ -35,7 +35,8 @@ The detailed design behind the data model section of [plan.md](plan.md). Where t
 | Field | Type | Notes |
 |---|---|---|
 | `name`, `timeZone` | text | Time zone such as `Europe/Oslo` |
-| `schemaVersion`, `minAppVersion` | whole number | Can only go up. See *When an app is too old* |
+| `schemaVersion` | whole number | 1. Nobody can change it, and the app never reads it |
+| `minAppVersion` | whole number | Can only go up. See *When an app is too old* |
 
 ### `households/{id}/members/{uid}`
 
@@ -293,9 +294,9 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 
 | Screen | Reads | Roughly |
 |---|---|---|
-| Today | Household, members, dog, settings, weights, foods, meals from the last week, events from three days | 170 documents |
-| Today, for each other dog | Settings, weights, foods, meals from the last week. Only with several dogs | 50 to 100 documents |
-| Body check | Same dog, weights and settings, and all body checks | A few more |
+| Today | Household, members, dog, settings, weights, foods, meals from today and the five days before, events from three days | 170 documents |
+| Today, for each other dog | Settings, weights, foods, meals from the same days. Only with several dogs | 50 to 100 documents |
+| Body check | Same dog, weights, settings and foods, and all body checks | A few more |
 | Weekly overview | Four weeks of events and meals | 1,000 |
 | Alarm | Today's meal, or the newest events | 1 to 5 |
 | Health | All health records and recent doses | Tens |
@@ -318,9 +319,9 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 | Log a meal | Your entry only, replaced as a whole | Yes |
 | Correct a meal, undo it, or note how much was eaten | The changed fields of one entry | Yes |
 | Answer *same meal* or *fed twice* | `resolution` | Yes |
-| Log a weight, event or setting | One new document. For a weight, also `usedBefore`, and the yes described in the next row if it is needed | Yes |
+| Log a weight, event, body check or setting | One new document. For a weight, also `usedBefore`, and the yes described in the next row if it is needed | Yes |
 | Correct, delete, restore, approve or refuse a weight | The changed fields, and `usedBefore` if another weight is in use after it. For a puppy, also `decision` yes on the weight in use if the change would lower it, together | Yes |
-| Correct an event or food | The changed fields | Yes |
+| Correct an event, a food or the dog | The changed fields | Yes |
 | Undo | `deletedAt` | Yes |
 | Change your name | `name`, in a transaction | No |
 | Invite | Invite | No |
@@ -334,7 +335,7 @@ A write shows on the phone once it has been noted, which can take a moment, or f
 
 A form, and everything that is worked out when something is saved, builds on what will be stored: the documents with this phone's own writes on their way laid on top, in the order they were made. A change made right after another therefore gives the same documents as with plenty of time between them, also `usedBefore` and the yes to another weight.
 
-- If a write couldn't be noted, nothing that was worked out from it is stored either. That goes for all writes about the same dog, except meals, which are never worked out from each other. The app says that it wasn't saved. A meal is then told about in the bar described below, and other changes on the page where they were made.
+- If a write couldn't be noted, nothing that was worked out from it is stored either. That goes for all writes about the same dog, except meals, events and body checks, which are never worked out from each other. The app says that it wasn't saved. Those three are then told about in the bar described below, and other changes on the page where they were made.
 - An open form that showed such a change says that it was not saved, and what is stored now. If the person still saves, everything they see in the form is stored. The same goes for a change that the server refused.
 - A change counts as lost only when the document is back at a version that the change was built on, by `updatedBy` and `updatedAt`. Those are what was stored, the phone's own changes before it, and what the note says was there. An older time alone means nothing, because a change made offline arrives with the time when it was made.
 - The stamp alone isn't enough. Each field is stored by itself, so what somebody else stored just before a change from this phone keeps its value under this phone's stamp. Each field of a weight, a food, the dog or a trip is therefore judged by itself. It counts as lost when the document is at a version that the change was built on, and the field is as it was there. What the person sees in that field is then stored, also when somebody else has changed another one.
@@ -352,7 +353,7 @@ A form, and everything that is worked out when something is saved, builds on wha
 2. A background job waits for a connection and for Firestore to send its queue. An open app does the same at once.
 3. It then reads the documents from the server and compares. A match clears the note. Otherwise a bar at the bottom of every screen says "Not saved: Dinner 28 Dec 2026, given 17:02", with a way to try again.
 
-**When the phone can't note a meal,** most likely because it is full, nothing is sent. The meal is still in the same bar, with the same way to try again, until it is saved or the person removes it, which also works while the phone is full. The app writes it into the list together with the next change that the list has room for. Until then only the running app knows it, so it is forgotten if the app is ended first. It never replaces a log about the same meal that still waits for an answer. The same goes for an event.
+**When the phone can't note a meal,** most likely because it is full, nothing is sent. The meal is still in the same bar, with the same way to try again, until it is saved or the person removes it, which also works while the phone is full. The app writes it into the list together with the next change that the list has room for. Until then only the running app knows it, so it is forgotten if the app is ended first. It never replaces a log about the same meal that still waits for an answer. The same goes for an event and a body check.
 
 **What counts as a match.** `NotedWrite.isIn` in `:domain` compares only the fields that were written and changed something.
 - A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
@@ -472,177 +473,27 @@ It is cleared for all households right before Firestore's copy, in the same star
 
 "Members" means active members. Nobody can delete anything.
 
-**What rules can't check:** that food or meal percentages add up to 100, the content of lists, or the shape of a correction to someone else's entry. The app does. Members are trusted not to attack each other, only protected from overwriting each other by accident.
+**What rules can't check:** that food or meal percentages add up to 100, the content of lists other than `usedBefore`, or the shape of a correction to someone else's entry. The app does. Members are trusted not to attack each other, only protected from overwriting each other by accident.
 
-**Tested before writing this:** the rules below pass 81 checks in the Firestore emulator, including two phones offline, two people racing for one invite, and two members removing each other. I also weakened them in twelve ways. Ten were caught. One exposed a missing test, now added, and one showed a redundant check, now removed. The tests move into the repo with the skeleton.
-
-**Still to prove on Android, in the skeleton:** that a rejected write behaves as it did in the test, which used Firebase's web library, and that one entry can be replaced without touching the others.
+**Tested:** `npm test` in `firebase/` runs the rules in the Firestore emulator, including two people who log offline, two people racing for one invite, and two members removing each other. `npm run sabotage` weakens them in every way we know, and fails if no test notices. `TwoPhonesTest` proves on Android that a rejected write disappears although `waitForPendingWrites` succeeds, and that one entry can be replaced without touching the others.
 
 <details>
-<summary>Full rules</summary>
+<summary>Rules for what isn't built yet</summary>
 
-This copy is removed from the document once all of it is in `firebase/firestore.rules`. Where a part has been moved, that file applies. It is stricter in these places: a decision about a weight or a meal carries the name of the person who writes it, `deletedAt`, `removedAt` and `usedAt` are times, a meal entry, its answer and a bag reading hold only known fields, a founder has no invite code, and an invite holds the code its maker came in with. Only `minAppVersion` of a household can be changed, and only up to `sameFoodSince()`. The feature that needs to change more must allow only the fields it writes. It leaves out one check that could never decide anything: that a returning member's code differs from the last one, since a used code is refused anyway.
+What is built is in `firebase/firestore.rules`, and only that file applies. Left here are doses, health records, and sleep and activity among the events, as they were approved. When a feature needs a part, move it there with its tests and its holes in `firebase/sabotage.js`, and remove it here. The functions that aren't written out are in the file. `entriesOk` is there under meals, and must move out from it to be shared.
+
+What has been built became stricter than what was approved, and these parts must too: `deletedAt` is a time (`deletedOk`), a map such as a dose entry, its answer or `details` holds only known fields, and an answer carries the name of the person who writes it.
+
+Two choices about what is built:
+
+- Only `minAppVersion` of a household can be changed, and only up to `sameFoodSince()`. The approved rules let members change its name, time zone and `schemaVersion` too. The feature that needs to change more must allow only the fields it writes.
+- That a returning member's code differs from the last one isn't checked, since a used code is refused anyway.
 
 ```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{db}/documents {
-
-    function uid() { return request.auth.uid; }
-    function old() { return resource.data; }
-    function new() { return request.resource.data; }
-    function changed() { return new().diff(old()).affectedKeys(); }
-
-    function household(h) { return /databases/$(db)/documents/households/$(h); }
-    function member(h, u) { return /databases/$(db)/documents/households/$(h)/members/$(u); }
-    function invite(c) { return /databases/$(db)/documents/invites/$(c); }
-
-    function active(h) {
-      return request.auth != null && get(member(h, uid())).data.status == 'active';
-    }
-
-    function text(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
-    function day(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
-    function whole(v, low, high) { return v is int && v >= low && v <= high; }
-    function notFuture(v) { return v is timestamp && v < request.time + duration.value(1, 'd'); }
-    function optional(key, ok) { return !(key in new()) || new()[key] == null || ok; }
-
-    function stamped() {
-      return new().createdBy == uid() && new().updatedBy == uid()
-        && new().createdAt is timestamp && new().updatedAt is timestamp;
-    }
-    function restamped() {
-      return new().updatedBy == uid() && new().updatedAt is timestamp
-        && new().createdBy == old().createdBy && new().createdAt == old().createdAt;
-    }
-    function meta() { return ['createdBy', 'createdAt', 'updatedBy', 'updatedAt', 'deletedAt']; }
-
-    // Joining
-
-    function validInvite(h, code) {
-      let before = get(invite(code)).data;
-      return before.householdId == h
-        && before.get('usedBy', null) == null
-        && before.expiresAt > request.time
-        && get(member(h, before.createdBy)).data.status == 'active'
-        && getAfter(invite(code)).data.usedBy == uid();
-    }
-
-    match /invites/{code} {
-      allow get: if request.auth != null;
-      allow create: if active(new().householdId)
-        && code.matches('[0-9A-HJKMNP-TV-Z]{12}')
-        && new().keys().hasOnly(['householdId', 'householdName', 'createdBy', 'expiresAt'])
-        && new().createdBy == uid()
-        && text(new().householdName, 60)
-        && new().expiresAt is timestamp
-        && new().expiresAt <= request.time + duration.value(24, 'h');
-      allow update: if request.auth != null
-        && changed().hasOnly(['usedBy', 'usedAt'])
-        && old().get('usedBy', null) == null
-        && old().expiresAt > request.time
-        && new().usedBy == uid()
-        && getAfter(member(old().householdId, uid())).data.inviteCode == code;
-    }
-
-    match /households/{h} {
-      allow get: if active(h);
-      allow create: if request.auth != null
-        && new().keys().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion',
-             'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
-        && text(new().name, 60) && text(new().timeZone, 60)
-        && new().schemaVersion is int && new().minAppVersion is int
-        && stamped()
-        && getAfter(member(h, uid())).data.status == 'active';
-      allow update: if active(h) && restamped()
-        && changed().hasOnly(['name', 'timeZone', 'schemaVersion', 'minAppVersion', 'updatedBy', 'updatedAt'])
-        && text(new().name, 60) && text(new().timeZone, 60)
-        && new().schemaVersion >= old().schemaVersion
-        && new().minAppVersion >= old().minAppVersion;
-
-      match /members/{m} {
-        allow get: if request.auth != null && (m == uid() || active(h));
-        allow list: if active(h);
-        allow create: if request.auth != null && m == uid()
-          && new().keys().hasOnly(['name', 'status', 'joinedAt', 'inviteCode'])
-          && text(new().name, 40) && new().status == 'active' && new().joinedAt is timestamp
-          && (getAfter(household(h)).data.createdBy == uid()
-              || validInvite(h, new().inviteCode));
-        allow update: if
-          // own name
-          (active(h) && m == uid() && changed().hasOnly(['name']) && text(new().name, 40))
-          // removing someone else, never yourself
-          || (active(h) && m != uid()
-              && changed().hasOnly(['status', 'removedBy', 'removedAt'])
-              && old().status == 'active' && new().status == 'removed' && new().removedBy == uid())
-          // coming back with a new invite
-          || (request.auth != null && m == uid() && old().status == 'removed'
-              && changed().hasOnly(['name', 'status', 'joinedAt', 'inviteCode'])
-              && text(new().name, 40) && new().status == 'active'
-              && new().inviteCode != old().get('inviteCode', '')
-              && validInvite(h, new().inviteCode));
-      }
-
-      match /dogs/{dog} {
-        function dogOk() {
-          return new().keys().hasOnly(['name', 'birthDate', 'sex', 'breed'].concat(meta()))
-            && text(new().name, 40) && day(new().birthDate)
-            && new().sex in ['female', 'male']
-            && optional('breed', text(new().breed, 60));
-        }
-        allow read: if active(h);
-        allow create: if active(h) && stamped() && dogOk();
-        allow update: if active(h) && restamped() && dogOk();
-
-        match /weights/{id} {
-          function weightOk() {
-            return new().keys().hasOnly(['grams', 'measuredAt', 'decision', 'usedBefore'].concat(meta()))
-              && whole(new().grams, 50, 120000)
-              && notFuture(new().measuredAt)
-              && optional('decision', new().decision.use is bool
-                   && new().decision.grams is int && new().decision.by is string)
-              && optional('usedBefore', new().usedBefore is list && new().usedBefore.size() <= 5);
-          }
-          allow read: if active(h);
-          allow create: if active(h) && stamped() && weightOk();
-          allow update: if active(h) && restamped() && weightOk();
-        }
-
-        match /settings/{id} {
-          function settingOk() {
-            let k = new().kind;
-            let v = new().value;
-            return new().keys().hasOnly(['kind', 'value', 'effectiveFrom'].concat(meta()))
-              && notFuture(new().effectiveFrom)
-              && v is map
-              && ((k == 'adultWeight' && whole(v.lowGrams, 500, 120000)
-                     && whole(v.highGrams, v.lowGrams, 120000))
-                || (k == 'lifeStage' && v.stage in ['puppy', 'adult']
-                     && (v.stage == 'puppy' || (whole(v.targetGrams, 500, 120000)
-                         && v.activity in ['low', 'moderate', 'highImpact'])))
-                || (k == 'amount' && ((v.mode == 'calculated' && whole(v.percent, -90, 200))
-                     || (v.mode == 'pinned' && whole(v.dailyKcal, 1, 10000))))
-                || (k == 'foodMix' && v.parts is list && v.parts.size() >= 1 && v.parts.size() <= 4)
-                || (k == 'mealSlots' && v.slots is list && v.slots.size() >= 1 && v.slots.size() <= 10)
-                || (k == 'treatShare' && whole(v.percent, 0, 50)));
-          }
-          allow read: if active(h);
-          allow create: if active(h) && stamped() && settingOk();
-          allow update: if active(h) && restamped()
-            && changed().hasOnly(['deletedAt', 'updatedBy', 'updatedAt']);
-        }
-
-        // Meals and doses: one map entry per person
+        // Doses: one map entry per person, as for meals
         function entryOk(e) {
           return e.by == uid() && e.state in ['given', 'skipped']
             && notFuture(e.at) && e.loggedAt is timestamp;
-        }
-        function entriesOk(before) {
-          let d = new().entries.diff(before);
-          return d.removedKeys().size() == 0
-            && d.addedKeys().hasOnly([uid()])
-            && d.affectedKeys().size() <= 1
-            && (!(uid() in d.affectedKeys()) || entryOk(new().entries[uid()]));
         }
         function sharedOk(keys, before) {
           return new().keys().hasOnly(keys.concat(['entries', 'resolution', 'updatedBy', 'updatedAt']))
@@ -662,39 +513,11 @@ service cloud.firestore {
           allow update: if active(h) && doseOk(old().entries);
         }
 
-        // In use for toilet and extra, and stricter there: firebase/firestore.rules
-        match /events/{id} {
-          function eventOk() {
-            let t = new().type;
-            let d = new().details;
-            return new().keys().hasOnly(['type', 'startedAt', 'endedAt', 'doneBy', 'note', 'details'].concat(meta()))
-              && notFuture(new().startedAt)
+        // Events: add 'endedAt' to the known fields in eventOk(), and this
               && optional('endedAt', new().endedAt is timestamp && new().endedAt >= new().startedAt)
-              && new().doneBy is string
-              && optional('note', text(new().note, 500))
-              && d is map
-              && ((t == 'toilet' && d.pee is bool && d.poop is bool && d.accident is bool
-                     && d.get('stool', 'firm') in ['firm', 'soft', 'loose'])
+              // and these types, where t is new().type and d is new().details
                 || t == 'sleep'
                 || (t == 'activity' && d.kind in ['walk', 'play', 'training', 'other'])
-                || (t == 'extra' && text(d.name, 80) && whole(d.kcal, 0, 5000)));
-          }
-          allow read: if active(h);
-          allow create: if active(h) && stamped() && eventOk();
-          allow update: if active(h) && restamped() && eventOk() && new().type == old().type;
-        }
-
-        // In use: firebase/firestore.rules
-        match /bodyChecks/{id} {
-          function checkOk() {
-            return new().keys().hasOnly(['score', 'checkedAt', 'note'].concat(meta())) && deletedOk()
-              && whole(new().score, 1, 9) && notFuture(new().checkedAt)
-              && optional('note', text(new().note, 500));
-          }
-          allow read: if active(h);
-          allow create: if active(h) && stamped() && checkOk();
-          allow update: if active(h) && restamped() && checkOk();
-        }
 
         match /health/{id} {
           function healthOk() {
@@ -710,10 +533,6 @@ service cloud.firestore {
           allow create: if active(h) && stamped() && healthOk();
           allow update: if active(h) && restamped() && healthOk() && new().type == old().type;
         }
-      }
-    }
-  }
-}
 ```
 
 </details>
