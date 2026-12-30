@@ -16,25 +16,24 @@ import logre.app.data.Member
 import logre.app.ui.ButtonKind
 import logre.app.ui.ContactLine
 import logre.app.ui.DialogButton
-import logre.app.ui.Failed
 import logre.app.ui.Field
 import logre.app.ui.FormProblem
 import logre.app.ui.ListRow
 import logre.app.ui.Loading
-import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard
 import logre.app.ui.LogreDialog
-import logre.app.ui.LostAccess
 import logre.app.ui.Message
 import logre.app.ui.MessageKind
 import logre.app.ui.Page
 import logre.app.ui.RowCard
 import logre.app.ui.SectionHeading
 import logre.app.ui.Small
+import logre.app.ui.WhenReady
 import logre.app.ui.day
 import logre.app.ui.rememberPageScroll
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.household.personName
 import java.time.ZoneId
 
@@ -52,7 +51,7 @@ fun HouseholdScreen(
 
 @Composable
 fun HouseholdContent(
-    state: HouseholdState,
+    state: PageState<HouseholdPage>,
     problem: Int?,
     isWorking: Boolean,
     removal: Removal?,
@@ -60,41 +59,23 @@ fun HouseholdContent(
     onJoin: () -> Unit,
 ) = Page(
     stringResource(R.string.household),
-    scroll = rememberPageScroll(warns = problem != null || (state as? HouseholdPage).isUnsure()),
-    line = {
-        if (state is HouseholdPage) ContactLine(state.contact, state.sent, state.today, state.zone)
-    },
+    scroll = rememberPageScroll(warns = problem != null || state.ready.isUnsure()),
+    line = { state.ready?.run { ContactLine(contact, sent, today, zone) } },
 ) {
-    when (state) {
-        HouseholdState.Loading -> LoadingPage()
-        HouseholdState.CannotStart ->
-            Failed(
-                stringResource(R.string.cannot_start),
-                stringResource(R.string.cannot_start_help),
-                actions::tryAgain,
-            )
-        HouseholdState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-        HouseholdState.NoStorage ->
-            Failed(
-                stringResource(R.string.no_storage),
-                stringResource(R.string.no_storage_help),
-                actions::tryAgain,
-            )
-        is HouseholdPage -> {
-            if (removal != null) RemovalDialog(removal, state, actions::answer)
-            if (state.incomplete) {
-                Message(MessageKind.RED, stringResource(R.string.household_incomplete)) {
-                    Text(stringResource(R.string.household_incomplete_help))
-                }
+    WhenReady(state, actions::tryAgain, onJoin) { page ->
+        if (removal != null) RemovalDialog(removal, page, actions::answer)
+        if (page.incomplete) {
+            Message(MessageKind.RED, stringResource(R.string.household_incomplete)) {
+                Text(stringResource(R.string.household_incomplete_help))
             }
-            FormProblem(problem?.let { stringResource(it) })
-            if (isWorking) Loading(Modifier.align(Alignment.CenterHorizontally))
-            Members(state, isWorking, actions)
-            SectionHeading(stringResource(R.string.invite_someone))
-            LogreCard { Invitation(state, isWorking, actions) }
-            SectionHeading(stringResource(R.string.change_phone_or_household))
-            Changes()
         }
+        FormProblem(problem?.let { stringResource(it) })
+        if (isWorking) Loading(Modifier.align(Alignment.CenterHorizontally))
+        Members(page, isWorking, actions)
+        SectionHeading(stringResource(R.string.invite_someone))
+        LogreCard { Invitation(page, isWorking, actions) }
+        SectionHeading(stringResource(R.string.change_phone_or_household))
+        Changes()
     }
 }
 

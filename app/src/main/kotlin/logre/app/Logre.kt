@@ -29,13 +29,13 @@ import logre.app.food.FoodScreen
 import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdScreen
-import logre.app.household.HouseholdState
 import logre.app.household.HouseholdViewModel
 import logre.app.today.TodayPage
 import logre.app.today.TodayScreen
 import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
 import logre.app.ui.rememberSaved
+import logre.domain.contact.PageState
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -186,5 +186,5 @@ private fun hasBar(
             val form by food.form.collectAsStateWithLifecycle()
             state != FoodState.AccessLost && form == null
         }
-        Page.HOUSEHOLD -> household.state.collectAsStateWithLifecycle().value != HouseholdState.AccessLost
+        Page.HOUSEHOLD -> household.state.collectAsStateWithLifecycle().value != PageState.AccessLost
     }

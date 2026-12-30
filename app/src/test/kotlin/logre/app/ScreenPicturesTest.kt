@@ -42,7 +42,6 @@ import logre.app.food.TreatShareForm
 import logre.app.household.HouseholdActions
 import logre.app.household.HouseholdContent
 import logre.app.household.HouseholdPage
-import logre.app.household.HouseholdState
 import logre.app.household.Removal
 import logre.app.start.ChooseScreen
 import logre.app.start.FoundScreen
@@ -70,6 +69,7 @@ import logre.app.ui.StartLoading
 import logre.app.unsaved.UnsavedDialog
 import logre.domain.contact.Contact
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeightQuestion
 import logre.domain.dog.Amount
 import logre.domain.dog.BodyCheck
@@ -163,12 +163,18 @@ internal class ScreenPicturesTest(
 
     private fun household(
         id: String,
-        state: HouseholdState,
+        page: HouseholdPage,
+        removal: Removal? = null,
+    ) = household(id, PageState.Ready(page), removal = removal)
+
+    private fun household(
+        id: String,
+        state: PageState<HouseholdPage>,
         problem: Int? = null,
         removal: Removal? = null,
     ) = sheet("household-$id") {
         val bar = @Composable { PartBar(Part.HOUSEHOLD, "Ada") {} }
-        Frame(nothingLost, bar.takeIf { state is HouseholdPage }) {
+        Frame(nothingLost, bar.takeIf { state.ready != null }) {
             HouseholdContent(state, problem, isWorking = false, removal, nothing<HouseholdActions>(), {})
         }
     }
@@ -509,7 +515,7 @@ internal class ScreenPicturesTest(
                 household("invite", household.copy(invite = invite)),
                 household("offline", household.copy(sent = false, contact = old, incomplete = true)),
                 household("removing", household, removal = Removal("bo", "Bo", replacesPhone = false)),
-                household("lost", HouseholdState.AccessLost),
+                household("lost", PageState.AccessLost),
                 sheet("update-needed") { NewEnough(isTooOld = true, oneLost) {} },
             ),
         )

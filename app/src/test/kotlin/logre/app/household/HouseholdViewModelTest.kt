@@ -26,6 +26,7 @@ import logre.app.data.StorageException
 import logre.domain.contact.Contact
 import logre.domain.contact.ContactWatch
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneOffset
@@ -34,7 +35,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -61,7 +61,7 @@ class HouseholdViewModelTest {
             runCurrent()
         }
 
-    private fun HouseholdViewModel.ready() = assertIs<HouseholdPage>(state.value)
+    private fun HouseholdViewModel.ready() = assertNotNull(state.value.ready)
 
     @Test
     fun `the list tells who you are, who the others are and who was removed`() =
@@ -100,11 +100,11 @@ class HouseholdViewModelTest {
     fun `a full phone, lost access and a missing connection are told apart`() =
         runTest {
             sessions.fails = StorageException(IOException())
-            assertEquals(HouseholdState.NoStorage, open().state.value)
+            assertEquals(PageState.NoStorage, open().state.value)
             sessions.fails = AccessLostException()
-            assertEquals(HouseholdState.AccessLost, open().state.value)
+            assertEquals(PageState.AccessLost, open().state.value)
             sessions.fails = NoConnectionException()
-            assertEquals(HouseholdState.CannotStart, open().state.value)
+            assertEquals(PageState.CannotStart, open().state.value)
         }
 
     @Test

@@ -26,6 +26,7 @@ import logre.app.data.NewInvite
 import logre.app.data.Session
 import logre.app.ui.LogreTheme
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.household.InviteCode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +86,8 @@ class HouseholdContentTest {
             }
         }
 
-    private var state: HouseholdState by mutableStateOf(ready)
+    private var state: HouseholdPage by mutableStateOf(ready)
+    private var failure: PageState<Nothing>? by mutableStateOf(null)
     private var isWorking by mutableStateOf(false)
     private var removal by mutableStateOf<Removal?>(null)
     private val screen by lazy { StateRestorationTester(compose) }
@@ -94,7 +96,10 @@ class HouseholdContentTest {
     fun setUp() =
         screen.setContent {
             LogreTheme {
-                HouseholdContent(state, null, isWorking, removal, actions, onJoin = { calls += "join" })
+                HouseholdContent(failure ?: PageState.Ready(state), null, isWorking, removal, actions, onJoin = {
+                    calls +=
+                        "join"
+                })
             }
         }
 
@@ -228,12 +233,12 @@ class HouseholdContentTest {
 
     @Test
     fun lostAccessAndAFullPhoneAreNotTheSame() {
-        state = HouseholdState.AccessLost
+        failure = PageState.AccessLost
         assertShown(text(R.string.access_lost))
         tap(R.string.have_invite)
         assertEquals(listOf("join"), calls)
         assertShown(text(R.string.access_lost_alone))
-        state = HouseholdState.NoStorage
+        failure = PageState.NoStorage
         assertShown(text(R.string.access_lost), 0)
         assertShown(text(R.string.no_storage))
         tap(R.string.try_again)
