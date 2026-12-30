@@ -45,6 +45,7 @@ import logre.domain.food.MealSlotsDraft
 import logre.domain.food.PlanChange
 import logre.domain.food.StopAt
 import logre.domain.food.StopChangeDraft
+import logre.domain.food.TreatShareDraft
 import logre.domain.food.bagChecks
 import logre.domain.food.check
 import logre.domain.food.confirmation
@@ -131,6 +132,7 @@ class FoodViewModelTest {
                         save(FoodMixDraft(mapOf("dry" to "50", "wet" to "50")))
                     },
                     { open("Ada", FoodForm.Kind.MEALS).also { save(MealSlotsDraft(meals)) } },
+                    { open("Ada", FoodForm.Kind.TREATS).also { save(TreatShareDraft("10")) } },
                 )
             for (change in changes) {
                 dogs.records.value = listOf(before)
@@ -157,6 +159,27 @@ class FoodViewModelTest {
                 assertEquals(grams(changed), grams())
                 assertFalse(viewModel.refused.value)
             }
+        }
+
+    @Test
+    fun `a share for treats makes the meals smaller, and only when a large one is meant`() =
+        runTest {
+            val viewModel = open()
+            val before = assertIs<DayPlan.Calculated>(record().plan(today))
+            viewModel.open("Ada", FoodForm.Kind.TREATS)
+            viewModel.save(TreatShareDraft("50"))
+            assertNotNull(viewModel.form.value)
+            assertEquals(before, record().plan(today))
+            viewModel.save(TreatShareDraft("10"))
+            runCurrent()
+            val after = assertIs<DayPlan.Calculated>(record().plan(today))
+            assertEquals(before.dailyKcal, after.dailyKcal)
+            for ((old, new) in before.foods.zip(after.foods)) assertEquals(old.grams * 0.9, new.grams.toDouble(), 1.0)
+            val count = record().settings.size
+            viewModel.open("Ada", FoodForm.Kind.TREATS)
+            viewModel.save(TreatShareDraft("10"))
+            runCurrent()
+            assertEquals(count, record().settings.size)
         }
 
     @Test

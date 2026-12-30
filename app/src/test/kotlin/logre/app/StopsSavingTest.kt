@@ -29,6 +29,7 @@ import logre.app.food.MealsForm
 import logre.app.food.SharesForm
 import logre.app.food.StartChangeForm
 import logre.app.food.StopChangeForm
+import logre.app.food.TreatShareForm
 import logre.app.today.AdultForm
 import logre.app.today.AdultFormScreen
 import logre.app.today.MealFields
@@ -234,6 +235,19 @@ class StopsSavingTest {
         assertSeen(R.string.amount_unusual)
         assertSeen(R.string.amount_is_meant)
         assertEquals(0, saves)
+    }
+
+    @Test
+    fun aLargeShareForTreats() {
+        show { TreatShareForm(foodForm(FoodForm.Kind.TREATS), Now(ada, today), { saves++ }, {}, {}) }
+        field(R.string.percent).performTextReplacement("50")
+        tapSave()
+        assertSeen(R.string.treat_share_large)
+        assertSeen(R.string.treat_share_is_meant)
+        assertEquals(0, saves)
+        compose.onNodeWithText(text(R.string.treat_share_is_meant)).performScrollTo().performClick()
+        tapSave()
+        assertEquals(1, saves)
     }
 
     @Test

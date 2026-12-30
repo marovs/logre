@@ -45,7 +45,7 @@ import logre.domain.dog.decided
 import logre.domain.dog.stored
 import logre.domain.dog.with
 import logre.domain.event.Event
-import logre.domain.event.TripToLog
+import logre.domain.event.EventToLog
 import logre.domain.food.PlanChange
 import logre.domain.food.recentChanges
 import logre.domain.meal.Meal
@@ -79,7 +79,8 @@ class TapGuardTest {
     private var question by mutableStateOf<DayQuestion?>(null)
     private var unsaved by mutableStateOf(Unsaved())
     private var form by mutableStateOf<MealForm?>(null)
-    private var trip by mutableStateOf<TripForm?>(null)
+    private var trip by mutableStateOf<EventForm?>(null)
+    private var treat by mutableStateOf<EventForm?>(null)
     private var millisToReact by mutableLongStateOf(0)
     private var isInFront = false
     private var isMenuOpen = false
@@ -120,7 +121,7 @@ class TapGuardTest {
                 when {
                     meal != null -> MealFields(meal, state, { Instant.EPOCH }, { calls += "save" }, {}, {}, {})
                     adult != null -> AdultFormScreen(adult, state, { calls += "save" }, {}, {})
-                    else -> TodayContent(state, false, actions, {}, {}, {}, question, trip)
+                    else -> TodayContent(state, false, actions, {}, {}, {}, question, trip, treat)
                 }
             }
             UnsavedBar(unsaved, {}, {})
@@ -149,7 +150,7 @@ class TapGuardTest {
         val before = SystemClock.uptimeMillis()
         change()
         compose.waitForIdle()
-        if (question == null && trip == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
+        if (question == null && trip == null && treat == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
         val now = SystemClock.uptimeMillis()
         millisToReact = now - before
         tap(button, index, now)
@@ -272,7 +273,7 @@ class TapGuardTest {
     }
 
     private fun tripsAt(vararg trips: Event) =
-        Samples.ready(puppy, today) { copy(trips = ShownTrips(trips.toList()).at(tripAt.plusSeconds(3_600))) }
+        Samples.ready(puppy, today) { copy(events = ShownEvents(trips.toList()).at(tripAt.plusSeconds(3_600))) }
 
     private val tripAt = Instant.parse("2026-12-28T07:05:00Z")
 
@@ -280,8 +281,28 @@ class TapGuardTest {
     fun anAnswerInTheSheetForATripThatHasJustOpened() {
         show()
         assertTooSoon("log PEE", R.string.pee) {
-            val log = TripToLog("trip", before = null, tripAt, "ann", ZoneOffset.UTC)
-            trip = TripForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
+            val log = EventToLog("trip", before = null, tripAt, "ann", ZoneOffset.UTC)
+            trip = EventForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
+        }
+    }
+
+    /** Far from the top of the sheet, which is where a guard in the wrong place would miss it. */
+    @Test
+    fun theLastButtonInTheSheetForATripThatHasJustOpened() {
+        show()
+        assertTooSoon("openPage", R.string.trip_more) {
+            val log = EventToLog("trip", before = null, tripAt, "ann", ZoneOffset.UTC)
+            trip = EventForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
+        }
+    }
+
+    @Test
+    fun anythingInTheSheetForTreatsThatHasJustOpened() {
+        state = Samples.ready(puppy, today) { copy(events = ShownEvents(listOf(Samples.treat("old", tripAt)))) }
+        show()
+        assertTooSoon("openPage", R.string.treat_more) {
+            val log = EventToLog("treat", before = null, tripAt, "ann", ZoneOffset.UTC)
+            treat = EventForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
         }
     }
 

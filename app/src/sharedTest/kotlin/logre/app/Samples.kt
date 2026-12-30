@@ -8,6 +8,7 @@ import logre.app.data.Session
 import logre.app.today.ShownDay
 import logre.app.today.TodayActions
 import logre.app.today.TodayState
+import logre.app.today.TreatActions
 import logre.app.today.TripActions
 import logre.app.today.at
 import logre.domain.contact.Contact
@@ -28,6 +29,7 @@ import logre.domain.dog.Weight
 import logre.domain.event.Event
 import logre.domain.event.Happened
 import logre.domain.event.Toilet
+import logre.domain.event.Treat
 import logre.domain.food.Food
 import logre.domain.food.FoodKind
 import logre.domain.food.ServedFood
@@ -105,6 +107,15 @@ object Samples {
         )
     }
 
+    fun treat(
+        id: String,
+        startedAt: Instant,
+        details: Treat = Treat("Chew", 45),
+        by: String = "ann",
+        note: String? = null,
+        deletedAt: Instant? = null,
+    ) = Event(id, startedAt, by, details, deletedAt ?: startedAt, by, note, deletedAt)
+
     fun trip(
         id: String,
         startedAt: Instant,
@@ -148,10 +159,11 @@ fun SavedStateHandle.writtenAndRead(): SavedStateHandle {
     return SavedStateHandle(keys().associateWith { copy(get(it)) })
 }
 
-/** Tells what was asked for, and of which meal or trip, such as "given b". */
+/** Tells what was asked for, and of which meal, trip or treat, such as "given b". */
 fun recordingActions(onCall: (String) -> Unit): TodayActions {
     val trips = recording<TripActions>(onCall)
-    return recording<TodayActions>(onCall, mapOf("getTrips" to trips))
+    val treats = recording<TreatActions>(onCall)
+    return recording<TodayActions>(onCall, mapOf("getTrips" to trips, "getTreats" to treats))
 }
 
 private inline fun <reified T> recording(
@@ -170,6 +182,7 @@ private inline fun <reified T> recording(
                         is ShownMeal -> it.meal.key.slotId
                         is Event -> it.id
                         is Happened -> it.name
+                        is Treat -> it.name
                         else -> null
                     }
                 }

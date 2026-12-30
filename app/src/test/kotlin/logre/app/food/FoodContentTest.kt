@@ -27,6 +27,7 @@ import logre.domain.dog.FoodPart
 import logre.domain.dog.MealSlots
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
+import logre.domain.dog.TreatShare
 import logre.domain.food.DayPlan
 import logre.domain.food.Food
 import logre.domain.food.PlanChange
@@ -162,7 +163,7 @@ class FoodContentTest {
         val slots = checkNotNull(puppy.savedMealSlots).slots
         val meals = listOf(slots[0].copy(percent = 35), slots[1].copy(percent = 40)) + slots.drop(2)
         val shares = FoodMix(listOf(FoodPart("dry", 50), FoodPart("wet", 50)))
-        for (value in listOf(Amount.Calculated(-10), shares, MealSlots(meals))) {
+        for (value in listOf(Amount.Calculated(-10), shares, MealSlots(meals), TreatShare(10))) {
             state = ready(puppy.with(value))
             assertShown(R.string.undo, 1)
             tap(R.string.undo)
@@ -171,6 +172,17 @@ class FoodContentTest {
             state = ready(puppy.with(value), hourAgo + Duration.ofHours(48))
             assertShown(R.string.undo, 0)
         }
+    }
+
+    @Test
+    fun whatIsSetAsideForTreatsStandsBesideTheMeals() {
+        assertShown(R.string.nothing_set_aside, 1)
+        state = ready(puppy.with(TreatShare(10)))
+        assertShown(R.string.nothing_set_aside, 0)
+        compose.onNode(hasText("10%", substring = true) and hasText("kcal a day", substring = true)).assertExists()
+        compose.onNode(hasText("for treats", substring = true) and hasText("Per day", substring = true)).assertExists()
+        tap(R.string.set_aside_treats)
+        assertEquals(listOf("open TREATS"), calls)
     }
 
     @Test

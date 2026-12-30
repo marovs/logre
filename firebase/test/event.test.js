@@ -4,6 +4,8 @@ import { collection, deleteDoc, deleteField, doc, getDocs, query, setDoc, update
 import { DOG, each, environment, now, seed, stamps, updated } from "./support.js";
 
 const TRIP = `${DOG}/events/trip`;
+const TREAT = `${DOG}/events/treat`;
+const treat = (uid, details = {}) => trip(uid, { type: "extra", details: { name: "Chew", kcal: 45, ...details } });
 const trip = (uid, extra = {}, details = {}) => ({
   type: "toilet",
   startedAt: now(),
@@ -15,6 +17,7 @@ const trip = (uid, extra = {}, details = {}) => ({
 
 let env;
 const as = (uid) => env.authenticatedContext(uid).firestore();
+const give = (uid, details) => setDoc(doc(as(uid), TREAT), treat(uid, details));
 const log = (uid, extra, details) => setDoc(doc(as(uid), TRIP), trip(uid, extra, details));
 
 before(async () => {
@@ -79,7 +82,7 @@ test("an event can't become another type", async () => {
 
 test("events with invalid fields are refused, also as corrections", async () => {
   const fields = each({
-    type: ["sleep", "unknown", 1],
+    type: ["sleep", "extra", "unknown", 1],
     startedAt: [now(25), "today", null],
     doneBy: [null, 1],
     note: ["", "x".repeat(501), 1],
@@ -102,5 +105,33 @@ test("events with invalid fields are refused, also as corrections", async () => 
   for (const extra of details) {
     const [[field, value]] = Object.entries(extra);
     await assertFails(updateDoc(anns, { [`details.${field}`]: value, ...updated("ann") }));
+  }
+});
+
+test("members can log a treat, with or without a food, and correct it", async () => {
+  await assertFails(give("max"));
+  await assertSucceeds(give("ann", { name: "x".repeat(80), kcal: 0 }));
+  const bos = doc(as("bo"), TREAT);
+  await assertSucceeds(updateDoc(bos, { details: { name: "Dry", kcal: 46, foodId: "dry", grams: 12 }, ...updated("bo") }));
+  await assertSucceeds(
+    updateDoc(bos, { "details.foodId": deleteField(), "details.grams": deleteField(), "details.kcal": 5000, ...updated("bo") }),
+  );
+  await assertSucceeds(updateDoc(bos, { deletedAt: now(), ...updated("bo") }));
+  await assertFails(updateDoc(bos, { type: "toilet", details: trip("bo").details, ...updated("bo") }));
+});
+
+test("treats with invalid fields are refused, also as corrections", async () => {
+  const food = { foodId: "dry", grams: 12 };
+  const bad = [
+    ...each({ name: ["", "x".repeat(81), 1, null], kcal: [-1, 5001, 4.5, "45", null], pee: true }),
+    { foodId: "dry" },
+    { grams: 12 },
+    ...each({ foodId: ["", 1, "x".repeat(101)], grams: [0, 1001, 1.5, "12"] }).map((change) => ({ ...food, ...change })),
+  ];
+  for (const details of bad) await assertFails(give("ann", details));
+  await assertFails(setDoc(doc(as("ann"), TREAT), { ...treat("ann"), type: "toilet" }));
+  await assertSucceeds(give("ann", food));
+  for (const details of bad) {
+    await assertFails(updateDoc(doc(as("ann"), TREAT), { details: treat("ann", details).details, ...updated("ann") }));
   }
 });

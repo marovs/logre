@@ -69,6 +69,7 @@ class HouseholdVersionsTest {
             val raising = launch { new.follow(annSession) }
             old.waitUntilTooOld(boSession)
             assertEquals(false, new.isTooOld(annSession).first())
+            boSettings.data.first { 1L in it.asMap().values }
             following.cancel()
             raising.cancel()
 

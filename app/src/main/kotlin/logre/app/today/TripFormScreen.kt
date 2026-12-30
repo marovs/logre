@@ -2,9 +2,7 @@ package logre.app.today
 
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +14,6 @@ import logre.app.R
 import logre.app.ui.BottomSheet
 import logre.app.ui.ButtonKind
 import logre.app.ui.CannotSaveYet
-import logre.app.ui.ChangedMeanwhile
 import logre.app.ui.Choice
 import logre.app.ui.Field
 import logre.app.ui.Form
@@ -28,34 +25,28 @@ import logre.app.ui.TimeField
 import logre.app.ui.ignoresTapsForOthers
 import logre.app.ui.label
 import logre.app.ui.rememberTyped
-import logre.app.ui.shortDay
-import logre.domain.event.Event
 import logre.domain.event.Happened
 import logre.domain.event.Stool
-import logre.domain.event.TripDraft
 import logre.domain.event.TripField
 import logre.domain.event.canBe
-import logre.domain.event.changedBy
 import logre.domain.event.check
-import logre.domain.event.isReplacedBy
 import logre.domain.event.problems
 import logre.domain.event.saysTheSameAs
 import logre.domain.event.toDraft
-import java.time.LocalDate
 
 /** One tap on an answer logs it. Lies over Today, so nothing here moves the meals. */
 @Composable
 internal fun TripSheet(
-    form: TripForm,
+    form: EventForm,
     actions: TripActions,
-) = key(form.trip.id) {
+) = key(form.event.id) {
     var isAccident by rememberSaveable { mutableStateOf(form.isAccident) }
     var stoolName by rememberSaveable { mutableStateOf(form.stool?.name) }
     val stool = Stool.entries.find { it.name == stoolName }
     BottomSheet(
         stringResource(R.string.toilet_for, form.dogName),
         actions::close,
-        Modifier.ignoresTapsForOthers(form.trip.id),
+        Modifier.ignoresTapsForOthers(form.event.id),
     ) {
         for (happened in Happened.entries) {
             LogreButton(
@@ -105,12 +96,12 @@ private fun StoolChoice(
 /** For a new trip with more than the sheet asks about, and for a correction. */
 @Composable
 internal fun TripFormScreen(
-    form: TripForm,
+    form: EventForm,
     state: TodayState.Ready?,
     actions: TripActions,
     onTryAgain: () -> Unit,
 ) {
-    val trip = form.trip
+    val trip = form.event
     val typed = rememberTyped { trip.toDraft().copy(isAccident = form.startsWithAccident, stool = form.startStool) }
     var draft by typed
     var isChecked by rememberSaveable { mutableStateOf(false) }
@@ -125,11 +116,11 @@ internal fun TripFormScreen(
         text: Int,
     ) = if (field in shown) stringResource(text) else null
 
-    val now = trip.before?.let { day.tripWith(it.id) }
+    val now = trip.before?.let { day.eventWith(it.id) }
     val isOther = now != null && trip.before?.let(now::saysTheSameAs) == false
     val news: @Composable ColumnScope.() -> Unit = {
         if (state != null && day != null && now != null && isOther) {
-            TripNews(form, state, day, now, trip.check(draft, actions.now()))
+            EventNews(form, state, day, now, trip.check(draft, actions.now()), R.string.trip_stays_undone)
         }
     }
     val obstacle: @Composable ColumnScope.() -> Unit = { CannotSaveYet(onTryAgain) }
@@ -159,10 +150,10 @@ internal fun TripFormScreen(
             draft = draft.copy(isAccident = it)
         }
         if (draft.happened?.poop == true) StoolChoice(draft.stool) { draft = draft.copy(stool = it) }
-        DayChoice(draft, today) { draft = draft.copy(date = it) }
+        DayChoice(draft.date, trip.suggestedDate, today) { draft = draft.copy(date = it) }
         TimeField(stringResource(R.string.time), draft.time) { draft = draft.copy(time = it) }
         FormMistake(problem(TripField.TIME, R.string.time_problem))
-        WhoWasOut(state, trip.by, draft.doneBy) { draft = draft.copy(doneBy = it) }
+        WhoDidIt(R.string.who_was_out, state, trip.by, draft.doneBy) { draft = draft.copy(doneBy = it) }
         Field(
             stringResource(R.string.note),
             draft.note,
@@ -172,68 +163,5 @@ internal fun TripFormScreen(
     }
 }
 
-private val TripForm.startsWithAccident get() = if (trip.before == null) isAccident else trip.toDraft().isAccident
-private val TripForm.startStool get() = if (trip.before == null) stool else trip.toDraft().stool
-
-/** What somebody else has made of the trip since the form was opened. */
-@Composable
-private fun ColumnScope.TripNews(
-    form: TripForm,
-    state: TodayState.Ready,
-    day: ShownDay,
-    now: Event,
-    corrected: Event?,
-) {
-    val before = form.trip.before ?: return
-    ChangedMeanwhile(wholeTrip(state, day, now), now.changedBy(before, form.under, form.session.uid))
-    if (now.deleted) Text(stringResource(R.string.trip_stays_undone))
-    val isReplaced = corrected != null && before.isReplacedBy(corrected, now)
-    Text(stringResource(if (isReplaced) R.string.save_again else R.string.only_yours_saved))
-}
-
-/** The days that Today shows, and the one that the trip already has. */
-@Composable
-private fun DayChoice(
-    draft: TripDraft,
-    today: LocalDate,
-    onChoose: (LocalDate) -> Unit,
-) {
-    val days = (0 until TRIP_DAYS).map { today.minusDays(it) } + draft.date
-    Choice(
-        stringResource(R.string.trip_day),
-        days.distinct().map { date ->
-            date to
-                when (date) {
-                    today -> stringResource(R.string.today)
-                    today.minusDays(1) -> stringResource(R.string.yesterday)
-                    else -> shortDay(date)
-                }
-        },
-        draft.date,
-        onChoose,
-    )
-}
-
-@Composable
-private fun WhoWasOut(
-    state: TodayState.Ready?,
-    me: String,
-    chosen: String,
-    onChoose: (String) -> Unit,
-) {
-    val people = (listOf(me) + state?.active.orEmpty() + chosen).distinct()
-    if (state == null || people.size < 2) return
-    Choice(
-        stringResource(R.string.who_was_out),
-        people.map { uid -> uid to if (uid == me) stringResource(R.string.me) else person(state, uid) },
-        chosen,
-        onChoose,
-    )
-}
-
-/** Closes one that was already saved when the app was ended. */
-@Composable
-internal fun ClosesWhenStored(
-    form: TripForm,
-    actions: TripActions,
-) = LaunchedEffect(form.trip.id) { actions.close() }
+private val EventForm.startsWithAccident get() = if (event.before == null) isAccident else event.toDraft().isAccident
+private val EventForm.startStool get() = if (event.before == null) stool else event.toDraft().stool

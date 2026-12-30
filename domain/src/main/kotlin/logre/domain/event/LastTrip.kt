@@ -29,8 +29,7 @@ data class LastTrip(
 fun List<Event>.trips(): List<Event> = filter { it.details is Toilet }
 
 fun List<Event>.lastTrip(now: Instant): LastTrip {
-    val (past, ahead) =
-        newestFirst().filter { !it.deleted }.partition { it.startedAt <= now + CLOCKS_DIFFER }
+    val (ahead, past) = newestFirst().filter { !it.deleted }.partition { it.isAhead(now) }
     val last = past.firstOrNull()
 
     fun Event.timed() = TimedTrip(this, Duration.between(startedAt, now).toMinutes().coerceAtLeast(0))
@@ -40,6 +39,11 @@ fun List<Event>.lastTrip(now: Instant): LastTrip {
         ahead = ahead.firstOrNull(),
     )
 }
+
+private fun Event.isAhead(now: Instant) = startedAt > now + CLOCKS_DIFFER
+
+/** The newest that is logged for a time that hasn't come. */
+fun List<Event>.ahead(now: Instant): Event? = newestFirst().find { !it.deleted && it.isAhead(now) }
 
 private fun Event.isEmpty() = details is Toilet && !details.pee && !details.poop && !details.accident
 

@@ -5,12 +5,14 @@ import logre.domain.event.Event
 import logre.domain.event.EventDetails
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
+import logre.domain.event.Treat
+import logre.domain.event.TreatFood
 import logre.domain.event.isAnsweredAnew
 import logre.domain.event.possible
 import logre.domain.unsaved.FieldPath
 
 /** The events this version of the app uses. */
-internal val readTypes = setOf("toilet")
+internal val readTypes = setOf("toilet", "extra")
 
 internal fun eventFrom(
     id: String,
@@ -41,6 +43,14 @@ private fun detailsFrom(
                 accident = details["accident"] as Boolean,
                 stool = details["stool"]?.let { stool -> stools.entries.first { it.value == stool }.key },
             ).possible()
+        "extra" -> {
+            val foodId = details["foodId"] as String?
+            Treat(
+                name = details["name"] as String,
+                kcal = details.whole("kcal"),
+                food = foodId?.let { TreatFood(it, details.whole("grams")) },
+            )
+        }
         else -> error("Unknown type")
     }
 
@@ -49,6 +59,7 @@ internal fun Event.fields(): Map<String, Any> =
         "type" to
             when (details) {
                 is Toilet -> "toilet"
+                is Treat -> "extra"
             },
         "startedAt" to Timestamp(startedAt),
         "doneBy" to doneBy,
@@ -61,6 +72,7 @@ private fun EventDetails.fields(): Map<String, Any?> =
     when (this) {
         is Toilet ->
             mapOf("pee" to pee, "poop" to poop, "accident" to accident, "stool" to stool?.let(stools::getValue))
+        is Treat -> mapOf("name" to name, "kcal" to kcal, "foodId" to food?.foodId, "grams" to food?.grams)
     }
 
 /** What differs. Null removes a field. */
@@ -70,12 +82,9 @@ internal fun Event.changesTo(after: Event): Map<FieldPath, Any?> {
     return changed + details.changesTo(after.details).mapKeys { (field, _) -> listOf("details", field) }
 }
 
-private fun EventDetails.changesTo(after: EventDetails): Map<String, Any?> =
-    when (this) {
-        is Toilet -> {
-            val old = fields()
-            after.fields().filter { (field, value) -> value != old[field] || isAnsweredAnew(after) }
-        }
-    }
+private fun EventDetails.changesTo(after: EventDetails): Map<String, Any?> {
+    val old = fields()
+    return after.fields().filter { (field, value) -> value != old[field] || isAnsweredAnew(after) }
+}
 
 private val stools = mapOf(Stool.FIRM to "firm", Stool.SOFT to "soft", Stool.LOOSE to "loose")

@@ -41,10 +41,36 @@ data class Toilet(
  */
 fun Toilet.possible() = copy(accident = accident && (pee || poop), stool = stool.takeIf { poop })
 
+/** Something to eat besides the meals. It never changes a meal, and is never when the dog was last fed. */
+data class Treat(
+    val name: String,
+    /** In all of what the dog got. */
+    val kcal: Int,
+    /** Some of the dog's own food. */
+    val food: TreatFood? = null,
+) : EventDetails {
+    init {
+        require(name.isNotBlank() && kcal in TREAT_KCAL) { "Invalid treat: $kcal kcal" }
+    }
+}
+
+data class TreatFood(
+    val foodId: String,
+    val grams: Int,
+) : Serializable {
+    init {
+        require(grams in TREAT_GRAMS) { "Invalid grams: $grams" }
+    }
+}
+
+val TREAT_KCAL = 0..5_000
+val TREAT_GRAMS = 1..1_000
+
 /** What happened is another answer, so the rest of the answer goes with it. */
 fun EventDetails.isAnsweredAnew(after: EventDetails): Boolean =
     when (this) {
         is Toilet -> happened != (after as? Toilet)?.happened
+        is Treat -> this != after
     }
 
 enum class Stool { FIRM, SOFT, LOOSE }
@@ -55,6 +81,7 @@ private fun Event.parts(): List<Any?> = listOf(startedAt, doneBy, note) + detail
 private fun EventDetails.parts(): List<Any?> =
     when (this) {
         is Toilet -> listOf(happened, accident, stool)
+        is Treat -> listOf(this)
     }
 
 /** Leaves out who stored it and when. */
@@ -114,6 +141,7 @@ fun Event.asItCame(
                     val (pee, poop) = came { event -> event.toilet().run { pee to poop } }
                     Toilet(pee, poop, came { it.toilet().accident }, came { it.toilet().stool })
                 }
+                is Treat -> came { it.details }
             },
     )
 }

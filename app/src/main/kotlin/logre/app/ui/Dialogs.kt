@@ -68,11 +68,10 @@ internal fun BottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) = ModalBottomSheet(
     onDismissRequest = onClose,
-    modifier = modifier,
     sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
 ) {
     Column(
-        Modifier
+        modifier
             .verticalScroll(rememberScrollState())
             .padding(horizontal = LogreTheme.spacing.l)
             .padding(bottom = LogreTheme.spacing.l)

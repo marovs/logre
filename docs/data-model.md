@@ -107,7 +107,7 @@ The first food becomes the whole mix in the same write, because there is nothing
 | `amount` | `calculated` with `percent` (−10 is ten percent less), or `pinned` with `dailyKcal` |
 | `foodMix` | `parts`: `foodId`, `percent` of kcal, and `change`? |
 | `mealSlots` | `slots`: `slotId`, `time` (`17:00`), `percent`, and either `usual` (`breakfast`, `lunch`, `dinner`, `supper`) or `name` |
-| `treatShare` | `percent` |
+| `treatShare` | `percent`, 0 to 50 |
 
 A slot keeps its `slotId` when its name, time or share changes, so logs from before the change still belong to it.
 
@@ -164,13 +164,18 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 | `activity` | `kind`: `walk`, `play`, `training`, `other` |
 | `extra` | `name`, `kcal`, and `foodId`? with `grams`? |
 
-So far the app and the rules know `toilet` only. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
+So far the app and the rules know `toilet` and `extra`. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
 
 - **The last trip** is the one with the newest `startedAt`, whoever logged it and whenever. When nothing happened on it, the app also says when something last did. A deleted one doesn't count.
 - **A time that hasn't come** is never the last trip. Up to 5 minutes ahead is taken for the difference between two clocks, and counts as now. After that, Today says that a trip is logged for later, and that what it shows is only the last it knows of. When that time comes, the trip counts as any other: nothing stored tells that the clock of the phone that logged it was ahead.
 - **Two people who log the same trip** make two events, and both stay in the list. The last trip is still right, and one of them can be undone. The app doesn't guess that two are one, because a dog can be out twice in ten minutes.
 - **A correction** writes only what differs. When what happened is changed, all of `details` is written, because an accident and how the stool looked belong to that answer. If somebody else has changed the answer too, *Save anyway* stores all of yours. What still can't be true, such as an accident where nothing happened, is left out when it is read, so every phone shows the same.
 - **An event that was deleted** can be restored for two days from Today.
+
+- **A treat** (`extra`) is anything the dog got besides its meals. `kcal` is what that portion had. For one of the dog's own foods, `foodId` and `grams` come together, the app works out `kcal` from the food as it is then, and `name` is the food's name at that time. A later change of the food changes no treat that is logged already, but the next one gets the new energy, also when it is given again with one tap.
+- **A treat never touches the food.** It isn't a meal, isn't in *Last fed*, and is never given to `planDay`. Two phones therefore show the same grams whether or not they have seen each other's treats. Only `treatShare` makes the meals smaller, by exactly that share of the day's kcal.
+- **What was given is one answer.** A correction of any of the four fields writes all of them, so two corrections never mix a name from one with the energy of the other.
+- **The day a treat counts for** is the household's date of `startedAt`. Today adds up `kcal` for that date and compares with the share in force. While a treat is logged for more than 5 minutes ahead, whatever the date, the sum is only the last known, and Today says which time to check.
 
 ### `bodyChecks/{id}`
 
@@ -232,18 +237,20 @@ Three limits are accepted for v1:
 - On day *d* of a food change, the new food's share is `fromPercent` + (100 − `fromPercent`) × *d* / `days`.
 - A deleted food that the mix still needs gives "not calculated". So does an amount so small that a meal would be 0 g, and anything about the dog that this version of the app can't read.
 - The app asks before it stores an amount more than 30% from the estimate, or a pinned one when there is no estimate to compare with.
+- The app asks before it stores a treat share over 10%, and the answer counts for that very number. It refuses a share or an amount that would leave a meal with 0 g today or tomorrow, which is when new meals begin. Before it is saved, the form shows today's grams and the grams after the change.
 
 Ties go to the newest `createdAt`, then the ID.
 
 **4. When the dog eats less than planned.** `poorAppetite` in `:domain` compares what was eaten with what was planned over the last five days before today. Nothing is stored until a person confirms, and then it is an ordinary `amount`.
-- What was left is measured against all the food planned for that day. A meal that is unlogged, skipped, without a note, without amounts, or with a plan more than 10% from today's kcal counts as eaten.
+- What was left is measured against the food that was planned for that day: the kcal of the day, less what was set aside for treats when the meal was logged. The meal has both stored in `planned`, so a share that is changed later doesn't change what was left. A meal that is unlogged, skipped, without a note, without amounts, or with a plan more than 10% from today's kcal counts as eaten.
 - When less than planned was given, only what stayed in the bowl counts, not what was never served. When more was given, what the dog ate beyond the plan makes up for leftovers of the same meal.
 - A whole day counts as eaten when a meal is logged by several without an answer, was answered as *fed twice*, or can't be read. Leaving it out would make the poor days weigh too much. A day is left out only when nothing usable is logged.
 - A day is poor when at least 10% was left. The app proposes the matching amount after three poor days, if at least 10% was left of all counted days together. 50 of 500 kcal left gives 10% less than now.
-- Only days after the amount, life stage or treat share was last changed, or a food in use was corrected, count. Otherwise the same leftovers would lower the food twice. The food mix is not among them: the advice about the vet must not go away because somebody pauses or plans a food change. Declining saves the same amount again, which starts the count over.
+- Only days after the amount or life stage was last changed, or a food in use was corrected, count. Otherwise the same leftovers would lower the food twice. The food mix and the treat share are not among them: the advice about the vet must not go away because somebody pauses or plans a food change, or sets something aside for treats. They only hold back the suggestion of less food, as below. Declining saves the same amount again, which starts the count over.
 - No smaller amount is offered in the cases below. The app then gives each reason that applies (`NoLessFood`) and says to talk to a vet.
   - More than 30% was left on average on the poor days alone. Days when the dog ate well must not hide that it suddenly leaves half. The size of a suggestion still uses all counted days.
-  - The result would be more than 30% from the estimate, there is no estimate, or a meal would be 0 g.
+  - The result would be more than 30% from the estimate, there is no estimate, or a meal would be 0 g. The kcal in the meals, after what is set aside for treats, must not be more than 30% below the estimate either.
+  - There are fewer than three poor days since the treat share was last saved, or one of the counted days had a meal planned with another share than now.
   - There are fewer than three poor days since the food mix was last saved, also when only the coming days changed.
   - The shares of the foods have changed on one of the last five days before today, or today. That covers a food change, for five full days after the last day the shares changed, also when it was paused or stopped, and shares that somebody changed by hand. Five days is what the comparison looks back on, so all of them are then with the same food. The app doesn't claim that the leftovers come from the change, and the advice about the vet is the same.
   - A weight waits for an answer.
@@ -655,7 +662,7 @@ service cloud.firestore {
           allow update: if active(h) && doseOk(old().entries);
         }
 
-        // In use for toilet, and stricter there: firebase/firestore.rules
+        // In use for toilet and extra, and stricter there: firebase/firestore.rules
         match /events/{id} {
           function eventOk() {
             let t = new().type;

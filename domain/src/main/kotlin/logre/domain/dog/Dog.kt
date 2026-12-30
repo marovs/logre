@@ -45,6 +45,7 @@ data class DogRecord(
     val lifeStage: LifeStage? = inForce.lifeStage
     val foodMix: FoodMix? = settings.newestFoodMix()
     val amount: Amount = inForce.amount
+    val treatShare: TreatShare = inForce.treatShare
 
     /** Null when the adult weight or life stage is missing. Then nothing says which weights to trust. */
     val review: WeightReview? = judge(weights)

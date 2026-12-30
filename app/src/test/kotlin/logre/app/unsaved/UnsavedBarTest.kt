@@ -134,6 +134,18 @@ class UnsavedBarTest {
     private val given = "$dinner, given ${time(LocalTime.of(17, 2))}"
 
     @Test
+    fun aTreatIsNamedWithWhatWasGiven() {
+        val treat = Samples.treat("a", at)
+        val whole = "Chew, 45 kcal, ${text(R.string.name_and_day, day(date), time(LocalTime.of(17, 2)))}"
+        val fields = treat.fields()
+        val details = fields.getValue("details") as Map<*, *>
+        assertSaid(whole, log(new("dog/events/a", fields)))
+        val more = fields + ("details" to details + ("kcal" to 90))
+        val change = changed("dog/events/a", fields, more)
+        assertSaid(text(R.string.log_changed, whole.replace("45", "90")), log(change))
+    }
+
+    @Test
     fun everyKindOfLogIsNamedInWordsAPersonKnows() {
         val fields = entry.fields(now).filterValues { it != null }
         val logged = mapOf("date" to "$date", "slotId" to "c", "entries" to mapOf("ann" to fields))

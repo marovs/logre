@@ -279,6 +279,7 @@ private fun NoLessFood.text() =
         NoLessFood.FAR_ABOVE -> R.string.no_less_far_above
         NoLessFood.AT_THE_LIMIT -> R.string.no_less_limit
         NoLessFood.FOOD_CHANGED_LATELY -> R.string.no_less_food_changed
+        NoLessFood.TREATS_CHANGED_LATELY -> R.string.no_less_treats_changed
     }
 
 /** What somebody has to answer, also when the plan still holds. */

@@ -5,6 +5,8 @@ import logre.app.with
 import logre.domain.event.Event
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
+import logre.domain.event.Treat
+import logre.domain.event.TreatFood
 import logre.domain.event.possible
 import java.time.Instant
 import kotlin.test.Test
@@ -19,7 +21,13 @@ class EventFromFirestoreTest {
         Event("id", at, "bo", Toilet(pee = true, poop = true, stool = Stool.SOFT), at, "bo", note = "By the gate")
     private val stamps = mapOf("updatedBy" to "bo", "updatedAt" to Timestamp(at))
 
-    private fun Event.read() = eventFrom(id, fields() + stamps)
+    /** Firestore gives every whole number back as a Long. */
+    private fun Event.stored(): Map<String, Any?> {
+        val details = fields().getValue("details") as Map<*, *>
+        return fields() + stamps + ("details" to details.mapValues { (it.value as? Int)?.toLong() ?: it.value })
+    }
+
+    private fun Event.read() = eventFrom(id, stored())
 
     private fun Event.corrected(change: Toilet.() -> Toilet) = copy(details = (details as Toilet).change())
 
@@ -109,5 +117,48 @@ class EventFromFirestoreTest {
             val restored = now.with(now.changesTo(now.copy(deletedAt = null)), "ann", at)
             assertEquals(trip.copy(note = "By the door", updatedBy = "ann"), restored)
         }
+    }
+
+    private val given = trip.copy(details = Treat("Dry test", 46, TreatFood("dry", 12)))
+
+    @Test
+    fun `everything in a treat is read back the same, and a treat without a food names none`() {
+        val chew = trip.copy(details = Treat("Chew", 0), deletedAt = at)
+        for (treat in listOf(given, chew)) assertEquals(treat, treat.read())
+        assertEquals(setOf("name", "kcal"), (chew.fields().getValue("details") as Map<*, *>).keys)
+    }
+
+    @Test
+    fun `a treat that this version can't read is no treat`() {
+        val stored = given.stored()
+        val details = stored["details"] as Map<*, *>
+        for (wrong in listOf(
+            details - "kcal",
+            details - "name",
+            details - "grams",
+            details + ("kcal" to 6_000L),
+            details + ("grams" to 0L),
+        )) {
+            assertNull(eventFrom("id", stored + ("details" to wrong)))
+        }
+        assertNotNull(eventFrom("id", stored))
+    }
+
+    @Test
+    fun `a correction of what was given stores all of it, so that two never become a third`() {
+        val whole = setOf("details.name", "details.kcal", "details.foodId", "details.grams")
+        val chew = given.changesTo(given.copy(details = Treat("Chew", 45)))
+        assertEquals(whole, chew.keys.map { it.joinToString(".") }.toSet())
+        assertEquals(
+            setOf("note"),
+            given
+                .changesTo(given.copy(note = "x"))
+                .keys
+                .map { it.joinToString(".") }
+                .toSet(),
+        )
+        val more = given.changesTo(given.copy(details = Treat("Dry test", 91, TreatFood("dry", 24))))
+        val made = listOf(chew + more, more + chew).map { given.with(it, "ann", at).details }
+        assertEquals(listOf<Any>(Treat("Dry test", 91, TreatFood("dry", 24)), Treat("Chew", 45)), made)
     }
 }

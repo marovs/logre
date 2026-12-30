@@ -197,9 +197,15 @@ service cloud.firestore {
               && d.pee is bool && d.poop is bool && d.accident is bool
               && d.get('stool', 'firm') in ['firm', 'soft', 'loose'];
           }
+          function treatOk(d) {
+            return d.keys().hasOnly(['name', 'kcal', 'foodId', 'grams'])
+              && text(d.name, 80) && whole(d.kcal, 0, 5000)
+              && ('foodId' in d) == ('grams' in d)
+              && (!('foodId' in d) || (text(d.foodId, 100) && whole(d.grams, 1, 1000)));
+          }
           function eventOk() {
             return new().keys().hasOnly(['type', 'startedAt', 'doneBy', 'note', 'details'].concat(meta())) && deletedOk()
-              && new().type == 'toilet' && toiletOk(new().details)
+              && ((new().type == 'toilet' && toiletOk(new().details)) || (new().type == 'extra' && treatOk(new().details)))
               && notFuture(new().startedAt) && new().doneBy is string
               && optional('note', text(new().note, 500));
           }

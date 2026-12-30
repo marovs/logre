@@ -33,9 +33,11 @@ import logre.app.food.FoodFields
 import logre.app.food.FoodForm
 import logre.app.food.FoodState
 import logre.app.food.MealsForm
+import logre.app.food.SetAside
 import logre.app.food.SharesForm
 import logre.app.food.StartChangeForm
 import logre.app.food.StopChangeForm
+import logre.app.food.TreatShareForm
 import logre.app.household.HouseholdActions
 import logre.app.household.HouseholdContent
 import logre.app.household.HouseholdState
@@ -74,6 +76,7 @@ import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
+import logre.domain.dog.TreatShare
 import logre.domain.dog.sorted
 import logre.domain.food.BagCheck
 import logre.domain.food.BagReading
@@ -108,7 +111,15 @@ internal class ScreenPicturesTest(
 
     private val formsWithFields
         get() =
-            setOf("food-new", "food-form", "food-shares", "food-meals", "food-amount", "food-amount-waits") +
+            setOf(
+                "food-new",
+                "food-form",
+                "food-shares",
+                "food-meals",
+                "food-amount",
+                "food-amount-waits",
+                "food-treats",
+            ) +
                 setOf("food-change-start", "food-change-days", "food-change-resume") +
                 setOf("food-change-shares", "food-change-over") +
                 setOf("meal-new", "meal-logged", "meal-change", "meal-waits", "adult", "body-new", "body-waits")
@@ -275,6 +286,7 @@ internal class ScreenPicturesTest(
             FoodForm.Kind.SHARES -> SharesForm(form, shown, {}, {}, {})
             FoodForm.Kind.MEALS -> MealsForm(form, shown, {}, {}, {})
             FoodForm.Kind.AMOUNT -> AmountForm(form, shown, {}, {}, {})
+            FoodForm.Kind.TREATS -> TreatShareForm(form, shown, {}, {}, {})
             FoodForm.Kind.START_CHANGE -> StartChangeForm(form, shown, {}, {}, {})
             FoodForm.Kind.CHANGE_DAYS -> ChangeDaysForm(form, shown, {}, {}, {})
             FoodForm.Kind.STOP_CHANGE -> StopChangeForm(form, shown, {}, {}, {})
@@ -300,6 +312,7 @@ internal class ScreenPicturesTest(
     fun theFoodLooksAndWorksAsDecided() {
         val bag = BagReading(gramsPerDay = 90, dogGrams = 3_470, readOn = today)
         val old = ada.foods.last().copy(id = "old", name = "Old test", deleted = true, updatedAt = joined)
+        val treated = ada.with(TreatShare(10))
         val less = ada.with(Amount.Calculated(-10)).let { it.copy(foods = it.foods + old) }
         val given = Samples.given("bo", 60, joined)
         assertLookAndWorkAsDecided(
@@ -321,6 +334,16 @@ internal class ScreenPicturesTest(
                 foodForm("meals", FoodForm.Kind.MEALS),
                 foodForm("amount", FoodForm.Kind.AMOUNT, now = less),
                 foodForm("amount-waits", FoodForm.Kind.AMOUNT, now = null),
+                foodForm("treats", FoodForm.Kind.TREATS, before = treated),
+                food("set-aside", food(treated)),
+                sheet("food-share") {
+                    BarePage {
+                        for (record in listOf(ada, treated)) {
+                            val state = food(record).copy(undoable = record.undoable(today, joined.plusSeconds(60)))
+                            SetAside(state, record, record.plan(today), nothing<FoodActions>())
+                        }
+                    }
+                },
                 mealForm("new", Samples.ready(ada, today)),
                 mealForm("logged", logged(given)),
                 mealForm("change", logged(given), given),

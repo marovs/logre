@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -14,17 +15,23 @@ import logre.app.Phone
 import logre.app.Phones
 import logre.app.Samples
 import logre.app.newSettings
+import logre.app.today.eventsFrom
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodChange
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
 import logre.domain.dog.MealSlots
+import logre.domain.dog.TreatShare
 import logre.domain.dog.Weight
 import logre.domain.dog.answer
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.dog.weightQuestion
+import logre.domain.event.Event
+import logre.domain.event.Treat
+import logre.domain.event.TreatFood
+import logre.domain.event.treatsOf
 import logre.domain.food.ChangeDaysDraft
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
@@ -69,6 +76,7 @@ class TwoPhonesFeedingTest {
         val today: LocalDate = clock.today(session)
         val dogs = phone.dogs(clock)
         val meals = phone.meals(clock)
+        private val events = phone.events(clock)
 
         private fun day() =
             combine(
@@ -97,6 +105,17 @@ class TwoPhonesFeedingTest {
 
         suspend fun give(shown: ShownMeal) =
             meals.log(session, "Test", shown.meal.key, shown.givenAsPlanned(session.uid, clock.instant()))
+
+        suspend fun treat(
+            id: String,
+            details: Treat,
+        ) = events.add(session, "Test", Samples.treat(id, clock.instant(), details, by = session.uid))
+
+        suspend fun treats(until: (List<Event>) -> Boolean): List<Event> =
+            events
+                .observe(session, "Test", session.eventsFrom(today))
+                .mapNotNull { it.value }
+                .first(until)
 
         suspend fun offline() = phone.firestore.disableNetwork().await()
 
@@ -414,6 +433,35 @@ class TwoPhonesFeedingTest {
             val undone = bo.synced { record, _ -> record.weights.none { it.use == false } }.first
             assertEquals(plan.foods, (undone.plan(bo.today) as DayPlan.Calculated).foods)
             assertEquals(ann.session.uid, undone.byWeight(bo).first().by)
+        }
+
+    @Test
+    fun aTreatLoggedOfflineGivesTheSameGramsOnBothPhonesWhenTheyMeet() =
+        test { ann, bo ->
+            val before = ann.fed().plan(ann.today) as DayPlan.Calculated
+            bo.fed()
+            ann.offline()
+            val own = Treat("Dry test", 46, TreatFood("dry", 12))
+            val logged = async { ann.treat("anns", own) }
+            ann.treats { it.size == 1 }
+            assertEquals(before, ann.seen { record, _ -> record.foods.size == 2 }.first.plan(ann.today))
+            bo.dogs.addSetting(bo.session, "Test", TreatShare(10))
+            bo.treat("bos", Treat("Chew", 45))
+            ann.online()
+            logged.await()
+
+            val seen =
+                listOf(ann, bo).map { side ->
+                    val plan = side.synced { record, _ -> record.treatShare == TreatShare(10) }.first.plan(side.today)
+                    val treats = side.treats { it.size == 2 }
+                    plan as DayPlan.Calculated to treats.treatsOf(side.today, side.session.timeZone, plan)
+                }
+            val (plan, treats) = seen[0]
+            assertEquals(plan.meals, seen[1].first.meals)
+            assertEquals(treats, seen[1].second)
+            assertEquals(91, treats.kcal)
+            assertEquals(before.dailyKcal, plan.dailyKcal, 1e-9)
+            for ((old, new) in before.foods.zip(plan.foods)) assertEquals(old.grams * 0.9, new.grams.toDouble(), 1.0)
         }
 
     @Test
