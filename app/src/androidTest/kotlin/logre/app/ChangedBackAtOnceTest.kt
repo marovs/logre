@@ -38,6 +38,7 @@ import logre.domain.dog.kilosText
 import logre.domain.dog.toDraft
 import logre.domain.event.Event
 import logre.domain.event.toDraft
+import logre.domain.event.toSpanDraft
 import logre.domain.food.AmountDraft
 import logre.domain.food.AmountKind
 import logre.domain.food.ChangeDaysDraft
@@ -95,6 +96,7 @@ class ChangedBackAtOnceTest {
             val puppy = Samples.puppy(clock.today(session), session.timeZone)
             phone.store(session, puppy.copy(foods = puppy.foods + Samples.wet.copy(id = "third", name = "Third test")))
             phone.events(clock).add(session, "Test", Samples.trip("trip", clock.now.minusSeconds(60)))
+            phone.events(clock).add(session, "Test", Samples.nap("nap", clock.now.minusSeconds(60)))
             phone.bodyChecks(clock).add(session, "Test", BodyCheck("check", 5, clock.now, createdAt = clock.now))
         }
         onMain {
@@ -459,6 +461,26 @@ class ChangedBackAtOnceTest {
             { shown -> shown.events.first { it.id == "trip" }.note },
             { note(it, "Rain") },
             { note(it, "") },
+        )
+    }
+
+    @Test
+    fun theEndOfANap() {
+        fun nap(shown: Shown) = shown.events.first { it.id == "nap" }
+        assertTakenBack(
+            { todayPage.first { !it.sent } },
+            { nap(it).endedAt != null },
+            { shown ->
+                today.naps.open("Test")
+                today.naps.end(nap(shown))
+                assertEquals(null, today.naps.form.value)
+            },
+            { shown ->
+                today.naps.correct("Test", nap(shown))
+                val form = checkNotNull(today.naps.form.value)
+                today.naps.save(form.event.toSpanDraft(null).copy(hasEnd = false))
+                assertEquals(null, today.naps.form.value)
+            },
         )
     }
 

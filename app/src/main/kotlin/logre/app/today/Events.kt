@@ -11,13 +11,19 @@ import logre.app.ui.savedValue
 import logre.domain.dog.Versioned
 import logre.domain.event.Event
 import logre.domain.event.EventToLog
+import logre.domain.event.LastExercise
 import logre.domain.event.LastTrip
+import logre.domain.event.SleepNow
 import logre.domain.event.Stool
 import logre.domain.event.ahead
 import logre.domain.event.comparedWith
+import logre.domain.event.exercises
+import logre.domain.event.lastExercise
 import logre.domain.event.lastTrip
+import logre.domain.event.naps
 import logre.domain.event.recent
 import logre.domain.event.saysTheSameAs
+import logre.domain.event.sleepNow
 import logre.domain.event.treats
 import logre.domain.event.trips
 import java.io.Serializable
@@ -37,9 +43,13 @@ data class ShownEvents(
     /** Newest first, with those that can still be restored. */
     val trips: List<Event> = emptyList(),
     val treats: List<Event> = emptyList(),
+    val naps: List<Event> = emptyList(),
+    val exercises: List<Event> = emptyList(),
     val lastTrip: LastTrip = LastTrip(),
     /** Logged for a time that hasn't come. It may have been given already, by somebody whose clock is ahead. */
     val treatAhead: Event? = null,
+    val sleep: SleepNow = SleepNow(),
+    val lastExercise: LastExercise = LastExercise(),
     /** Without it, [stored] is only what was on the screen before. */
     val isRead: Boolean = true,
     val incomplete: Boolean = false,
@@ -65,6 +75,10 @@ internal fun ShownEvents.at(now: Instant) =
         treats = stored.treats().recent(now),
         lastTrip = stored.trips().lastTrip(now),
         treatAhead = stored.treats().ahead(now),
+        naps = stored.naps().recent(now),
+        exercises = stored.exercises().recent(now),
+        sleep = stored.sleepNow(now),
+        lastExercise = stored.lastExercise(now),
     )
 
 /** The sheet, and the page for what isn't in it. */
@@ -150,7 +164,8 @@ abstract class Events(
         val day = ready().day(dogId) ?: return
         val session = ready()?.session ?: return
         val shown = day.eventWith(event.id) ?: event
-        val correction = EventToLog(event.id, shown, shown.startedAt, session.uid, session.timeZone)
+        val end = shown.endedAt ?: clock.instant()
+        val correction = EventToLog(event.id, shown, shown.startedAt, session.uid, session.timeZone, end)
         opened.value =
             EventForm(session, dogId, day.record.dog.name, correction, under = day.events.under, isPage = true)
     }
@@ -161,6 +176,18 @@ abstract class Events(
     ) {
         val day = ready().day(form.dogId) ?: return
         if (!form.isStoredIn(day)) store { events.add(form.session, form.dogId, event) }
+        close()
+    }
+
+    /** From the sheet, so that nothing is typed. What it is changed from is as it is now. */
+    protected fun change(
+        event: Event,
+        changed: Event.() -> Event?,
+    ) {
+        val form = opened.value ?: return
+        val now = ready().day(form.dogId).eventWith(event.id) ?: return
+        val after = now.changed() ?: return
+        store { events.correct(form.session, form.dogId, now, after) }
         close()
     }
 

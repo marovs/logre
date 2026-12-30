@@ -85,6 +85,8 @@ class TodayContentTest {
         object : TodayActions {
             override val trips = recordingActions { record(it) }.trips
             override val treats = recordingActions { record(it) }.treats
+            override val naps = recordingActions { record(it) }.naps
+            override val exercises = recordingActions { record(it) }.exercises
 
             override fun tryAgain() = record("again")
 

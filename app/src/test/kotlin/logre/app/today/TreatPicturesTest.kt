@@ -88,7 +88,9 @@ internal class TreatPicturesTest(
         state: TodayPage,
     ) = PartSheet("treat-$id", id) {
         Column(Modifier.padding(LogreTheme.spacing.l), Arrangement.spacedBy(LogreTheme.spacing.m)) {
-            EventList(state, checkNotNull(state.shown), actions)
+            val shown = checkNotNull(state.shown)
+            TripLog(state, shown, actions)
+            TreatLog(state, shown, actions)
         }
     }
 

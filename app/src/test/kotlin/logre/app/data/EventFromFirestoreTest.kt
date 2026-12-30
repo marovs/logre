@@ -3,6 +3,9 @@ package logre.app.data
 import com.google.firebase.Timestamp
 import logre.app.with
 import logre.domain.event.Event
+import logre.domain.event.Exercise
+import logre.domain.event.ExerciseKind
+import logre.domain.event.Sleep
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
 import logre.domain.event.Treat
@@ -117,6 +120,33 @@ class EventFromFirestoreTest {
             val restored = now.with(now.changesTo(now.copy(deletedAt = null)), "ann", at)
             assertEquals(trip.copy(note = "By the door", updatedBy = "ann"), restored)
         }
+    }
+
+    private val nap = Event("id", at, "bo", Sleep, at, "bo")
+
+    @Test
+    fun `everything in a nap and an activity is read back the same`() {
+        val over = nap.copy(endedAt = at.plusSeconds(60), note = "Sofa")
+        for (event in listOf(nap, over) + ExerciseKind.entries.map { over.copy(details = Exercise(it)) }) {
+            assertEquals(event, event.read())
+        }
+        assertTrue("endedAt" !in nap.fields())
+        assertEquals(emptyMap<String, Any>(), nap.fields()["details"])
+        assertNull(eventFrom("id", over.stored() + ("type" to "activity")))
+    }
+
+    @Test
+    fun `to end a nap stores only the end, so that a correction by somebody else survives`() {
+        val ended = nap.changesTo(nap.copy(endedAt = at.plusSeconds(60)))
+        assertEquals(setOf(listOf("endedAt")), ended.keys)
+        val started = nap.changesTo(nap.copy(startedAt = at.minusSeconds(60)))
+        for (all in listOf(ended + started, started + ended)) {
+            val now = nap.with(all, "ann", at)
+            assertEquals(at.minusSeconds(60) to at.plusSeconds(60), now.startedAt to now.endedAt)
+        }
+        val over = nap.copy(endedAt = at)
+        assertEquals(mapOf(listOf("endedAt") to null), over.changesTo(nap))
+        assertNull(over.with(over.changesTo(nap), "ann", at).endedAt)
     }
 
     private val given = trip.copy(details = Treat("Dry test", 46, TreatFood("dry", 12)))

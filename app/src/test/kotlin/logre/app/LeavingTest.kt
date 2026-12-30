@@ -86,6 +86,8 @@ internal class LeavingTest(
         AMOUNT(R.string.percent, "10", "20"),
         TREATS(R.string.percent, "0", "5"),
         TREAT(R.string.name, "", "New", news = null),
+        NAP(R.string.note, "", "New", news = null),
+        ACTIVITY(R.string.note, "", "New", news = null),
         NEW_MEAL(R.string.grams_of_food, "", "21", R.string.already_logged, of = "Wet test"),
         MEAL(R.string.grams_of_food, "20", "21", of = "Dry test"),
         ADULT(R.string.target_weight, "8", "8.5"),
@@ -219,6 +221,14 @@ internal class LeavingTest(
             Place.AMOUNT -> food.open("Ada", FoodForm.Kind.AMOUNT)
             Place.TREATS -> food.open("Ada", FoodForm.Kind.TREATS)
             Place.TREAT -> day.treats.open("Ada")
+            Place.NAP -> {
+                day.naps.open("Ada")
+                day.naps.openPage()
+            }
+            Place.ACTIVITY -> {
+                day.exercises.open("Ada")
+                day.exercises.openPage()
+            }
             Place.START_CHANGE -> food.open("Ada", FoodForm.Kind.START_CHANGE)
             Place.CHANGE_DAYS -> food.open("Ada", FoodForm.Kind.CHANGE_DAYS)
             Place.NEW_MEAL -> {

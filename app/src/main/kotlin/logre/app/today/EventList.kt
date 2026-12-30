@@ -1,5 +1,6 @@
 package logre.app.today
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,19 +28,59 @@ import logre.app.ui.ignoresTapsForOthers
 import logre.domain.event.Event
 import logre.domain.event.toShowFirst
 
-/** The buttons that log trips and treats, each with the last ones. Under the meals, so that nothing here moves them. */
+/** What happens besides meals: a button for each kind, with the last ones. Under the meals, which it never moves. */
 @Composable
 internal fun EventList(
     state: TodayPage,
     shown: ShownDay,
     actions: TodayActions,
 ) {
-    val dogId = shown.record.dog.id
+    TripLog(state, shown, actions)
+    SleepLog(state, shown, actions)
+    ExerciseLog(state, shown, actions)
+    TreatLog(state, shown, actions)
+}
+
+@Composable
+internal fun TripLog(
+    state: TodayPage,
+    shown: ShownDay,
+    actions: TodayActions,
+) = Log(R.string.toilet, tripStatus(state, shown), state, shown, shown.events.trips, actions.trips)
+
+@Composable
+internal fun SleepLog(
+    state: TodayPage,
+    shown: ShownDay,
+    actions: TodayActions,
+) = Log(R.string.sleep, sleepStatus(state, shown), state, shown, shown.events.naps, actions.naps)
+
+@Composable
+internal fun ExerciseLog(
+    state: TodayPage,
+    shown: ShownDay,
+    actions: TodayActions,
+) = Log(R.string.activity, exerciseStatus(state, shown), state, shown, shown.events.exercises, actions.exercises)
+
+@Composable
+internal fun TreatLog(
+    state: TodayPage,
+    shown: ShownDay,
+    actions: TodayActions,
+) = Log(R.string.treats, treatStatus(state, shown), state, shown, shown.events.treats, actions.treats)
+
+@Composable
+private fun Log(
+    @StringRes name: Int,
+    status: String,
+    state: TodayPage,
+    shown: ShownDay,
+    events: List<Event>,
+    actions: EventActions,
+) {
     val modifier = Modifier.fillMaxWidth().ignoresTapsForOthers()
-    QuickButton(stringResource(R.string.toilet), tripStatus(state, shown), { actions.trips.open(dogId) }, modifier)
-    EventRows(state, shown, shown.events.trips, actions.trips)
-    QuickButton(stringResource(R.string.treats), treatStatus(state, shown), { actions.treats.open(dogId) }, modifier)
-    EventRows(state, shown, shown.events.treats, actions.treats)
+    QuickButton(stringResource(name), status, { actions.open(shown.record.dog.id) }, modifier)
+    EventRows(state, shown, events, actions)
 }
 
 @Composable

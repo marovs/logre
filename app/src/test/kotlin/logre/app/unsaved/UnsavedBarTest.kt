@@ -150,6 +150,31 @@ class UnsavedBarTest {
     }
 
     @Test
+    fun aNapAndAnActivityAreNamedWithHowLongTheyLasted() {
+        val day = text(R.string.name_and_day, day(date), time(LocalTime.of(17, 2)))
+        val nap = Samples.nap("a", at)
+        val open = "Nap, not ended, $day"
+        assertSaid(open, log(new("dog/events/a", nap.fields())))
+        val over = "Nap, ${text(R.string.length_hours_and_minutes, 1, 5)}, $day"
+        val ended = nap.copy(endedAt = at.plusSeconds(65 * 60))
+        val end = changed("dog/events/a", nap.fields(), ended.fields())
+        assertSaid(text(R.string.log_changed, over), log(end))
+        assertSaid(
+            text(R.string.log_changed, open),
+            log(
+                changed(
+                    "dog/events/a",
+                    ended.fields(),
+                    nap.fields() + ("endedAt" to null),
+                ),
+            ),
+        )
+        val undone = changed("dog/events/a", nap.fields(), nap.copy(deletedAt = at).fields())
+        assertSaid(text(R.string.undone_change, open), log(undone))
+        assertSaid("Walk, $day", log(new("dog/events/b", Samples.walk("b", at).fields())))
+    }
+
+    @Test
     fun everyKindOfLogIsNamedInWordsAPersonKnows() {
         val fields = entry.fields(now).filterValues { it != null }
         val logged = mapOf("date" to "$date", "slotId" to "c", "entries" to mapOf("ann" to fields))

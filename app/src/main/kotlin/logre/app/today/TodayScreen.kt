@@ -82,18 +82,10 @@ fun TodayScreen(
     val meal = viewModel.mealForm.collectAsStateWithLifecycle().value
     val adult = viewModel.adultForm.collectAsStateWithLifecycle().value
     val ready = state.ready
-    val open =
-        viewModel.trips.form
-            .collectAsStateWithLifecycle()
-            .value
-    val trip = open?.takeUnless { it.isStoredIn(ready.day(it.dogId)) }
-    if (open != null && trip == null) ClosesWhenStored(open, viewModel.trips)
-    val openTreat =
-        viewModel.treats.form
-            .collectAsStateWithLifecycle()
-            .value
-    val treat = openTreat?.takeUnless { it.isStoredIn(ready.day(it.dogId)) }
-    if (openTreat != null && treat == null) ClosesWhenStored(openTreat, viewModel.treats)
+    val trip = opened(viewModel.trips, ready)
+    val treat = opened(viewModel.treats, ready)
+    val nap = opened(viewModel.naps, ready)
+    val exercise = opened(viewModel.exercises, ready)
     when {
         state is PageState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin)
         meal != null -> key(meal.id) { MealFormScreen(meal, ready, viewModel) }
@@ -111,8 +103,25 @@ fun TodayScreen(
             key(trip.event.id) { TripFormScreen(trip, ready, viewModel.trips, viewModel::tryAgain) }
         treat?.isPage == true ->
             key(treat.event.id) { TreatFormScreen(treat, ready, viewModel.treats, viewModel::tryAgain) }
-        else -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin, question, trip, treat)
+        nap?.isPage == true ->
+            key(nap.event.id) { NapFormScreen(nap, ready, viewModel.naps, viewModel::tryAgain) }
+        exercise?.isPage == true ->
+            key(exercise.event.id) { ExerciseFormScreen(exercise, ready, viewModel.exercises, viewModel::tryAgain) }
+        else ->
+            TodayContent(state, refused, viewModel, onDogs, onFood, onJoin, question, trip, treat, nap, exercise)
     }
+}
+
+/** Null also for one that was already saved when the app was ended. */
+@Composable
+private fun opened(
+    events: Events,
+    ready: TodayPage?,
+): EventForm? {
+    val open = events.form.collectAsStateWithLifecycle().value ?: return null
+    if (!open.isStoredIn(ready.day(open.dogId))) return open
+    ClosesWhenStored(open, events)
+    return null
 }
 
 @Composable
@@ -126,11 +135,15 @@ fun TodayContent(
     question: DayQuestion? = null,
     trip: EventForm? = null,
     treat: EventForm? = null,
+    nap: EventForm? = null,
+    exercise: EventForm? = null,
 ) {
     val ready = state.ready
     val shown = ready?.shown
     if (trip != null && trip.dogId == shown?.record?.dog?.id) TripSheet(trip, actions.trips)
     if (treat != null && treat.dogId == shown?.record?.dog?.id) TreatSheet(treat, shown, actions.treats)
+    if (nap != null && nap.dogId == shown?.record?.dog?.id) NapSheet(nap, ready, shown, actions.naps)
+    if (exercise != null && exercise.dogId == shown?.record?.dog?.id) ExerciseSheet(exercise, actions.exercises)
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
     val isOld = ready?.contact is Contact.NotUpToDate
     val page = rememberPageScroll(warnsAtOnce = isOld)

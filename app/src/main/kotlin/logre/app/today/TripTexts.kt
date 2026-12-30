@@ -4,9 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.ui.onDay
-import logre.domain.contact.Contact
 import logre.domain.event.Event
-import logre.domain.event.TimedTrip
+import logre.domain.event.TimedEvent
 
 private const val HOUR = 60
 private const val DAY = 24 * HOUR
@@ -21,42 +20,34 @@ internal fun tripStatus(
     state: TodayPage,
     shown: ShownDay,
 ): String {
-    val trips = shown.events
-    val (last, withResult, ahead) = trips.lastTrip
-    val isCertain = state.current && trips.isRead && !trips.incomplete && ahead == null
-    val known =
-        when {
-            last != null -> {
-                val ago = agoAndWhat(state, shown, last)
-                val before = withResult?.let { agoAndWhat(state, shown, it) }
-                val text = if (before == null) ago else stringResource(R.string.trip_and_before, ago, before)
-                if (isCertain) text.asStart() else stringResource(R.string.trip_known, text)
-            }
-            !trips.isRead -> stringResource(if (trips.incomplete) R.string.trips_refused else R.string.trips_not_read)
-            else -> stringResource(if (isCertain) R.string.no_trips else R.string.no_trips_known)
-        }
-    val warning =
-        when {
-            ahead != null -> stringResource(R.string.trip_ahead, onDay(state, shown, ahead))
-            trips.incomplete && trips.isRead -> stringResource(R.string.event_unreadable)
-            state.contact is Contact.NotUpToDate -> stringResource(R.string.others_may_have_been_out)
-            else -> null
-        }
-    return if (warning == null) known else "$known. $warning"
+    val (last, withResult, ahead) = shown.events.lastTrip
+    val before = withResult?.let { agoAndWhat(state, shown, it) }
+    val ago = last?.let { agoAndWhat(state, shown, it) }
+    val text = if (ago == null || before == null) ago else stringResource(R.string.trip_and_before, ago, before)
+    return asKnown(state, shown, text, ahead?.startedAt, tripWords)
 }
 
+private val tripWords =
+    KnownWords(
+        R.string.trips_refused,
+        R.string.trips_not_read,
+        R.string.trip_ahead,
+        R.string.others_may_have_been_out,
+        none = R.string.no_trips to R.string.no_trips_known,
+    )
+
 @Composable
-private fun agoAndWhat(
+internal fun agoAndWhat(
     state: TodayPage,
     shown: ShownDay,
-    trip: TimedTrip,
+    trip: TimedEvent,
 ): String {
     val minutes = trip.minutesAgo.toInt()
     val ago =
         when {
             minutes < 1 -> stringResource(R.string.trip_now)
             minutes < HOUR -> stringResource(R.string.trip_minutes_ago, minutes)
-            minutes >= DAY -> onDay(state, shown, trip.event)
+            minutes >= DAY -> onDay(trip.event.lastMoment, shown.date, state.session.timeZone)
             minutes % HOUR == 0 -> stringResource(R.string.trip_hours_ago, minutes / HOUR)
             else -> stringResource(R.string.trip_hours_and_minutes_ago, minutes / HOUR, minutes % HOUR)
         }

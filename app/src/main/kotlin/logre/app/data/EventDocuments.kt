@@ -3,6 +3,9 @@ package logre.app.data
 import com.google.firebase.Timestamp
 import logre.domain.event.Event
 import logre.domain.event.EventDetails
+import logre.domain.event.Exercise
+import logre.domain.event.ExerciseKind
+import logre.domain.event.Sleep
 import logre.domain.event.Stool
 import logre.domain.event.Toilet
 import logre.domain.event.Treat
@@ -12,7 +15,7 @@ import logre.domain.event.possible
 import logre.domain.unsaved.FieldPath
 
 /** The events this version of the app uses. */
-internal val readTypes = setOf("toilet", "extra")
+internal val readTypes = setOf("toilet", "extra", "sleep", "activity")
 
 internal fun eventFrom(
     id: String,
@@ -28,6 +31,7 @@ internal fun eventFrom(
             updatedBy = stored["updatedBy"] as String?,
             note = stored["note"] as String?,
             deletedAt = (stored["deletedAt"] as Timestamp?)?.toInstant(),
+            endedAt = (stored["endedAt"] as Timestamp?)?.toInstant(),
         )
     }
 
@@ -51,6 +55,8 @@ private fun detailsFrom(
                 food = foodId?.let { TreatFood(it, details.whole("grams")) },
             )
         }
+        "sleep" -> Sleep
+        "activity" -> Exercise(exerciseKinds.entries.first { it.value == details["kind"] }.key)
         else -> error("Unknown type")
     }
 
@@ -60,8 +66,11 @@ internal fun Event.fields(): Map<String, Any> =
             when (details) {
                 is Toilet -> "toilet"
                 is Treat -> "extra"
+                is Sleep -> "sleep"
+                is Exercise -> "activity"
             },
         "startedAt" to Timestamp(startedAt),
+        endedAt?.let { "endedAt" to Timestamp(it) },
         "doneBy" to doneBy,
         note?.let { "note" to it },
         "details" to details.fields().filterValues { it != null },
@@ -73,6 +82,8 @@ private fun EventDetails.fields(): Map<String, Any?> =
         is Toilet ->
             mapOf("pee" to pee, "poop" to poop, "accident" to accident, "stool" to stool?.let(stools::getValue))
         is Treat -> mapOf("name" to name, "kcal" to kcal, "foodId" to food?.foodId, "grams" to food?.grams)
+        is Sleep -> emptyMap()
+        is Exercise -> mapOf("kind" to exerciseKinds.getValue(kind))
     }
 
 /** What differs. Null removes a field. */
@@ -88,3 +99,11 @@ private fun EventDetails.changesTo(after: EventDetails): Map<String, Any?> {
 }
 
 private val stools = mapOf(Stool.FIRM to "firm", Stool.SOFT to "soft", Stool.LOOSE to "loose")
+
+private val exerciseKinds =
+    mapOf(
+        ExerciseKind.WALK to "walk",
+        ExerciseKind.PLAY to "play",
+        ExerciseKind.TRAINING to "training",
+        ExerciseKind.OTHER to "other",
+    )

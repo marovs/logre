@@ -16,9 +16,12 @@ import logre.app.ui.described
 import logre.app.ui.eaten
 import logre.app.ui.kilos
 import logre.app.ui.mealName
+import logre.app.ui.spanText
 import logre.app.ui.time
 import logre.app.ui.toiletText
 import logre.app.ui.treatText
+import logre.domain.event.Exercise
+import logre.domain.event.Sleep
 import logre.domain.event.Toilet
 import logre.domain.event.Treat
 import logre.domain.meal.MealEntry
@@ -111,6 +114,7 @@ private fun event(
         when (val details = event.details) {
             is Toilet -> toiletText(details)
             is Treat -> treatText(details)
+            is Sleep, is Exercise -> spanText(event)
         }
     val at = event.startedAt.atZone(log.householdZone)
     val text = listOf(what, stringResource(R.string.name_and_day, day(at.toLocalDate()), time(at.toLocalTime())))

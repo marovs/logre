@@ -5,6 +5,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import logre.app.data.FirestoreDogRepository
 import logre.app.data.NotedWrites
 import logre.app.data.Session
+import logre.app.today.ExerciseActions
+import logre.app.today.NapActions
 import logre.app.today.ShownDay
 import logre.app.today.TodayActions
 import logre.app.today.TodayPage
@@ -27,7 +29,11 @@ import logre.domain.dog.Sex
 import logre.domain.dog.UsualMeal
 import logre.domain.dog.Weight
 import logre.domain.event.Event
+import logre.domain.event.EventDetails
+import logre.domain.event.Exercise
+import logre.domain.event.ExerciseKind
 import logre.domain.event.Happened
+import logre.domain.event.Sleep
 import logre.domain.event.Toilet
 import logre.domain.event.Treat
 import logre.domain.food.Food
@@ -116,6 +122,26 @@ object Samples {
         deletedAt: Instant? = null,
     ) = Event(id, startedAt, by, details, deletedAt ?: startedAt, by, note, deletedAt)
 
+    /** Without an end the dog still sleeps. */
+    fun nap(
+        id: String,
+        startedAt: Instant,
+        endedAt: Instant? = null,
+        by: String = "ann",
+        note: String? = null,
+        deletedAt: Instant? = null,
+        details: EventDetails = Sleep,
+    ) = Event(id, startedAt, by, details, deletedAt ?: startedAt, by, note, deletedAt, endedAt)
+
+    fun walk(
+        id: String,
+        startedAt: Instant,
+        endedAt: Instant? = null,
+        by: String = "ann",
+        kind: ExerciseKind = ExerciseKind.WALK,
+        note: String? = null,
+    ) = nap(id, startedAt, endedAt, by, note, details = Exercise(kind))
+
     fun trip(
         id: String,
         startedAt: Instant,
@@ -159,11 +185,14 @@ fun SavedStateHandle.writtenAndRead(): SavedStateHandle {
     return SavedStateHandle(keys().associateWith { copy(get(it)) })
 }
 
-/** Tells what was asked for, and of which meal, trip or treat, such as "given b". */
+/** Tells what was asked for, and of which meal or event, such as "given b". */
 fun recordingActions(onCall: (String) -> Unit): TodayActions {
     val trips = recording<TripActions>(onCall)
     val treats = recording<TreatActions>(onCall)
-    return recording<TodayActions>(onCall, mapOf("getTrips" to trips, "getTreats" to treats))
+    val naps = recording<NapActions>(onCall)
+    val exercises = recording<ExerciseActions>(onCall)
+    val known = mapOf("getTrips" to trips, "getTreats" to treats, "getNaps" to naps, "getExercises" to exercises)
+    return recording<TodayActions>(onCall, known)
 }
 
 private inline fun <reified T> recording(
@@ -183,6 +212,7 @@ private inline fun <reified T> recording(
                         is Event -> it.id
                         is Happened -> it.name
                         is Treat -> it.name
+                        is ExerciseKind -> it.name
                         else -> null
                     }
                 }

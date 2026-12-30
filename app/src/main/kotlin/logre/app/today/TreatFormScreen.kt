@@ -1,6 +1,5 @@
 package logre.app.today
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,13 +14,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import logre.app.R
 import logre.app.ui.BottomSheet
 import logre.app.ui.ButtonKind
-import logre.app.ui.CannotSaveYet
 import logre.app.ui.Choice
 import logre.app.ui.Field
-import logre.app.ui.Form
 import logre.app.ui.FormMistake
 import logre.app.ui.LogreButton
-import logre.app.ui.MayStopSaving
 import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.TimeField
@@ -35,7 +31,6 @@ import logre.domain.event.Treat
 import logre.domain.event.TreatField
 import logre.domain.event.check
 import logre.domain.event.problems
-import logre.domain.event.saysTheSameAs
 import logre.domain.event.toTreatDraft
 import logre.domain.event.treat
 import logre.domain.event.treatsToRepeat
@@ -77,8 +72,6 @@ internal fun TreatFormScreen(
     var isChecked by rememberSaveable { mutableStateOf(false) }
     val problems = event.problems(draft, foods, actions.now())
     val shown = problems.takeIf { isChecked }.orEmpty()
-    val day = state.dayFor(form)
-    val today = day?.date ?: actions.now().atZone(event.householdZone).toLocalDate()
 
     @Composable
     fun problem(
@@ -86,30 +79,20 @@ internal fun TreatFormScreen(
         text: Int,
     ) = if (field in shown) stringResource(text) else null
 
-    val now = event.before?.let { day.eventWith(it.id) }
-    val isOther = now != null && event.before?.let(now::saysTheSameAs) == false
-    val news: @Composable ColumnScope.() -> Unit = {
-        if (state != null && day != null && now != null && isOther) {
-            val corrected = event.check(draft, foods, actions.now())
-            EventNews(form, state, day, now, corrected, R.string.treat_stays_undone)
-        }
-    }
-    val obstacle: @Composable ColumnScope.() -> Unit = { CannotSaveYet(onTryAgain) }
-    Form(
-        stringResource(if (event.before == null) R.string.treats_for else R.string.change_treat_for, form.dogName),
-        actions::close,
-        save = stringResource(if (form.isWarned) R.string.save_anyway else R.string.save),
+    EventPage(
+        form,
+        state,
+        EventWords(R.string.treats_for, R.string.change_treat_for, R.string.treat_stays_undone),
+        typed,
+        corrected = { event.check(draft, foods, actions.now()) },
         onSave = {
             isChecked = true
             actions.save(draft)
         },
-        decidesSave = Triple(form, now, foods),
-        isChanged = typed::isChanged,
-        obstacle = obstacle.takeIf { day == null },
-        question = { Modifier.ignoresTapsForOthers(now) },
-        meanwhile = news,
-    ) {
-        if (isOther) MayStopSaving(form.isWarned && problems.isEmpty()) { news() }
+        actions,
+        onTryAgain,
+        decidesSave = foods,
+    ) { today ->
         Choice(
             stringResource(R.string.treat_what),
             event.choices(foods) + (null to stringResource(R.string.something_else)),

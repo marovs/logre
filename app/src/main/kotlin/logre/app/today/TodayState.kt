@@ -150,6 +150,8 @@ data class TodayPage(
 interface TodayActions {
     val trips: TripActions
     val treats: TreatActions
+    val naps: NapActions
+    val exercises: ExerciseActions
 
     fun tryAgain()
 
