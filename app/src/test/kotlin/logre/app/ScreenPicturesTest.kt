@@ -43,6 +43,7 @@ import logre.app.household.HouseholdContent
 import logre.app.household.HouseholdState
 import logre.app.household.Removal
 import logre.app.start.ChooseScreen
+import logre.app.start.DamagedScreen
 import logre.app.start.FoundScreen
 import logre.app.start.JoinScreen
 import logre.app.start.JoinedScreen
@@ -501,6 +502,10 @@ internal class ScreenPicturesTest(
                 sheet("start-found") { FoundScreen("Ann", R.string.cannot_start_problem, false, {}, {}) },
                 sheet("start-join") { JoinScreen("Bo", R.string.join_wrong_code, false, { _, _ -> }, {}) },
                 sheet("start-joined") { JoinedScreen {} },
+                sheet("start-damaged") { DamagedScreen(hasCopy = true, null, isWorking = false) {} },
+                sheet("start-damaged-alone") {
+                    DamagedScreen(hasCopy = false, R.string.no_storage_problem, isWorking = false) {}
+                },
                 sheet("start-loading") { StartLoading(lasts = true) },
                 household("people", household),
                 household("invite", household.copy(invite = invite)),

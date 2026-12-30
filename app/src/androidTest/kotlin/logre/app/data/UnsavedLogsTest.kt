@@ -1,6 +1,7 @@
 package logre.app.data
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -404,6 +405,45 @@ class UnsavedLogsTest {
             back.phone.writes.tryAgain(lost.log.id)
             back.until { it.logs.isEmpty() }
             assertEquals(1, ann.meal { it.status is MealStatus.Logged }.entries.size)
+        }
+
+    @Test
+    fun aPhoneThatForgotItsHouseholdSendsWhatItHadAndGetsInAgainWithoutSpendingTheInvite() =
+        test { ann, bo ->
+            val joined = bo.sessions(newSettings()).join(ann.members().invite(ann.session).code, "Bo")
+            bo.readDogs()
+            bo.offline()
+            coroutineScope {
+                val left = async { runCatching { bo.give() } }
+                bo.cachedMeal { it.status is MealStatus.Logged }
+                left.cancel()
+            }
+            val again = bo.restarted()
+            val file = newFile("preferences_pb").apply { writeText("not a file of settings") }
+            val settings = CopiedSettings(newSettings()) { PreferenceDataStoreFactory.create(it) { file } }
+            val phone = again.phone
+            val sessions =
+                FirestoreSessions(phone.auth, phone.firestore, settings, clock, settings::repair) {
+                    phone.writes.isRemoved(it)
+                }
+            val error = runCatching { sessions.open() }.exceptionOrNull()
+            assertFalse(checkNotNull((error as StorageException).damage).hasCopy)
+
+            sessions.repair()
+            assertEquals(1, again.logs().size)
+            assertTrue(phone.writes.confirm())
+            assertTrue(again.logs().isEmpty())
+            assertEquals(1, ann.meal { it.status is MealStatus.Logged }.entries.size)
+
+            val code = ann.members().invite(ann.session).code
+            assertEquals(joined, sessions.join(code, "Bo"))
+            val invite = ann.phone.firestore.document("invites/${code.secret}")
+            val usedBy =
+                ann.phone.firestore
+                    .runTransaction { it.get(invite) }
+                    .await()
+                    .getString("usedBy")
+            assertNull(usedBy)
         }
 
     @Test
