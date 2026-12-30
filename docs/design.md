@@ -32,7 +32,7 @@ Three parts now: **Today**, **the dog** (its name, or *Dogs* when there are seve
 
 | Part | Holds |
 |---|---|
-| **Today** | The meals, the form for one meal, how much was eaten, *Why this much?*, messages, earlier meals. Later toilet (#8), treats (#11) and sleep and activity (#12) |
+| **Today** | The meals, the form for one meal, how much was eaten, *Why this much?*, messages, earlier meals. Trips outside. Later treats (#11) and sleep and activity (#12) |
 | **Overview** | With #15 (weekly overview): the week, and everything that was logged |
 | **The dog** | Questions about a weight, then *Log weight*. Rows for weight and growth, food and meals, and about the dog. Add another. The questions also stand under weight and growth, where the weight can be changed. Later food change and body check (#11), and health (#13) |
 | **Household** | People, invitations, change phone or household. Later reminders and their status (#10) |
@@ -47,7 +47,7 @@ From the top:
 2. *Last fed 12:10 by you*, and under it whether the phone is up to date (choice 6)
 3. The line about messages (choice 4)
 4. The meals, always in the order of the plan
-5. Quick buttons (choice 5), then the messages
+5. Quick buttons (choice 5) and the last trips, then the messages
 
 **A meal card** has the name and time, the grams, and one line that says how it stands. *Given* is large and on the right. The text buttons are at the bottom left.
 
@@ -123,7 +123,12 @@ With meals at 07:00, 12:00 and 17:00:
 
 ## 5. Quick buttons: under the meals
 
-Toilet, sleep and treats each get a button that also says how it stands: *Toilet, 2 h 10 min ago*. A tap on toilet opens a sheet from the bottom, where one more tap says what happened. Each comes with its own issue: #8 (toilet), #11 (treats), #12 (sleep and activity).
+Toilet, sleep and treats each get a button that also says how it stands: *Toilet, 2 h 10 min ago*. A tap on toilet opens a sheet from the bottom, where one more tap says what happened. Treats and sleep come with #11 (treats) and #12 (sleep and activity).
+
+- **The sheet** has four answers that look the same: *Pee*, *Poo*, *Pee and poo* and *Went out, nothing happened*. One tap saves and closes. What is optional stands under them and is chosen first: an accident inside, and how the poo looked. An answer that can't be true with what is chosen is off.
+- **Another time, somebody else or a note** has a page with *Save*, because something is typed there. A correction uses the same page.
+- **What the button says** is as certain as what the phone has read: *Last known: 2 h 10 min ago: pee. Others may have been out with the dog.* From a day on it says the day and the time. When nothing happened on the last trip, it also says when something last did. Before the phone has read the trips it says *The last trip isn't known yet*, and never that there were none. The meals don't wait for them.
+- **The last trip** stands under the button with *Undo* and *Change*, and so does the one that was logged or undone last, when that is another. *Show the last three days* shows the rest. A trip that was undone keeps its place, with *Restore*, for two days.
 
 **Turned down:** a floating button (it can cover *Given*, and says nothing about the last time). Fixed above the bar (takes room from the meals all the time, and only one is left with large text).
 
@@ -354,7 +359,7 @@ Every part takes all its text and state from outside. **Keeps its height** means
 | Choice chips | Chosen, not chosen, off | At least 48 dp to touch. The chosen one has a check, an edge and `secondaryContainer`. Also switches between dogs. On Today another dog can have a sign in `error` and the words *to answer* |
 | Check box with text | On, off | The whole row can be tapped |
 | Dialog | Question, removing, with a field, with a list | `surfaceContainerHigh`. The text scrolls, the buttons don't |
-| Bottom sheet | | `surfaceContainerLow`. For #8 (toilet), #11 (treats) and #12 (sleep) |
+| Bottom sheet | | `surfaceContainerLow`. For toilet, #11 (treats) and #12 (sleep) |
 | Small menu | | `surfaceContainer`, rows of 48 dp. *Eaten?* |
 | Quick button | | Tonal, at least 56 dp. The name in `labelLarge`, and how it stands under it in `bodyMedium` |
 | Keeps its height | | One helper, used by the status line, the message line and the meal card. It is built three times today |

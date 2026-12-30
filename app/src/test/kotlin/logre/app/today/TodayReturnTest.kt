@@ -14,6 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.FakeClosedNotices
 import logre.app.FakeContacts
 import logre.app.FakeDogs
+import logre.app.FakeEvents
 import logre.app.FakeMeals
 import logre.app.FakeMembers
 import logre.app.FakeSessions
@@ -54,6 +55,7 @@ class TodayReturnTest {
                 FakeSessions(session),
                 dogs,
                 meals,
+                FakeEvents(clock),
                 FakeMembers(),
                 FakeClosedNotices(),
                 phone.follow(),

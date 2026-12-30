@@ -70,7 +70,7 @@ fun DogRecord.birthDateChangedBy(
  * Looks only at the [fields] that differ from what was [shown]. Fields are stored one by one, so what somebody else
  * changed can have this person's stamp, and so can what is left when an earlier own change was refused.
  */
-private fun <T : Versioned> changedBy(
+internal fun <T : Versioned> changedBy(
     shown: T?,
     now: T?,
     under: List<T>,
