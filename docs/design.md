@@ -117,6 +117,7 @@ With meals at 07:00, 12:00 and 17:00:
 - Questions come before news. A question is answered where it stands, also the one about a weight.
 - The line says *A weight needs an answer*. With other messages as well, it says *2 messages, 1 to answer*. The text is this short so that the first meal can be logged without scrolling, also with the largest text.
 - After a *No* to a weight, the question becomes news for two days at most: the weight isn't used, which one is, and who said so. *Undo* asks again. After a no to a lower weight, the advice to weigh again and contact a vet stays there.
+- A notice about a change says who made it, and the day and time. One that reached the phone days later begins with that: *This change was made 26 Dec, but didn't reach this phone until 28 Dec.* Many at once only make the list under the meals longer.
 - *Was the dog fed twice?* stands on the meal itself.
 - With several dogs, the switcher on Today marks each of the others that has a question about double feeding or a weight: a red sign and *Bella, to answer*. TalkBack also says what it is about. News, the adult weight and *Eats less* give no mark. The dog that is shown has none either, since the line tells about it. The switcher is always as high as with all the others marked. No mark means only that this phone knows of no question, and nothing says that all is well.
 - Red only when a question can affect the food, something wasn't saved, or the phone isn't up to date. The words always say it too.
