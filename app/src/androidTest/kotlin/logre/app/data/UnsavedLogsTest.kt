@@ -35,9 +35,12 @@ import logre.domain.dog.DogChange
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
 import logre.domain.dog.FoodPart
+import logre.domain.dog.TreatShare
 import logre.domain.dog.Weight
 import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
+import logre.domain.food.PlanChange
+import logre.domain.food.recentChanges
 import logre.domain.food.undone
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -52,6 +55,7 @@ import logre.domain.unsaved.UnsavedLog.State
 import logre.domain.unsaved.UnsavedLogs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -714,6 +718,23 @@ class UnsavedLogsTest {
         }
 
     @Test
+    fun aLostSettingIsOnlyHeldBackByAnotherOneOfTheSameKind() =
+        test { ann, bo ->
+            bo.record { it.foods.size == 2 }
+            bo.become("removed")
+            for (value in listOf(Amount.Pinned(200), TreatShare(5))) {
+                assertTrue(runCatching { bo.phone.dogs(clock).addSetting(bo.session, "Test", value) }.isFailure)
+            }
+            bo.become("active")
+            ann.phone.dogs(clock).addSetting(ann.session, "Test", Amount.Calculated(-10))
+            val (amount, share) = bo.logs()
+            assertEquals(listOf(State.OVERTAKEN, State.LOST), bo.triedAgain(amount.id))
+            assertEquals(listOf(State.OVERTAKEN), bo.triedAgain(share.id))
+            val stored = ann.record { it.treatShare == TreatShare(5) }
+            assertEquals(Amount.Calculated(-10), stored.amount)
+        }
+
+    @Test
     fun tryingAgainNeverReplacesWhatSomebodyElseHasWrittenSince() =
         test { ann, bo ->
             ann.give()
@@ -1174,6 +1195,90 @@ class UnsavedLogsTest {
                     .single()
                     .grams,
             )
+        }
+
+    /**
+     * Without a connection, Bo changes the weight and then chooses an amount for it. The changes arrive, but the amount
+     * is refused, because its time is wrong. The phone was never removed.
+     */
+    private suspend fun CoroutineScope.refusedAmountTriedAgain(
+        bo: Side,
+        changes: List<(Weight) -> Weight>,
+        meanwhile: suspend () -> Unit = {},
+    ): List<State> {
+        bo.record { it.foods.size == 2 }
+        bo.offline()
+        val known = bo.phone.dogs().observeRecord(bo.session, bo.puppy.dog)
+        val stored =
+            changes.map { change ->
+                val record = known.first().value
+                val changed = change(record.weights.single())
+                val saving =
+                    async {
+                        bo.phone.dogs(clock).change(bo.session, "Test", checkNotNull(record.changeWeight(changed)))
+                    }
+                known.first { read ->
+                    val shown = read.value.weights.single()
+                    shown.grams == changed.grams && shown.measuredAt == changed.measuredAt
+                }
+                saving
+            }
+        val amount =
+            async { runCatching { bo.phone.dogs(wrongClock).addSetting(bo.session, "Test", Amount.Pinned(200)) } }
+        val lost = bo.until { all -> all.logs.any { it.writes.single().settingKind == "amount" } }.logs.last()
+        meanwhile()
+        bo.online()
+        stored.awaitAll()
+        assertTrue(amount.await().isFailure)
+        bo.until { all -> all.logs.map { it.state } == listOf(State.LOST) }
+        return bo.triedAgain(lost.id)
+    }
+
+    private val dayBefore = { weight: Weight -> weight.copy(measuredAt = weight.measuredAt.minus(Duration.ofDays(1))) }
+
+    @Test
+    fun anAmountIsNotSentAgainWhenMyOwnChangeWasStoredOnTopOfSomebodyElsesWeight() =
+        test { ann, bo ->
+            val before = ann.record().weights.single()
+            val states =
+                refusedAmountTriedAgain(bo, listOf(dayBefore)) {
+                    val change = checkNotNull(ann.record().changeWeight(before.copy(grams = 3_600)))
+                    ann.phone.dogs(clock).change(ann.session, "Test", change)
+                }
+            val stored = ann.record { it.weights.single().changedBy == bo.session.uid }
+            val weight = stored.weights.single()
+            assertEquals(3_600 to dayBefore(before).measuredAt, weight.grams to weight.measuredAt)
+            assertEquals(listOf(State.OVERTAKEN), states)
+            assertEquals(Amount.Calculated(0), stored.amount)
+        }
+
+    @Test
+    fun anAmountIsSentAgainWhenAllMyChangesOfTheWeightArrived() =
+        test { ann, bo ->
+            val changes = listOf(dayBefore, { it.copy(grams = 3_600) }, dayBefore)
+            assertEquals(emptyList<State>(), refusedAmountTriedAgain(bo, changes))
+            assertEquals(Amount.Pinned(200), ann.record { it.amount != Amount.Calculated(0) }.amount)
+        }
+
+    /** The first time it is sent, nothing is compared, so the household has to be told. */
+    @Test
+    fun anAmountChosenOfflineIsStoredAfterSomebodyElseChangedTheWeightAndEverybodyIsTold() =
+        test { ann, bo ->
+            val weight = bo.record { it.foods.size == 2 }.weights.single()
+            bo.offline()
+            val amount = async { bo.phone.dogs(clock).addSetting(bo.session, "Test", Amount.Pinned(200)) }
+            bo.until { it.logs.isNotEmpty() }
+            val change = checkNotNull(ann.record().changeWeight(weight.copy(grams = 3_600)))
+            ann.phone.dogs(clock).change(ann.session, "Test", change)
+            bo.online()
+            amount.await()
+            for (side in listOf(ann, bo)) {
+                val record = side.record { it.amount == Amount.Pinned(200) && it.weights.single().grams == 3_600 }
+                val told = record.recentChanges(clock.today(side.session), clock.instant())
+                val bySetting = told.filterIsInstance<PlanChange.BySetting>().single()
+                assertEquals(bo.session.uid to Amount.Pinned(200), bySetting.by to bySetting.setting.value)
+                assertNotEquals(bySetting.before, bySetting.after)
+            }
         }
 
     @Test

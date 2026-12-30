@@ -45,7 +45,6 @@ import logre.domain.unsaved.UnsavedLogs
 import logre.domain.unsaved.mayBuildOn
 import java.io.IOException
 import java.time.Clock
-import java.time.Instant
 import java.util.UUID
 
 /** What a screen needs to tell about logs that did not arrive. */
@@ -201,7 +200,7 @@ class NotedWrites(
                 val document = firestore.document(write.path)
                 val before = if (write.kind == NotedWrite.Kind.NEW) null else document.known()
                 val seen = write.copy(before = before)
-                seen.copy(beside = seen.beside(Source.CACHE, writes))
+                if (seen.isJudged) seen.copy(beside = seen.judgedWith(Source.CACHE, writes).known()) else seen
             }
         return UnsavedLog(
             id = UUID.randomUUID().toString(),
@@ -251,12 +250,10 @@ class NotedWrites(
         }
 
     /** Without the documents in [together], which are compared field by field when they are written. */
-    private suspend fun NotedWrite.beside(
+    private suspend fun NotedWrite.judgedWith(
         source: Source,
         together: List<NotedWrite>,
-    ): Map<String, Instant>? {
-        val kind = settingKind
-        if (!isJudgedWithWeights && kind == null) return null
+    ): List<DocumentSnapshot> {
         val dog = checkNotNull(firestore.document(path).parent.parent)
 
         suspend fun all(collection: String) =
@@ -265,12 +262,13 @@ class NotedWrites(
                 .get(source)
                 .await()
                 .documents
-                .associate { it.reference.path to it.plain().orEmpty() }
-        val weights = if (isJudgedWithWeights) all("weights") else emptyMap()
-        val settings = if (kind != null) all("settings").filterValues { it["kind"] == kind } else emptyMap()
-        return (weights + settings - together.map { it.path }.toSet())
-            .mapValues { (_, stored) -> stored["updatedAt"] as? Instant ?: Instant.EPOCH }
+        val weights = if (isJudgedWithWeights) all("weights") else emptyList()
+        val settings = settingKind?.let { kind -> all("settings").filter { it.get("kind") == kind } }.orEmpty()
+        val paths = together.map { it.path }
+        return (weights + settings).filterNot { it.reference.path in paths }
     }
+
+    private fun List<DocumentSnapshot>.known() = associate { it.reference.path to it.plain().orEmpty() }
 
     private fun send(log: UnsavedLog): Task<Void> {
         val batch = firestore.batch()
@@ -377,9 +375,14 @@ class NotedWrites(
                 settle(log) {
                     val stored = log.onServer() ?: return@settle null
                     when (logs.next(log, stored)) {
-                        UnsavedLogs.Next.FOUND -> Answer(null, stored)
+                        UnsavedLogs.Next.FOUND -> SAVED
                         UnsavedLogs.Next.OVERTAKEN -> OVERTAKEN
-                        UnsavedLogs.Next.SEND -> if (log.isBesideTheSame()) writeUnlessOvertaken(log) else OVERTAKEN
+                        UnsavedLogs.Next.SEND ->
+                            when (log.isBesideTheSame()) {
+                                true -> writeUnlessOvertaken(log)
+                                false -> OVERTAKEN
+                                null -> null
+                            }
                     }
                 }
             }
@@ -391,8 +394,6 @@ class NotedWrites(
     private class Answer(
         /** Null when it is stored. */
         val state: UnsavedLog.State?,
-        /** Set when it was there already. */
-        val found: Map<String, Map<String, Any?>?>? = null,
     )
 
     private companion object {
@@ -412,18 +413,28 @@ class NotedWrites(
                 if (e.code == PERMISSION_DENIED) isRemoved(log.uid, log.householdId)
                 null
             } ?: return
-        update { if (answer.found == null) it.answered(log, answer.state) else it.found(log, answer.found) }
+        update { it.answered(log, answer.state) }
     }
 
     /** Null while Firestore still has something to send to one of the documents. */
     private suspend fun UnsavedLog.onServer(): Map<String, Map<String, Any?>?>? {
         val documents = writes.map { firestore.document(it.path).get(Source.SERVER).await() }
-        if (documents.any { it.metadata.hasPendingWrites() || it.metadata.isFromCache }) return null
+        if (documents.any { it.isUnsettled }) return null
         return documents.associate { it.reference.path to it.plain() }
     }
 
-    private suspend fun UnsavedLog.isBesideTheSame(): Boolean =
-        writes.all { it.beside == null || it.beside(Source.SERVER, writes) == it.beside }
+    /** Not what the server has, because this phone's own unsent changes lie on top. */
+    private val DocumentSnapshot.isUnsettled get() = metadata.hasPendingWrites() || metadata.isFromCache
+
+    /** Null while Firestore still has something to send to one of them. */
+    private suspend fun UnsavedLog.isBesideTheSame(): Boolean? {
+        for (write in writes.filter { it.isJudged }) {
+            val stored = write.judgedWith(Source.SERVER, writes)
+            if (stored.any { it.isUnsettled }) return null
+            if (!write.isBeside(stored.known())) return false
+        }
+        return true
+    }
 
     /** Sent only once its new time is noted, or it wouldn't be known again if the answer is lost. */
     private suspend fun writeUnlessOvertaken(old: UnsavedLog): Answer? {

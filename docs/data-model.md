@@ -396,9 +396,17 @@ A page hears that a write is on its way and what it is in the same moment. Other
 - When it can't be told whether a write was refused or changed back, the app says that it wasn't saved. Asking once too often is better than losing a log in silence.
 
 **Trying again** is a transaction, so it is stored once or not at all. It gives up, and says so, when
-- the document has been changed since, or your own entry for a log in a meal. The stamp alone doesn't tell: what somebody else stored just before an earlier change from this phone is under this phone's stamp. Every field that would be written must therefore also be as it was when the change was made
+- the document has been changed since, or your own entry for a log in a meal. The stamp alone doesn't tell: what somebody else stored just before an earlier change from this phone is under this phone's stamp. Every field that would be written must therefore also be as it was when the change was made. In a weight, so must every other field, because a restored weight or an answer is only right for the grams the person saw
 - somebody has changed another weight, for a weight, an amount, an adult weight or a life stage. The food depends on them, so the person has to look first. A fixed amount from 1.5 kg must not come back at 2.6 kg
 - somebody has changed a setting of the same kind, for a setting
+
+**What counts as changed** for the other weights and settings is what they say, never who changed them last or when. The phone notes each of them whole, as it knew them when the change was made. There must be the same ones, and everything in them must be the same, except `updatedBy`, `updatedAt` and `usedBefore`, which the food doesn't follow.
+- Somebody else's grams under this phone's stamp are therefore noticed, and several changes by the same person that all arrived stop nothing.
+- When a weight is sent again before the amount that was chosen for it, only its new times are noted. The person may have corrected that weight after choosing the amount, and the new grams go along when it is sent. The amount is then not sent.
+- A list from before version 2 only has the time of each document. That is never taken for the same, so the person has to look.
+- While the phone has unsent changes of its own in one of them, it can't tell what the server has. It then waits, and compares later.
+
+**The first time something is sent, nothing is compared.** An amount that was chosen offline is stored also when somebody else has changed the weight meanwhile. Today then tells everybody, as under *What changed*, with who chose it and the food with and without it. That goes by when it was chosen, so one that arrives more than two days later is told to nobody (#136, late change of food).
 
 The other weights and settings are read just before the transaction, because a transaction can't run a query on a phone. A weight that is stored in that moment isn't seen. That is accepted for v1.
 
@@ -406,7 +414,7 @@ The other weights and settings are read just before the transaction, because a t
 - everything it says is there, whoever wrote it. There is then nothing to send. A value that comes from a later change in the list is left to that one
 - or a document has its stamp, or it made a document that is there. But if the later change has been removed from the list and its value never arrived, the list showed something that isn't stored. It then says that what it builds on isn't the same any more, instead of disappearing
 
-A newer value from somebody else never counts as proof here, as it does for a log that was never answered: this one may have been refused. An amount, or anything else that was judged with a weight or setting that is found this way, is only sent if that document is as this phone knew it, and not only its stamp.
+A newer value from somebody else never counts as proof here, as it does for a log that was never answered: this one may have been refused.
 
 The new time is noted before anything is sent. If the phone can't note it, nothing is sent, and it tries later. An answer that comes after the person has asked once more is about the time before, and is ignored.
 
@@ -431,7 +439,7 @@ This is another state than a list that can't be read right now. That one shows n
 
 **How the list is stored.** `UnsavedLogsFile` writes one line of JSON for each log, each household this phone was removed from, and each thing that can't be read. The first line is the number of lines after it, so that a file that was cut off is noticed. Each line starts with a checksum, so that a damaged amount is never taken for a real one, and has its own `version`. A file that is gone altogether looks like a list that was never written.
 
-**Changing the format.** A new field that may be missing needs nothing. Anything else needs a higher `VERSION`, and a reader for each version before, because a phone may have logs waiting when it is updated. The names of states and kinds are written out in `SavedLogs.kt` and don't follow the code. `dogName`, `at` and `zone` in `log` must keep their meaning in every version. `unsaved-version-1.txt` holds what phones have stored, and must always be readable.
+**Changing the format.** A new field that may be missing needs nothing. Anything else needs a higher `VERSION`, and a reader for each version before, because a phone may have logs waiting when it is updated. The names of states and kinds are written out in `SavedLogs.kt` and don't follow the code. `dogName`, `at` and `zone` in `log` must keep their meaning in every version. `unsaved-version-1.txt` and `unsaved-version-2.txt` hold what phones have stored, and must always be readable. In version 1, `beside` had only the time of each document. From version 2 it has the whole document.
 
 ### When the phone may be behind
 

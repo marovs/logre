@@ -22,6 +22,7 @@ import java.util.zip.CRC32
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** The list on a phone that is full, and what becomes of it when some of it can't be read. */
@@ -123,6 +124,9 @@ class SavedLogsTest {
             if (old in line) "${CRC32().apply { update(json.toByteArray()) }.value.toString(16)} $json" else line
         }
 
+    private fun stored(version: Int) =
+        checkNotNull(javaClass.getResource("/unsaved-version-$version.txt")).readText().trimEnd()
+
     @Test
     fun `what phones have stored can always be read`() {
         val oslo = ZoneId.of("Europe/Oslo")
@@ -135,7 +139,10 @@ class SavedLogsTest {
                 fields + stamped,
                 before = mapOf("updatedAt" to at),
                 earlier = listOf(null, mapOf("a" to 1L)),
-                beside = mapOf("weights/w" to at),
+                beside =
+                    mapOf(
+                        "weights/w" to mapOf("grams" to 4_000L, "decision" to mapOf("at" to at), "updatedAt" to at),
+                    ),
                 replaced = setOf(listOf("date")),
             )
         val new =
@@ -144,9 +151,36 @@ class SavedLogsTest {
         val states = mapOf("2" to State.AGAIN, "3" to State.LOST, "4" to State.OVERTAKEN)
         val rest = states.map { (id, state) -> meal("c").copy(id = id, state = state) }
         val logs = UnsavedLogs(listOf(log) + rest, setOf(RemovedFrom("bo", "old")), listOf(UnknownLog("not \"this\"")))
-        val stored = checkNotNull(javaClass.getResource("/unsaved-version-1.txt")).readText().trimEnd()
-        assertEquals(logs, unsavedLogsFrom(stored))
-        assertEquals(stored, logs.toText())
+        assertEquals(logs, unsavedLogsFrom(stored(version = 2)))
+        assertEquals(stored(version = 2), logs.toText())
+
+        val onlyTimes = write.copy(beside = mapOf("weights/w" to mapOf("updatedAt" to at)))
+        val old = logs.copy(logs = listOf(log.copy(writes = listOf(onlyTimes, new))) + rest)
+        assertEquals(old, unsavedLogsFrom(stored(version = 1)))
+        assertEquals(old, unsavedLogsFrom(old.toText()))
+    }
+
+    @Test
+    fun `an amount from before the list had what it was judged with is never sent again beside a weight`() {
+        val path = "households/home/dogs/dog/settings/s"
+        val weight = mapOf("weights/w" to mapOf("grams" to 4_000L, "updatedBy" to "ann", "updatedAt" to at))
+        val fields = mapOf(listOf("kind") to "amount", listOf("updatedAt") to at)
+        val amount = NotedWrite(path, NotedWrite.Kind.NEW, fields, beside = weight)
+        val log = UnsavedLog("1", "ann", "home", at, ZoneOffset.UTC, listOf(amount), State.LOST)
+        val now = UnsavedLogs(listOf(log)).toText()
+        val time = """{"time":"$at"}"""
+        val known = """{"map":{"grams":4000,"updatedBy":"ann","updatedAt":$time}}"""
+        val before = now.changed(known, time).changed("\"version\":2", "\"version\":1")
+
+        fun read(text: String) =
+            unsavedLogsFrom(text)
+                .logs
+                .single()
+                .writes
+                .single()
+        assertTrue(read(now).isBeside(weight))
+        assertEquals(mapOf("weights/w" to mapOf("updatedAt" to at)), read(before).beside)
+        assertFalse(read(before).isBeside(weight))
     }
 
     @Test
@@ -175,7 +209,7 @@ class SavedLogsTest {
 
     @Test
     fun `a log from a later version is not taken for one of ours`() {
-        val read = unsavedLogsFrom(several.toText().changed("\"version\":1", "\"version\":2"))
+        val read = unsavedLogsFrom(several.toText().changed("\"version\":2", "\"version\":3"))
         assertEquals(emptyList(), read.logs)
         assertEquals(List(3) { "Åse 🐕" }, read.unknown.mapNotNull { it.dogName })
     }

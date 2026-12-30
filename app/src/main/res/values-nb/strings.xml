@@ -404,7 +404,7 @@
     <string name="not_saved_help">Dette finnes bare på denne telefonen, så de andre ser det ikke.</string>
     <string name="try_again_help">Prøver du igjen, erstatter det ikke noe som er endret siden.</string>
     <string name="not_saved_removed">Telefonen er fjernet fra husstanden dette hører til, så det kan ikke lagres. Slipper den inn igjen, kan du prøve på nytt. Si fra til de andre hvis det er viktig.</string>
-    <string name="not_saved_overtaken">Det dette bygger på, er ikke lenger det samme, så det er ikke lagret. Se hvordan det er nå, og gjør det på nytt hvis det fortsatt trengs.</string>
+    <string name="not_saved_overtaken">Det dette bygger på, er ikke lenger det samme, så det blir ikke sendt igjen. Se hvordan det er nå, og gjør det på nytt hvis det fortsatt trengs.</string>
     <string name="not_saved_signed_out">Telefonen har mistet innloggingen dette ble logget med, så den kan verken sende det eller sjekke om det kom fram. Si fra til de andre hvis det er viktig.</string>
     <string name="unsaved_unreadable">Telefonen får ikke lest listen over det som ikke er lagret. De andre kan mangle noe.</string>
     <string name="unsaved_unknown">Noe er kanskje ikke lagret, og kan ikke leses.</string>
