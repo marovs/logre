@@ -185,7 +185,7 @@ class NotedWrites(
         try {
             sent.await()
         } catch (e: FirebaseException) {
-            update { it.with(log.id, UnsavedLog.State.LOST) }
+            update { it.answered(log, UnsavedLog.State.LOST) }
             if (e.code == PERMISSION_DENIED) isRemoved(session)
             throw RefusedException(e)
         }
@@ -300,7 +300,7 @@ class NotedWrites(
 
     override fun tryAgain(id: String) {
         scope.launch {
-            update { it.again(id, clock.instant()) }
+            update { it.again(id) }
             confirmLater()
             confirm()
         }
@@ -363,50 +363,56 @@ class NotedWrites(
             for (log in waiting(UnsavedLog.State.SENT)) {
                 settle(log) {
                     val stored = log.onServer() ?: return@settle null
-                    if (log.isIn(stored)) Outcome.Saved else Outcome.Not(UnsavedLog.State.LOST)
+                    if (log.isIn(stored)) SAVED else Answer(UnsavedLog.State.LOST)
                 }
             }
         }
 
     private suspend fun sendAgain() =
         checking.withLock {
-            for (log in waiting(UnsavedLog.State.AGAIN)) {
+            for (id in waiting(UnsavedLog.State.AGAIN).map { it.id }) {
+                // One that was sent just before may have moved what this is built on.
+                val logs = saved.now() ?: return@withLock
+                val log = logs.askedFor(id) ?: continue
                 settle(log) {
                     val stored = log.onServer() ?: return@settle null
-                    when {
-                        log.isProvenBy(stored) -> Outcome.Saved
-                        !log.isBesideTheSame() -> Outcome.Not(UnsavedLog.State.OVERTAKEN)
-                        else -> writeUnlessOvertaken(log)
+                    when (logs.next(log, stored)) {
+                        UnsavedLogs.Next.FOUND -> Answer(null, stored)
+                        UnsavedLogs.Next.OVERTAKEN -> OVERTAKEN
+                        UnsavedLogs.Next.SEND -> if (log.isBesideTheSame()) writeUnlessOvertaken(log) else OVERTAKEN
                     }
                 }
             }
         }
 
-    private sealed interface Outcome {
-        data object Saved : Outcome
+    /** The one that somebody has asked for once more, unless it has been removed or settled since. */
+    private fun UnsavedLogs.askedFor(id: String) = logs.find { it.id == id && it.state == UnsavedLog.State.AGAIN }
 
-        data class Not(
-            val state: UnsavedLog.State,
-        ) : Outcome
+    private class Answer(
+        /** Null when it is stored. */
+        val state: UnsavedLog.State?,
+        /** Set when it was there already. */
+        val found: Map<String, Map<String, Any?>?>? = null,
+    )
+
+    private companion object {
+        val SAVED = Answer(null)
+        val OVERTAKEN = Answer(UnsavedLog.State.OVERTAKEN)
     }
 
     /** Leaves the log as it is when the server can't be reached, or says no without this phone having been removed. */
     private suspend fun settle(
         log: UnsavedLog,
-        outcome: suspend () -> Outcome?,
+        ask: suspend () -> Answer?,
     ) {
-        val settled =
+        val answer =
             try {
-                outcome()
+                ask()
             } catch (e: FirebaseException) {
                 if (e.code == PERMISSION_DENIED) isRemoved(log.uid, log.householdId)
                 null
-            }
-        when (settled) {
-            null -> Unit
-            Outcome.Saved -> update { it.without(log.id) }
-            is Outcome.Not -> update { it.with(log.id, settled.state) }
-        }
+            } ?: return
+        update { if (answer.found == null) it.answered(log, answer.state) else it.found(log, answer.found) }
     }
 
     /** Null while Firestore still has something to send to one of the documents. */
@@ -419,8 +425,16 @@ class NotedWrites(
     private suspend fun UnsavedLog.isBesideTheSame(): Boolean =
         writes.all { it.beside == null || it.beside(Source.SERVER, writes) == it.beside }
 
-    private suspend fun writeUnlessOvertaken(log: UnsavedLog): Outcome? =
+    /** Sent only once its new time is noted, or it wouldn't be known again if the answer is lost. */
+    private suspend fun writeUnlessOvertaken(old: UnsavedLog): Answer? {
         try {
+            saved.change { it.stampedAnew(old.id, clock.instant()) }
+        } catch (_: IOException) {
+            return null
+        }
+        val logs = saved.now() ?: return null
+        val log = logs.askedFor(old.id) ?: return null
+        return try {
             firestore
                 .runTransaction { transaction ->
                     val stored =
@@ -431,9 +445,10 @@ class NotedWrites(
                                         firestore.document(it.path),
                                     ).plain()
                         }
+                    val next = listOf(old, log).map { logs.next(it, stored) }
                     when {
-                        log.isProvenBy(stored) -> Outcome.Saved
-                        !log.canBeWrittenOver(stored) -> Outcome.Not(UnsavedLog.State.OVERTAKEN)
+                        UnsavedLogs.Next.FOUND in next -> SAVED
+                        next.last() == UnsavedLogs.Next.OVERTAKEN -> OVERTAKEN
                         else -> {
                             for (write in log.writes) {
                                 val document = firestore.document(write.path)
@@ -444,13 +459,14 @@ class NotedWrites(
                                     transaction.set(document, write.forSet(), write.setOptions())
                                 }
                             }
-                            Outcome.Saved
+                            SAVED
                         }
                     }
                 }.await()
         } catch (e: FirebaseFirestoreException) {
-            if (e.code in PASSING || isRemoved(log.uid, log.householdId)) null else Outcome.Not(UnsavedLog.State.LOST)
+            if (e.code in PASSING || isRemoved(log.uid, log.householdId)) null else Answer(UnsavedLog.State.LOST)
         }
+    }
 
     override suspend fun isRemoved(session: Session): Boolean = isRemoved(session.uid, session.householdId)
 

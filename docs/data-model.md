@@ -389,6 +389,14 @@ A page hears that a write is on its way and what it is in the same moment. Other
 
 The other weights and settings are read just before the transaction, because a transaction can't run a query on a phone. A weight that is stored in that moment isn't seen. That is accepted for v1.
 
+**Before it sends anything, it looks for the change on the server.** The phone can have been removed, or the app ended, after the server took it in and before that was read back. The change is therefore noted with its old time until right before it is sent, and what builds on it keeps pointing to that version. It is stored already, and only leaves the list, when
+- everything it says is there, whoever wrote it. There is then nothing to send. A value that comes from a later change in the list is left to that one
+- or a document has its stamp, or it made a document that is there. But if the later change has been removed from the list and its value never arrived, the list showed something that isn't stored. It then says that what it builds on isn't the same any more, instead of disappearing
+
+A newer value from somebody else never counts as proof here, as it does for a log that was never answered: this one may have been refused. An amount, or anything else that was judged with a weight or setting that is found this way, is only sent if that document is as this phone knew it, and not only its stamp.
+
+The new time is noted before anything is sent. If the phone can't note it, nothing is sent, and it tries later. An answer that comes after the person has asked once more is about the time before, and is ignored.
+
 It never sends a value that this phone has changed since. A field that was written again is left out of a change. A new document or a meal entry has to be whole, so it gets the newest values instead. The list describes what would be sent.
 
 Lost logs that it builds on go first, such as the meal behind a note about leftovers. Weights and settings are stamped with the new time, also in `usedBefore`, so that Today tells the others about changed food. When the dog was weighed or fed stays as it was.

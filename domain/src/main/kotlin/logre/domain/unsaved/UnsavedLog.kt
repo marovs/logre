@@ -89,7 +89,9 @@ data class NotedWrite(
         leaves.keys.all { it.size == 1 || stored.at(it.dropLast(1)) != null }
 
     /** What was in use before is only for the notice, and phones that differ may put back an older list of it. */
-    private fun isTelling(path: FieldPath) = path.singleOrNull() !in STAMP && path != USED_BEFORE && path !in replaced
+    private fun isTelling(path: FieldPath) = isAValue(path) && path !in replaced
+
+    private fun isAValue(path: FieldPath) = path.singleOrNull() !in STAMP && path != USED_BEFORE
 
     private fun Map<String, Any?>.isOlderThanThis(): Boolean {
         val theirs = this[UPDATED_AT] as? Instant ?: return true
@@ -116,6 +118,51 @@ data class NotedWrite(
                             fields.keys.all { it.first() in STAMP || stored.at(it) == base.at(it) }
                     }
         }
+
+    /** What it says itself. A new document or part also takes over later values, which are left to the [newer] writes. */
+    private fun ownValues(newer: List<NotedWrite>): Map<FieldPath, Any?> =
+        leaves.filterKeys { leaf ->
+            val isLeftToNewer =
+                leaf in replaced && newer.any { write -> write.path == path && write.fields.keys.any(leaf::isWithin) }
+            isAValue(leaf) && !isLeftToNewer
+        }
+
+    /** Whether writing it would change nothing, so that what the person did is there, whoever stored it. */
+    internal fun isThere(
+        stored: Map<String, Any?>?,
+        newer: List<NotedWrite>,
+    ): Boolean {
+        val values = ownValues(newer)
+        return stored != null &&
+            hasRoomIn(stored) &&
+            values.isNotEmpty() &&
+            values.all { (path, value) -> stored.at(path) == value }
+    }
+
+    /** Whether the list describes it with a later value that is neither [stored] nor in one of the [newer] writes. */
+    internal fun hasMoreThan(
+        stored: Map<String, Any?>?,
+        newer: List<NotedWrite>,
+    ): Boolean = ownValues(newer).any { (path, value) -> path in replaced && stored.at(path) != value }
+
+    /**
+     * [older] was [stored] after all. If somebody else has something under its stamp that this phone didn't know, this
+     * was judged with another weight or setting than the one that is there, and the stamp must not say otherwise.
+     */
+    internal fun besideStored(
+        older: NotedWrite,
+        stored: Map<String, Any?>?,
+    ): NotedWrite {
+        val wasBeside = beside?.get(older.path) == older.fields[listOf(UPDATED_AT)]
+        return if (wasBeside && !older.isAllOf(stored)) copy(beside = beside.orEmpty() - older.path) else this
+    }
+
+    private fun isAllOf(stored: Map<String, Any?>?): Boolean {
+        val others = replaced.map { it.first() }.toSet() + STAMP + USED_BEFORE
+        return after - others == stored.orEmpty() - others
+    }
+
+    internal val times: List<Any?> get() = listOf(fields[listOf(UPDATED_AT)]) + bases.map { it?.get(UPDATED_AT) }
 
     /** The documents that must be as they were for this to be written once more. */
     internal val buildsOn: Set<String> get() = beside.orEmpty().keys + path
@@ -299,7 +346,7 @@ data class UnsavedLog(
         /** On its way, or there without this phone knowing. */
         SENT,
 
-        /** Somebody has asked for it to be sent once more. */
+        /** Somebody has asked for it to be sent once more. Until it is, its old time tells if the server has it. */
         AGAIN,
 
         /** It isn't on the server. */
@@ -439,11 +486,19 @@ data class UnsavedLogs(
         state: UnsavedLog.State,
     ): UnsavedLogs = copy(logs = logs.map { if (it.id == id) it.copy(state = state) else it })
 
+    /** Null for [state] means stored. An answer from before [log] got another state changes nothing. */
+    fun answered(
+        log: UnsavedLog,
+        state: UnsavedLog.State?,
+    ): UnsavedLogs =
+        when {
+            logs.none { it.id == log.id && it.state == log.state } -> this
+            state == null -> without(log.id)
+            else -> with(log.id, state)
+        }
+
     /** Lost logs that it builds on are sent too, such as the meal behind a note about leftovers. */
-    fun again(
-        id: String,
-        now: Instant,
-    ): UnsavedLogs {
+    fun again(id: String): UnsavedLogs {
         val index = logs.indexOfFirst { it.id == id && it.state == UnsavedLog.State.LOST }
         if (index < 0) return this
         val needed = logs[index].writes.flatMap { it.buildsOn }.toSet()
@@ -451,17 +506,63 @@ data class UnsavedLogs(
             logs.take(index).filter { log ->
                 log.state == UnsavedLog.State.LOST && log.writes.any { it.path in needed }
             }
-        return (before + logs[index]).foldIndexed(this) { order, all, log ->
-            all.sentAgain(log.id, now.plus(order.toLong(), ChronoUnit.MICROS))
+        return (before + logs[index]).fold(this) { all, log -> all.with(log.id, UnsavedLog.State.AGAIN) }
+    }
+
+    /** What to do with something that somebody has asked for once more. */
+    enum class Next {
+        /** It is on the server already. */
+        FOUND,
+        SEND,
+        OVERTAKEN,
+    }
+
+    /** What to do with [log] when this is [stored]. When in doubt it is overtaken, so that a person has to look. */
+    fun next(
+        log: UnsavedLog,
+        stored: Map<String, Map<String, Any?>?>,
+    ): Next {
+        val newer = logs.dropWhile { it.id != log.id }.drop(1).flatMap { it.writes }
+        return when {
+            log.writes.all { it.isThere(stored[it.path], newer) } -> Next.FOUND
+            log.isProvenBy(stored) ->
+                if (log.writes.any { it.hasMoreThan(stored[it.path], newer) }) Next.OVERTAKEN else Next.FOUND
+            log.canBeWrittenOver(stored) -> Next.SEND
+            else -> Next.OVERTAKEN
         }
     }
 
-    private fun sentAgain(
+    /** [log] was [stored] before somebody asked for it once more. */
+    fun found(
+        log: UnsavedLog,
+        stored: Map<String, Map<String, Any?>?>,
+    ): UnsavedLogs {
+        val rest = answered(log, null)
+        if (rest == this) return this
+        return rest.copy(
+            logs =
+                rest.logs.map { other ->
+                    other.copy(
+                        writes =
+                            other.writes.map { write ->
+                                log.writes.fold(write) { judged, older ->
+                                    judged.besideStored(older, stored[older.path])
+                                }
+                            },
+                    )
+                },
+        )
+    }
+
+    /** Right before it is sent once more. What was built on it follows. No two may have the same time. */
+    fun stampedAnew(
         id: String,
         now: Instant,
     ): UnsavedLogs {
-        val old = logs.first { it.id == id }
-        val new = old.copy(writes = old.writes.map { it.stampedAnew(now) }, state = UnsavedLog.State.AGAIN)
+        val old = logs.find { it.id == id && it.state == UnsavedLog.State.AGAIN } ?: return this
+        val taken = logs.flatMap { it.writes }.flatMap { it.times }.toSet()
+        val free = generateSequence(now) { it.plus(1, ChronoUnit.MICROS) }.first { it !in taken }
+        val new = old.copy(writes = old.writes.map { it.stampedAnew(free) })
         val pairs = old.writes.zip(new.writes)
         return copy(
             logs =
