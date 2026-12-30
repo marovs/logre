@@ -47,6 +47,9 @@ interface Households {
         code: InviteCode,
         name: String,
     ): Session
+
+    /** The way on from [StorageException.damage]. Brings back the household, or makes the phone as new. */
+    suspend fun repair()
 }
 
 class NoConnectionException(
@@ -65,7 +68,10 @@ class NotNotedException(
 /** The phone can't read or save its own files, most likely because it is full. */
 class StorageException(
     cause: Throwable,
-) : Exception(cause)
+) : Exception(cause) {
+    /** Null when it may help to try again. */
+    val damage = cause as? DamagedSettings
+}
 
 class RefusedException(
     cause: Throwable? = null,

@@ -3,7 +3,10 @@ package logre.app
 import android.app.Application
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
+import androidx.datastore.preferences.preferencesDataStoreFile
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.runBlocking
@@ -14,6 +17,7 @@ import logre.app.data.BodyCheckRepository
 import logre.app.data.CheckedSessions
 import logre.app.data.ClosedNotices
 import logre.app.data.Contacts
+import logre.app.data.CopiedSettings
 import logre.app.data.DogRepository
 import logre.app.data.EventRepository
 import logre.app.data.FirestoreBodyCheckRepository
@@ -38,7 +42,10 @@ import logre.app.ui.installedAt
 import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
-private val Application.settings by preferencesDataStore("settings")
+private val Application.settingsCopy by preferencesDataStore(
+    name = "settings-copy",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 private val Application.unsaved by dataStore("unsaved", UnsavedLogsFile)
 private val Application.lastContact by preferencesDataStore(
     name = "contact",
@@ -84,8 +91,12 @@ class LogreApplication : Application() {
         if (localCopy.isToBeCleared) {
             runBlocking { withTimeoutOrNull(5.seconds) { localCopy.clearIfAsked(firestore, logs) } }
         }
+        val settings =
+            CopiedSettings(settingsCopy) { onDamage ->
+                PreferenceDataStoreFactory.create(onDamage) { preferencesDataStoreFile("settings") }
+            }
         writes = NotedWrites(auth, firestore, logs, localCopy, clock) { ConfirmWorker.schedule(this) }
-        val started = FirestoreSessions(auth, firestore, settings, clock) { writes.isRemoved(it) }
+        val started = FirestoreSessions(auth, firestore, settings, clock, settings::repair) { writes.isRemoved(it) }
         households = started
         sessions = CheckedSessions(started, writes, logs)
         meals = FirestoreMealRepository(firestore, clock, writes)

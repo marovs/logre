@@ -433,6 +433,13 @@
     <string name="no_storage">Logre får ikke lagret noe på telefonen</string>
     <string name="no_storage_help">Den er trolig full. Frigjør litt plass og prøv igjen.</string>
     <string name="no_storage_problem">Logre får ikke lagret noe på telefonen. Den er trolig full. Frigjør litt plass og prøv igjen.</string>
+    <string name="settings_damaged">Innstillingene til Logre på denne telefonen er skadet</string>
+    <string name="settings_damaged_copy">Det finnes en kopi på telefonen, så du kan fortsette som før.</string>
+    <string name="settings_damaged_no_copy">Telefonen vet ikke lenger hvilken husstand den hørte til. Det som er lagret i husstanden, er ikke borte. Be en av de andre om å lage en ny invitasjon, og sett opp Logre på nytt for å bruke den.</string>
+    <string name="settings_damaged_alone">Hvis ingen andre var med i husstanden, kan den ikke åpnes igjen.</string>
+    <string name="settings_damaged_logs">Det du har logget, ligger et annet sted og er ikke rørt. Det gjelder også det som ikke er sendt ennå.</string>
+    <string name="use_copy">Bruk kopien</string>
+    <string name="set_up_again">Sett opp Logre på nytt</string>
     <string name="access_lost_help">Noen kan ha fjernet den. Be en i husstanden om å lage en ny invitasjon. Det som er lagret i husstanden, er ikke borte.</string>
     <string name="access_lost_alone">Hvis ingen andre var med i husstanden, kan den ikke åpnes igjen. Vil du starte en egen, må du slette appens data i telefoninnstillingene og åpne Logre på nytt. Det som ikke er sendt, går da tapt.</string>
     <string name="update_needed">Oppdater Logre på denne telefonen</string>

@@ -64,6 +64,22 @@ Anyone with the code gets in, so it is kept in memory only, copied only when ask
 - **An identity lost before the first household was finished** starts over with a new one, because nothing can have been stored yet.
 - **A full phone** fails before the invite is used, and is told that it is full, not that access is lost.
 
+### Damaged settings
+
+The phone keeps its settings in one file, `settings`, and a copy of all of them in `settings-copy`. Neither leaves the phone. The copy is written after every change, and when the settings are read. The settings are damaged when the file can't be read, or when it has no household and the copy has one. A file that was cut to nothing or is gone is read as empty without any error, so without the copy the phone would look new.
+
+| In the settings | With the copy | When both are damaged |
+|---|---|---|
+| Which household, and as whom | Comes back | Lost. A new invite is needed |
+| A founding or joining under way | Comes back | Lost. A household that was created but not taken into use stays unused, and the invite code is typed again |
+| Closed notices about food | Come back | Those from the last two days are shown again |
+| `minAppVersion`, as last heard | Comes back | Read again from the household after joining |
+
+- **Nothing is replaced before the person taps.** Until then the app doesn't write to the settings, and says that they are damaged, not that the phone is full. If the phone is too full to replace them, it says so then.
+- **What was logged is in other files.** The list of unsent logs, the sign-in and Firestore's copy aren't touched. Logs are still sent while the page about the damage is shown, and after a new start.
+- **The household can't be found from the sign-in alone.** The rules let a member read their own record only when the household's ID is known. Allowing a search would open more to everyone, so the ID is kept twice on the phone instead.
+- **With a new invite, the phone gets back in as the same person,** as long as Firebase still has the sign-in. The invite isn't spent. If nobody else was in the household, it can't be opened again.
+
 ### `dogs/{id}`
 
 `name`, `birthDate` (day), `sex`, `breed`? (free text, never used in calculations).

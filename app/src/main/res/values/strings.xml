@@ -435,6 +435,13 @@
     <string name="no_storage">Logre can\'t save anything on this phone</string>
     <string name="no_storage_help">It is probably full. Free up some space and try again.</string>
     <string name="no_storage_problem">Logre can\'t save anything on this phone. It is probably full. Free up some space and try again.</string>
+    <string name="settings_damaged">Logre\'s settings on this phone are damaged</string>
+    <string name="settings_damaged_copy">There is a copy on the phone, so you can go on as before.</string>
+    <string name="settings_damaged_no_copy">The phone no longer knows which household it was in. What is saved in the household is not lost. Ask a person in it to make a new invite, and set up Logre again to use it.</string>
+    <string name="settings_damaged_alone">If nobody else was in the household, it can\'t be opened again.</string>
+    <string name="settings_damaged_logs">What you have logged is stored elsewhere and isn\'t affected. That includes what hasn\'t been sent yet.</string>
+    <string name="use_copy">Use the copy</string>
+    <string name="set_up_again">Set up Logre again</string>
     <string name="access_lost_help">Someone may have removed it. Ask a person in the household to make a new invite. What is already saved in the household is not lost.</string>
     <string name="access_lost_alone">If nobody else was in the household, it can\'t be opened again. To start one of your own, clear the app\'s data in the phone\'s settings and open Logre again. Anything that hasn\'t been sent is then lost.</string>
     <string name="update_needed">Update Logre on this phone</string>

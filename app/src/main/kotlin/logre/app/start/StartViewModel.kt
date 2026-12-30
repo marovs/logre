@@ -16,8 +16,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import logre.app.R
 import logre.app.data.AccessLostException
@@ -35,6 +37,11 @@ sealed interface StartState {
 
     data object NoStorage : StartState
 
+    /** The person chooses the way on, so that the phone never forgets its household in silence. */
+    data class Damaged(
+        val hasCopy: Boolean,
+    ) : StartState
+
     data class Read(
         val household: SavedHousehold,
     ) : StartState
@@ -44,13 +51,21 @@ enum class StartStep { FOUND, JOIN, JOINED }
 
 private const val FOUNDED_HERE = 0L
 
+private data class Attempt(
+    val number: Int,
+    /** Found while founding or joining, when what was read before still looks fine. */
+    val damage: StartState.Damaged? = null,
+)
+
+private fun StorageException.damaged() = damage?.let { StartState.Damaged(it.hasCopy) }
+
 /** Whether this phone has a household, and how it gets one. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class StartViewModel(
     private val households: Households,
     saved: SavedStateHandle,
 ) : ViewModel() {
-    private val attempts = MutableStateFlow(0)
+    private val attempt = MutableStateFlow(Attempt(0))
     private val openStep = saved.savedValue<StartStep>("step")
     private val lastJoinedAt = saved.savedValue<Long>("joinedAt")
     private val running = MutableStateFlow<Job?>(null)
@@ -65,11 +80,12 @@ class StartViewModel(
         running.map { it != null }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val state: StateFlow<StartState> =
-        attempts
-            .flatMapLatest {
+        attempt
+            .flatMapLatest { attempt ->
+                if (attempt.damage != null) return@flatMapLatest flowOf(attempt.damage)
                 households.saved
                     .map<_, StartState> { StartState.Read(it) }
-                    .catch { if (it is StorageException) emit(StartState.NoStorage) else throw it }
+                    .catch { if (it is StorageException) emit(it.damaged() ?: StartState.NoStorage) else throw it }
             }.stateIn(viewModelScope, SharingStarted.Eagerly, StartState.Loading)
 
     init {
@@ -96,9 +112,7 @@ class StartViewModel(
         if (isNamed && openStep.value == null) openStep.value = StartStep.FOUND
     }
 
-    fun readAgain() {
-        attempts.value++
-    }
+    fun readAgain() = attempt.update { Attempt(it.number + 1) }
 
     /** Whoever gives up waiting for one thing can do the other. */
     fun open(step: StartStep?) {
@@ -117,6 +131,12 @@ class StartViewModel(
         name: String,
     ) = run(R.string.join_no_connection) { households.join(code, name) }
 
+    fun repair() =
+        run(R.string.no_storage_problem) {
+            households.repair()
+            readAgain()
+        }
+
     private fun run(
         @StringRes noConnection: Int,
         block: suspend () -> Unit,
@@ -129,8 +149,10 @@ class StartViewModel(
                     block()
                 } catch (_: NoConnectionException) {
                     lastProblem.value = noConnection
-                } catch (_: StorageException) {
-                    lastProblem.value = R.string.no_storage_problem
+                } catch (e: StorageException) {
+                    val damage = e.damaged()
+                    if (damage == null) lastProblem.value = R.string.no_storage_problem
+                    if (damage != null) attempt.update { Attempt(it.number + 1, damage) }
                 } catch (_: AccessLostException) {
                     lastProblem.value = R.string.access_lost
                 } catch (e: JoinException) {
