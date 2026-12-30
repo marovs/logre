@@ -164,6 +164,14 @@ The app asks *same meal* or *fed twice* when two or more current entries are giv
 | `activity` | `kind`: `walk`, `play`, `training`, `other` |
 | `extra` | `name`, `kcal`, and `foodId`? with `grams`? |
 
+So far the app and the rules know `toilet` only. `readTypes` in `EventDocuments.kt` says which types an app reads. It leaves the others alone, so that a newer app in the household doesn't make it say that it can't read them.
+
+- **The last trip** is the one with the newest `startedAt`, whoever logged it and whenever. When nothing happened on it, the app also says when something last did. A deleted one doesn't count.
+- **A time that hasn't come** is never the last trip. Up to 5 minutes ahead is taken for the difference between two clocks, and counts as now. After that, Today says that a trip is logged for later, and that what it shows is only the last it knows of. When that time comes, the trip counts as any other: nothing stored tells that the clock of the phone that logged it was ahead.
+- **Two people who log the same trip** make two events, and both stay in the list. The last trip is still right, and one of them can be undone. The app doesn't guess that two are one, because a dog can be out twice in ten minutes.
+- **A correction** writes only what differs. When what happened is changed, all of `details` is written, because an accident and how the stool looked belong to that answer. If somebody else has changed the answer too, *Save anyway* stores all of yours. What still can't be true, such as an accident where nothing happened, is left out when it is read, so every phone shows the same.
+- **An event that was deleted** can be restored for two days from Today.
+
 ### `bodyChecks/{id}`
 
 `score` (1 to 9), `checkedAt`, `note`?.
@@ -274,12 +282,16 @@ Which notices a person has closed is kept on the phone. Two phones that change w
 | Screen | Reads | Roughly |
 |---|---|---|
 | Today | Household, members, dog, settings, weights, foods, meals from the last week, events from three days | 170 documents |
+| Today, for each other dog | Settings, weights, foods, meals from the last week. Only with several dogs | 50 to 100 documents |
 | Growth | Same weights and settings, body checks | A few more |
 | Weekly overview | Four weeks of events and meals | 1,000 |
 | Alarm | Today's meal, or the newest events | 1 to 5 |
 | Health | All health records and recent doses | Tens |
 
+- The other dogs are read to mark those that need an answer (`needsAnswer` in `:domain`). They are read when Today opens, and followed while it is open, like the dog on the screen. Choosing another dog on Today the same day then reads only its events anew. Those of the other dogs are never read, because no mark is about them.
 - Each query filters and sorts on one field, so Firestore's automatic indexes are enough. Deleted items are filtered on the phone.
+- Today reads events with two queries: those with `startedAt` since midnight two days ago, and those with `deletedAt` since then. The second is there so that an old one can be restored after it was deleted, and is nearly always empty.
+- **Events never hold back the meals.** When a query finds nothing on the phone and the server doesn't answer, Firestore waits for about ten seconds before it says so. Until then the trips that were on the screen stay, or Today says that the last trip isn't known yet. If the server refuses events alone, only the trips can't be read. A person who was removed is told by the other reads.
 - Rules add at least one read per request, for membership.
 - 20 opens a day is about 3,000 reads of the 50,000 free. The weekly overview is the expensive screen, but would have to be opened dozens of times a day to matter.
 
@@ -312,7 +324,7 @@ A form, and everything that is worked out when something is saved, builds on wha
 - If a write couldn't be noted, nothing that was worked out from it is stored either. That goes for all writes about the same dog, except meals, which are never worked out from each other. The app says that it wasn't saved. A meal is then told about in the bar described below, and other changes on the page where they were made.
 - An open form that showed such a change says that it was not saved, and what is stored now. If the person still saves, everything they see in the form is stored. The same goes for a change that the server refused.
 - A change counts as lost only when the document is back at a version that the change was built on, by `updatedBy` and `updatedAt`. Those are what was stored, the phone's own changes before it, and what the note says was there. An older time alone means nothing, because a change made offline arrives with the time when it was made.
-- The stamp alone isn't enough. Each field is stored by itself, so what somebody else stored just before a change from this phone keeps its value under this phone's stamp. Each field of a weight, a food or the dog is therefore judged by itself. It counts as lost when the document is at a version that the change was built on, and the field is as it was there. What the person sees in that field is then stored, also when somebody else has changed another one.
+- The stamp alone isn't enough. Each field is stored by itself, so what somebody else stored just before a change from this phone keeps its value under this phone's stamp. Each field of a weight, a food, the dog or a trip is therefore judged by itself. It counts as lost when the document is at a version that the change was built on, and the field is as it was there. What the person sees in that field is then stored, also when somebody else has changed another one.
 - When it can't be told, such as when somebody else's change of the same field arrived as well, what they stored is kept, and only what the person changed in this form is saved. The form shows the new value first. In the weight dialog, which shows no such message, the other person's figure or day is kept in the same way.
 - If an earlier one of the person's own changes was refused and a later one stored, the old value is kept as well. The form for a food then says that the change was not saved, and that only what they change now is.
 - A form tells whether somebody else or the person has changed the same thing, from `updatedBy`. That is the phone, not the human behind it.
@@ -327,7 +339,7 @@ A form, and everything that is worked out when something is saved, builds on wha
 2. A background job waits for a connection and for Firestore to send its queue. An open app does the same at once.
 3. It then reads the documents from the server and compares. A match clears the note. Otherwise a bar at the bottom of every screen says "Not saved: Dinner 28 Dec 2026, given 17:02", with a way to try again.
 
-**When the phone can't note a meal,** most likely because it is full, nothing is sent. The meal is still in the same bar, with the same way to try again, until it is saved or the person removes it, which also works while the phone is full. The app writes it into the list together with the next change that the list has room for. Until then only the running app knows it, so it is forgotten if the app is ended first. It never replaces a log about the same meal that still waits for an answer.
+**When the phone can't note a meal,** most likely because it is full, nothing is sent. The meal is still in the same bar, with the same way to try again, until it is saved or the person removes it, which also works while the phone is full. The app writes it into the list together with the next change that the list has room for. Until then only the running app knows it, so it is forgotten if the app is ended first. It never replaces a log about the same meal that still waits for an answer. The same goes for an event.
 
 **What counts as a match.** `NotedWrite.isIn` in `:domain` compares only the fields that were written and changed something.
 - A new document has arrived when it exists. A log in a meal is found by its own fields, so another person's log or correction doesn't matter.
@@ -359,7 +371,7 @@ Lost logs that it builds on go first, such as the meal behind a note about lefto
 
 An offline phone can't know that someone else fed the dog. Today says so whenever something it shows comes from the phone's own copy and not from the server.
 
-**What counts as contact.** The server must have answered every read that Today is built from: the list of dogs, the members, and the dog's weights, settings, foods and meals. One of them from the phone's own copy is enough for *not up to date*. A write that was accepted isn't contact, because it says nothing about what others have done.
+**What counts as contact.** The server must have answered every read that Today is built from: the list of dogs, the members, and the dog's weights, settings, foods, meals and events. One of them from the phone's own copy is enough for *not up to date*. What is read about the other dogs, to mark those that need an answer, doesn't count: Today never waits for it, and says nothing about how new it is. A mark can therefore come late, or be about something that somebody has just answered. A write that was accepted isn't contact, because it says nothing about what others have done.
 
 **Three states**, worked out by `ContactWatch` in `:domain`:
 
@@ -395,9 +407,10 @@ It is cleared for all households right before Firestore's copy, in the same star
 | **7.** A changes the meal slots, B logs a meal from the old ones | The meal still shows, marked as no longer in the plan |
 | **8.** Both start a nap | Two open naps. Someone deletes one |
 | **9.** A deletes an event, B corrects it | It stays deleted with B's correction, and undo brings that back |
-| **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **A correction can be lost here, and a decision in example 12, but nowhere else.** Both are about the same entry, and the result is visible to both |
+| **10.** A corrects B's meal entry while B logs it again | The one that reaches the server last wins. **A correction can be lost here and in example 13, and a decision in example 12, but nowhere else.** Both are about the same entry, and the result is visible to both |
 | **11.** B is removed while offline and has unsent logs | The server rejects them and B's phone says so. It then clears its local copy |
 | **12.** A corrects an old weight, which confirms the one in use, while B refuses that one | The decision that reaches the server last wins, so B's "no" can be lost. Both see which weight is used, and B can refuse it again |
+| **13.** A and B correct the same thing about a trip, such as the time or what happened | The one that reaches the server last wins. Both see the result. Corrections of different things both apply |
 
 ## Changing the model later
 
@@ -618,6 +631,7 @@ service cloud.firestore {
           allow update: if active(h) && doseOk(old().entries);
         }
 
+        // In use for toilet, and stricter there: firebase/firestore.rules
         match /events/{id} {
           function eventOk() {
             let t = new().type;

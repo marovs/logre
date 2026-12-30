@@ -2,6 +2,7 @@
 <!-- Only for pictures of the shared parts. -->
 <resources>
     <string name="sample_dog" translatable="false">Fido</string>
+    <string name="sample_other_dog" translatable="false">Bella</string>
     <string name="sample_person" translatable="false">Alexandra-Marie</string>
     <string name="sample_old_food" translatable="false">Old test food</string>
     <string name="sample_new_food" translatable="false">Puppy test food with a long name</string>

@@ -147,6 +147,7 @@ internal class LeavingTest(
                 FakeSessions(session),
                 dogs,
                 meals,
+                FakeEvents(clock),
                 FakeMembers(),
                 FakeClosedNotices(),
                 FakeContacts(clock, SystemClock::uptimeMillis).follow(),

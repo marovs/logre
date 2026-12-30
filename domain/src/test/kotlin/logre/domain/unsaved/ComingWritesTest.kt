@@ -129,5 +129,9 @@ class ComingWritesTest {
         assertFalse(meal.mayBuildOn(food))
         assertFalse(food.mayBuildOn(meal))
         assertFalse(meal.mayBuildOn(meal))
+        val event = listOf(write("e", at(2), collection = "households/home/dogs/dog/events"))
+        assertFalse(event.mayBuildOn(food))
+        assertFalse(food.mayBuildOn(event))
+        assertFalse(event.mayBuildOn(event))
     }
 }

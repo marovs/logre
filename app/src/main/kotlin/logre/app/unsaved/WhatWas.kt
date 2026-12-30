@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import logre.app.R
 import logre.app.data.documentForFirestore
 import logre.app.data.dogFrom
+import logre.app.data.eventFrom
 import logre.app.data.foodFrom
 import logre.app.data.mealFrom
 import logre.app.data.settingFrom
@@ -15,6 +16,8 @@ import logre.app.ui.eaten
 import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.time
+import logre.app.ui.toiletText
+import logre.domain.event.Toilet
 import logre.domain.meal.MealEntry
 import logre.domain.meal.Resolution
 import logre.domain.unsaved.NotedWrite
@@ -37,6 +40,7 @@ private fun part(
 ): String? =
     when (write.collection) {
         "meals" -> meal(write, log)
+        "events" -> event(write, log)
         "weights" -> weight(write)
         "foods" -> food(write)
         "settings" -> setting(write, log)
@@ -91,6 +95,28 @@ private fun answer(resolution: Resolution?): String =
             null -> R.string.change_answer
         },
     )
+
+/** Such as "Poo, loose, 28 Dec 2026 17:02". */
+@Composable
+private fun event(
+    write: NotedWrite,
+    log: UnsavedLog,
+): String? {
+    val event = eventFrom(write.id, write.after.stored()) ?: return null
+    val what =
+        when (val details = event.details) {
+            is Toilet -> toiletText(details)
+        }
+    val at = event.startedAt.atZone(log.householdZone)
+    val text = listOf(what, stringResource(R.string.name_and_day, day(at.toLocalDate()), time(at.toLocalTime())))
+    val whole = text.joinToString()
+    return when {
+        event.deleted -> stringResource(R.string.undone_change, whole)
+        write.isNew -> whole
+        write.changes("deletedAt") -> stringResource(R.string.restored, whole)
+        else -> stringResource(R.string.log_changed, whole)
+    }
+}
 
 @Composable
 private fun weight(write: NotedWrite): String? {

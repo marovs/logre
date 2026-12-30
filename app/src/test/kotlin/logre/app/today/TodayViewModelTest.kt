@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.setMain
 import logre.app.FakeClosedNotices
 import logre.app.FakeContacts
 import logre.app.FakeDogs
+import logre.app.FakeEvents
 import logre.app.FakeMeals
 import logre.app.FakeMembers
 import logre.app.FakeSessions
@@ -46,6 +47,7 @@ import logre.domain.food.WeightEvent
 import logre.domain.meal.MealEntry
 import logre.domain.meal.MealKey
 import logre.domain.meal.MealStatus
+import logre.domain.meal.NeedsAnswer
 import logre.domain.meal.Resolution
 import logre.domain.meal.ShownMeal
 import logre.domain.meal.givenAsPlanned
@@ -77,6 +79,7 @@ class TodayViewModelTest {
     private val sessions = FakeSessions(session)
     private val dogs = FakeDogs(clock)
     private val meals = FakeMeals()
+    private val events = FakeEvents(clock)
     private val members = FakeMembers()
     private val closedNotices = FakeClosedNotices()
     private val saved = SavedStateHandle()
@@ -91,10 +94,13 @@ class TodayViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     private fun TestScope.open() =
-        TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved).also { viewModel ->
+        viewModel().also { viewModel ->
             backgroundScope.launch { viewModel.state.collect {} }
             runCurrent()
         }
+
+    private fun TestScope.viewModel() =
+        TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
 
     private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }.follow()
 
@@ -341,6 +347,137 @@ class TodayViewModelTest {
             )
         }
 
+    private fun bothFed(
+        dogId: String,
+        daysAgo: Long = 0,
+    ) {
+        val meal = MealKey(today.minusDays(daysAgo), "c")
+        for (uid in listOf("ann", "bo")) meals.put(dogId, meal, entryBy(uid))
+    }
+
+    @Test
+    fun `every dog that needs an answer is known while another one is shown, until it is answered`() =
+        runTest {
+            dogs.records.value += fedPuppy("Bob", today)
+            val viewModel = open()
+
+            fun asked(dogId: String) = viewModel.ready().needsAnswer[dogId].orEmpty()
+            assertEquals(emptySet(), asked("Bob"))
+            bothFed("Bob", daysAgo = 2)
+            val low = Weight("low", 3_200, clock.now, clock.now)
+            dogs.edit("Bob") { it.copy(weights = it.weights + low) }
+            runCurrent()
+            assertEquals(setOf(NeedsAnswer.FED_TWICE, NeedsAnswer.WEIGHT), asked("Bob"))
+            assertEquals(emptySet(), asked("Ada"))
+            assertEquals(
+                "Ada",
+                viewModel
+                    .day()
+                    .record.dog.id,
+            )
+            viewModel.select("Bob")
+            runCurrent()
+            viewModel.answer("Bob", viewModel.day().unanswered.single(), Resolution.Answer.SAME)
+            viewModel.answer("Bob", assertNotNull(viewModel.day().record.weightQuestion), use = false)
+            viewModel.select("Ada")
+            runCurrent()
+            assertEquals(emptySet(), asked("Bob"))
+        }
+
+    @Test
+    fun `another dog that can't be read never holds Today back, and is not said to be fine or up to date`() =
+        runTest {
+            dogs.records.value += fedPuppy("Bob", today)
+            meals.neverAnswersAbout = "Bob"
+            bothFed("Bob")
+            val viewModel = open()
+            assertEquals(
+                "Ada",
+                viewModel
+                    .day()
+                    .record.dog.id,
+            )
+            assertEquals(Contact.UpToDate, viewModel.ready().contact)
+            assertNull(viewModel.ready().needsAnswer["Bob"])
+        }
+
+    @Test
+    fun `a mark stays when Today is opened again and the other dog isn't read yet`() =
+        runTest {
+            dogs.records.value += fedPuppy("Bob", today)
+            bothFed("Bob")
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
+            val open = launch { viewModel.state.collect {} }
+            runCurrent()
+            open.cancel()
+            advanceTimeBy(1.minutes)
+            meals.neverAnswersAbout = "Bob"
+            viewModel.given("Ada", viewModel.day().meals.first())
+            backgroundScope.launch { viewModel.state.collect {} }
+            runCurrent()
+            assertIs<MealStatus.Logged>(
+                viewModel
+                    .day()
+                    .meals
+                    .first()
+                    .meal.status,
+            )
+            assertEquals(setOf(NeedsAnswer.FED_TWICE), viewModel.ready().needsAnswer["Bob"])
+        }
+
+    /** A phone whose clock is ahead may have logged it already. */
+    @Test
+    fun `marks follow the household's day, on an open page and on one that is kept`() {
+        dogs.records.value += fedPuppy("Bob", today)
+        bothFed("Bob", daysAgo = -1)
+        for (isLeft in listOf(false, true)) {
+            clock.now = Instant.parse("2026-12-28T21:00:00Z")
+            meals.neverAnswers = false
+            runTest {
+                val viewModel =
+                    TodayViewModel(
+                        sessions,
+                        dogs,
+                        meals,
+                        events,
+                        members,
+                        closedNotices,
+                        contacts(),
+                        clock,
+                        SavedStateHandle(),
+                    )
+                val open = launch { viewModel.state.collect {} }
+                runCurrent()
+                assertEquals(emptySet(), viewModel.ready().needsAnswer["Bob"])
+                if (isLeft) {
+                    open.cancel()
+                    advanceTimeBy(1.minutes)
+                    meals.neverAnswers = true
+                }
+                clock.now = Instant.parse("2026-12-29T06:10:00Z")
+                if (isLeft) backgroundScope.launch { viewModel.state.collect {} } else advanceTimeBy(31_000)
+                runCurrent()
+                assertEquals(tomorrow, viewModel.day().date)
+                assertEquals(setOf(NeedsAnswer.FED_TWICE), viewModel.ready().needsAnswer["Bob"])
+                open.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `a household with one dog reads nothing more`() =
+        runTest {
+            bothFed("Ada")
+            val viewModel = open()
+            assertEquals(1, meals.observed.size)
+            assertEquals(emptyMap(), viewModel.ready().needsAnswer)
+            dogs.records.value += fedPuppy("Bob", today)
+            runCurrent()
+            assertEquals(setOf("Ada", "Bob"), meals.observed.toSet())
+            assertEquals(setOf(NeedsAnswer.FED_TWICE), viewModel.ready().needsAnswer["Ada"])
+        }
+
     @Test
     fun `without meals or foods the day says what is missing`() =
         runTest {
@@ -388,7 +525,7 @@ class TodayViewModelTest {
     fun `Today that is opened again shows what it had, but not as up to date before the server has answered`() =
         runTest {
             val viewModel =
-                TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             val answered = clock.now
@@ -408,7 +545,8 @@ class TodayViewModelTest {
     @Test
     fun `Today that is opened again is checked at once, also while the household is being opened`() =
         runTest {
-            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             open.cancel()
@@ -429,7 +567,8 @@ class TodayViewModelTest {
     fun `a phone that slept right after Today was left checks at once`() =
         runTest {
             val phone = FakeContacts(clock) { testScheduler.currentTime }
-            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, phone.follow(), clock, saved)
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, phone.follow(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             open.cancel()
@@ -461,6 +600,7 @@ class TodayViewModelTest {
                             sessions,
                             dogs,
                             meals,
+                            events,
                             members,
                             closedNotices,
                             contacts(),
@@ -627,7 +767,8 @@ class TodayViewModelTest {
     @Test
     fun `turning the phone does not start Today again`() =
         runTest {
-            val viewModel = TodayViewModel(sessions, dogs, meals, members, closedNotices, contacts(), clock, saved)
+            val viewModel =
+                TodayViewModel(sessions, dogs, meals, events, members, closedNotices, contacts(), clock, saved)
             val open = launch { viewModel.state.collect {} }
             runCurrent()
             open.cancel()

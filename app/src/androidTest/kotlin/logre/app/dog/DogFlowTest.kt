@@ -91,7 +91,9 @@ class DogFlowTest {
     private fun save() = compose.clickWhenStill(hasText(text(R.string.save)))
 
     private fun waitForWeightThatSays(status: String) {
-        tap(text(R.string.weight_and_growth))
+        val row = hasText(text(R.string.weight_and_growth))
+        compose.onNode(row).performScrollTo()
+        compose.clickWhenStill(row)
         waitFor(status)
         compose.onNodeWithContentDescription(text(R.string.back)).performClick()
         waitFor(text(R.string.log_weight))
@@ -126,8 +128,10 @@ class DogFlowTest {
             waitForWeightThatSays(text(R.string.weight_in_use))
             waitFor(text(R.string.kilos, "3.4") + " at 12 weeks")
             log("37")
-            waitFor(text(R.string.question_gain, text(R.string.kilos, "37.0"), text(R.string.kilos, "3.4")))
+            val question = text(R.string.question_gain, text(R.string.kilos, "37.0"), text(R.string.kilos, "3.4"))
+            waitFor(question)
             tap(text(R.string.no_it_is_wrong))
+            compose.waitUntilDoesNotExist(hasText(question), TIMEOUT_MILLIS)
             waitForWeightThatSays(text(R.string.weight_refused))
             log("3.7")
             waitFor(text(R.string.weight_used_changed, text(R.string.kilos, "3.7"), text(R.string.kilos, "3.4")))
