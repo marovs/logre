@@ -39,6 +39,7 @@ import logre.domain.dog.FoodMix
 import logre.domain.unsaved.NotedWrite
 import logre.domain.unsaved.RemovedFrom
 import logre.domain.unsaved.ToldLog
+import logre.domain.unsaved.UnknownLog
 import logre.domain.unsaved.UnsavedLog
 import logre.domain.unsaved.UnsavedLogs
 import logre.domain.unsaved.mayBuildOn
@@ -50,7 +51,9 @@ import java.util.UUID
 /** What a screen needs to tell about logs that did not arrive. */
 data class Unsaved(
     val logs: List<ToldLog> = emptyList(),
-    /** The phone can't read its own list, so nobody knows whether something was lost. */
+    /** What the phone will never be able to read, and keeps until a person says that it can go. */
+    val unknown: List<UnknownLog> = emptyList(),
+    /** The phone can't read its own list right now, so nobody knows whether something was lost. */
     val isUnreadable: Boolean = false,
 )
 
@@ -266,7 +269,7 @@ class NotedWrites(
 
     override fun observe(): Flow<Unsaved> =
         combine(saved.observe(), signedIn()) { logs, uid ->
-            if (logs == null) Unsaved(isUnreadable = true) else Unsaved(logs.told(uid))
+            if (logs == null) Unsaved(isUnreadable = true) else Unsaved(logs.told(uid), logs.unknown)
         }
 
     private fun signedIn(): Flow<String?> =
@@ -312,7 +315,7 @@ class NotedWrites(
      */
     suspend fun confirm(): Boolean {
         val uid = auth.currentUser?.uid ?: return true
-        if (isSettled(uid)) return true
+        if (isSettled(uid) && saved.now()?.unknown.isNullOrEmpty()) return true
         try {
             firestore.waitForPendingWrites().await()
         } catch (_: FirebaseException) {

@@ -2,7 +2,7 @@ package logre.app
 
 import android.app.Application
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.dataStore
 import androidx.datastore.preferences.preferencesDataStore
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -33,15 +33,13 @@ import logre.app.data.SavedClosedNotices
 import logre.app.data.SavedLogs
 import logre.app.data.Sessions
 import logre.app.data.StoredContacts
+import logre.app.data.UnsavedLogsFile
 import logre.app.ui.installedAt
 import java.time.Clock
 import kotlin.time.Duration.Companion.seconds
 
 private val Application.settings by preferencesDataStore("settings")
-private val Application.unsaved by preferencesDataStore(
-    name = "unsaved",
-    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
-)
+private val Application.unsaved by dataStore("unsaved", UnsavedLogsFile)
 private val Application.lastContact by preferencesDataStore(
     name = "contact",
     corruptionHandler = ReplaceFileCorruptionHandler { StoredContacts.lost() },

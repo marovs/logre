@@ -1,6 +1,7 @@
 package logre.app
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.ViewModel
@@ -30,8 +31,10 @@ import logre.app.data.PhoneTime
 import logre.app.data.SavedLogs
 import logre.app.data.Session
 import logre.app.data.StoredContacts
+import logre.app.data.UnsavedLogsFile
 import logre.domain.dog.DogRecord
 import logre.domain.household.InviteCode
+import logre.domain.unsaved.UnsavedLogs
 import org.junit.Assert.assertEquals
 import org.junit.rules.ExternalResource
 import java.io.Closeable
@@ -55,7 +58,7 @@ import kotlin.time.Duration.Companion.seconds
 class Phone(
     val auth: FirebaseAuth,
     val firestore: FirebaseFirestore,
-    val saved: SavedLogs = SavedLogs(newSettings()),
+    val saved: SavedLogs = SavedLogs(newList()),
     val contacts: StoredContacts = StoredContacts(newSettings()),
     val localCopy: LocalCopy = LocalCopy(newFile("marker"), contacts),
 ) {
@@ -116,7 +119,7 @@ class Phones : ExternalResource() {
 
     fun create(
         firestorePort: Int = Backend.FIRESTORE_PORT,
-        disk: DataStore<Preferences> = newSettings(),
+        disk: DataStore<UnsavedLogs> = newList(),
     ): Phone {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val app = Backend.connect(context, name = UUID.randomUUID().toString(), firestorePort)
@@ -125,7 +128,7 @@ class Phones : ExternalResource() {
         return phone
     }
 
-    suspend fun start(disk: DataStore<Preferences> = newSettings()): Phone =
+    suspend fun start(disk: DataStore<UnsavedLogs> = newList()): Phone =
         create(disk = disk).also { it.auth.signInAnonymously().await() }
 
     /** Like Android ending the app: what was waiting for an answer never gets one. */
@@ -157,6 +160,8 @@ fun newFile(type: String): File =
 
 fun newSettings(): DataStore<Preferences> = PreferenceDataStoreFactory.create { newFile("preferences_pb") }
 
+fun newList(): DataStore<UnsavedLogs> = DataStoreFactory.create(UnsavedLogsFile) { newFile("unsaved") }
+
 /** A phone that is full. What it has can still be read. */
 class FullDisk(
     private val settings: DataStore<Preferences>,
@@ -167,8 +172,8 @@ class FullDisk(
 
 /** Held, it takes nothing in yet, like a phone that is busy. */
 class SlowDisk(
-    private val settings: DataStore<Preferences> = newSettings(),
-) : DataStore<Preferences> by settings {
+    private val list: DataStore<UnsavedLogs> = newList(),
+) : DataStore<UnsavedLogs> by list {
     private val isHeld = MutableStateFlow(false)
     private val failsNext = AtomicBoolean()
 
@@ -186,10 +191,10 @@ class SlowDisk(
         release()
     }
 
-    override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+    override suspend fun updateData(transform: suspend (UnsavedLogs) -> UnsavedLogs): UnsavedLogs {
         isHeld.first { !it }
         if (failsNext.getAndSet(false)) throw IOException("No space left")
-        return settings.updateData(transform)
+        return list.updateData(transform)
     }
 }
 
