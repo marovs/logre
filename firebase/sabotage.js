@@ -30,6 +30,7 @@ const foodKeys = `${foodKeyCheck} && deletedOk()`;
 const foodAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && foodOk()";
 const eventKeyCheck = "new().keys().hasOnly(['type', 'startedAt', 'doneBy', 'note', 'details'].concat(meta()))";
 const eventKeys = `${eventKeyCheck} && deletedOk()`;
+const eventNote = "new().doneBy is string\n              && optional('note', text(new().note, 500))";
 const eventAccess = "allow read: if active(h);\n          allow create: if active(h) && stamped() && eventOk()";
 const eventUpdate = "allow update: if active(h) && restamped() && eventOk() && new().type == old().type";
 const foodUpdate = "allow update: if active(h) && restamped() && foodOk()";
@@ -259,7 +260,7 @@ const holes = [
   without("invalid trips", " && toiletOk(new().details)"),
   without("event startedAt", "&& notFuture(new().startedAt) "),
   without("event without doneBy", " && new().doneBy is string"),
-  ["event note", "optional('note', text(new().note, 500));", "true;"],
+  within("event note", eventNote, "optional('note', text(new().note, 500))", "true"),
   ["unknown trip fields", "d.keys().hasOnly(['pee', 'poop', 'accident', 'stool'])", "true"],
   without("pee that isn't yes or no", "&& d.pee is bool "),
   without("poop that isn't yes or no", "&& d.poop is bool "),
