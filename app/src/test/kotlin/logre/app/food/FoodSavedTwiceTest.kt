@@ -106,7 +106,7 @@ class FoodSavedTwiceTest {
         runCurrent()
     }
 
-    private fun FoodViewModel.ready() = assertIs<FoodState.Ready>(state.value)
+    private fun FoodViewModel.ready() = assertIs<FoodPage>(state.value)
 
     private fun FoodViewModel.by() =
         form.value?.let { open -> open.changedBy(assertNotNull(ready().recordFor(open)), ready().today) }

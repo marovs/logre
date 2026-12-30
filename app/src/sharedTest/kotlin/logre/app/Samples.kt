@@ -7,6 +7,7 @@ import logre.app.data.NotedWrites
 import logre.app.data.Session
 import logre.app.today.ShownDay
 import logre.app.today.TodayActions
+import logre.app.today.TodayPage
 import logre.app.today.TodayState
 import logre.app.today.TreatActions
 import logre.app.today.TripActions
@@ -92,10 +93,10 @@ object Samples {
         today: LocalDate,
         meals: List<Meal> = emptyList(),
         change: ShownDay.() -> ShownDay = { this },
-    ): TodayState.Ready {
+    ): TodayPage {
         val plan = record.plan(today)
         val morning = today.atTime(6, 0).atZone(record.householdZone).toInstant()
-        return TodayState.Ready(
+        return TodayPage(
             session = Session("ann", "home", ZoneOffset.UTC),
             dogs = listOf(record.dog),
             shown = ShownDay(record, today, plan, record.mealsOn(today, meals, plan), logged = meals).at(morning).change(),

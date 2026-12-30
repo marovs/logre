@@ -32,7 +32,7 @@ class Trips(
     clock: Clock,
     saved: SavedStateHandle,
     scope: CoroutineScope,
-    ready: () -> TodayState.Ready?,
+    ready: () -> TodayPage?,
 ) : Events(events, clock, saved, "trip", scope, ready),
     TripActions {
     override fun openPage(

@@ -73,7 +73,7 @@ class BodyContentTest {
         }
 
     private fun ready(vararg checks: BodyCheck) =
-        BodyState.Ready(session, ada, checks.toList().sorted(now), today, sent = true, contact = Contact.UpToDate)
+        BodyPage(session, ada, checks.toList().sorted(now), today, sent = true, contact = Contact.UpToDate)
 
     private var state: BodyState by mutableStateOf(ready(check))
     private var opensLinks = true

@@ -81,32 +81,32 @@ sealed interface FoodState {
     data object AccessLost : FoodState
 
     data object NoStorage : FoodState
+}
 
-    data class Ready(
-        val session: Session,
-        /** As it is stored. Null while it is being read. */
-        val record: DogRecord?,
-        val today: LocalDate,
-        val sent: Boolean,
-        val contact: Contact,
-        /** With what has been saved here but isn't stored yet. Only for forms and what is saved. */
-        val expected: DogRecord? = record,
-        val under: Set<Versioned> = emptySet(),
-        val undoable: Undoable = Undoable(),
-    ) : FoodState {
-        val current: Boolean get() = contact == Contact.UpToDate
+data class FoodPage(
+    val session: Session,
+    /** As it is stored. Null while it is being read. */
+    val record: DogRecord?,
+    val today: LocalDate,
+    val sent: Boolean,
+    val contact: Contact,
+    /** With what has been saved here but isn't stored yet. Only for forms and what is saved. */
+    val expected: DogRecord? = record,
+    val under: Set<Versioned> = emptySet(),
+    val undoable: Undoable = Undoable(),
+) : FoodState {
+    val current: Boolean get() = contact == Contact.UpToDate
 
-        /** Foods and meals that aren't on this phone may still be on the server, and must not be entered twice. */
-        val isMissingHere: Boolean
-            get() = !current && record != null && (record.foodMix == null || record.savedMealSlots == null)
+    /** Foods and meals that aren't on this phone may still be on the server, and must not be entered twice. */
+    val isMissingHere: Boolean
+        get() = !current && record != null && (record.foodMix == null || record.savedMealSlots == null)
 
-        /** New foods that have been saved here but aren't stored yet. */
-        val coming: List<Food>
-            get() = expected?.foods.orEmpty().filterNot { food -> record?.foods.orEmpty().any { it.id == food.id } }
+    /** New foods that have been saved here but aren't stored yet. */
+    val coming: List<Food>
+        get() = expected?.foods.orEmpty().filterNot { food -> record?.foods.orEmpty().any { it.id == food.id } }
 
-        /** The form's dog as it is now. Null while it is being read. */
-        fun recordFor(form: FoodForm): DogRecord? = expected?.takeIf { it.dog.id == form.before.dog.id }
-    }
+    /** The form's dog as it is now. Null while it is being read. */
+    fun recordFor(form: FoodForm): DogRecord? = expected?.takeIf { it.dog.id == form.before.dog.id }
 }
 
 data class FoodForm(
@@ -247,12 +247,12 @@ class FoodViewModel(
 
     private fun observe(): Flow<FoodState> =
         flow {
-            val before = state.value as? FoodState.Ready
+            val before = state.value as? FoodPage
             if (before == null) emit(FoodState.Loading)
-            val read = { page: FoodState.Ready -> PageRead(page.record?.run { dog.id }, page.current) }
+            val read = { page: FoodPage -> PageRead(page.record?.run { dog.id }, page.current) }
             emitAll(
                 contacts
-                    .open(sessions, before, FoodState.Ready::session, read, keeps = false, ::observe)
+                    .open(sessions, before, FoodPage::session, read, keeps = false, ::observe)
                     .map { (page, contact) -> page.copy(contact = contact) },
             )
         }.catch {
@@ -264,14 +264,14 @@ class FoodViewModel(
             }
         }
 
-    private fun observe(session: Session): Flow<FoodState.Ready> {
+    private fun observe(session: Session): Flow<FoodPage> {
         val list = dogs.observeDogs(session)
         val record =
             list.shown(selected).flatMapLatest { dog ->
                 if (dog == null) flowOf(null) else dogs.observeRecord(session, dog)
             }
         return combine(list, record, clock.days(session)) { all, read, today ->
-            FoodState.Ready(
+            FoodPage(
                 session = session,
                 record = read?.value,
                 today = today,
@@ -299,8 +299,8 @@ class FoodViewModel(
         selected.value = dogId
     }
 
-    private fun shown(dogId: String): Pair<FoodState.Ready, DogRecord>? {
-        val ready = state.value as? FoodState.Ready
+    private fun shown(dogId: String): Pair<FoodPage, DogRecord>? {
+        val ready = state.value as? FoodPage
         val record = ready?.expected?.takeIf { it.dog.id == dogId }
         return if (record == null) null else ready to record
     }
@@ -332,7 +332,7 @@ class FoodViewModel(
 
     /** Null while the dog is being read, and when the person must first be told what has changed. */
     private fun readyToSave(form: FoodForm): DogRecord? {
-        val ready = state.value as? FoodState.Ready
+        val ready = state.value as? FoodPage
         val now = ready?.recordFor(form) ?: return null
         if (form.edited(now, ready.today) == form.edited(form.seen, form.seenOn)) return now
         openForm.value = form.copy(seen = now, seenOn = ready.today)
@@ -344,7 +344,7 @@ class FoodViewModel(
         val now = readyToSave(form) ?: return
         val before = form.foodBefore(now)
         val food = draft.check(before, form.id, clock.today(form.session)) ?: return
-        val isCurrent = (state.value as? FoodState.Ready)?.current == true
+        val isCurrent = (state.value as? FoodPage)?.current == true
         val mix = if (before == null && isCurrent) now.mixForFirstFood(food) else null
         if (food != before) store { dogs.saveFood(form.session, now.dog.id, before, food, mix) }
         closeForm()
@@ -362,7 +362,7 @@ class FoodViewModel(
     private fun saveMix(checked: (DogRecord, LocalDate) -> FoodMix?) =
         saveSetting({ it.foodMix }) { form, now ->
             val today = clock.today(form.session)
-            if (today == (state.value as? FoodState.Ready)?.today) checked(now, today) else null
+            if (today == (state.value as? FoodPage)?.today) checked(now, today) else null
         }
 
     fun save(draft: MealSlotsDraft) = saveSetting({ it.savedMealSlots }) { _, _ -> draft.check() }

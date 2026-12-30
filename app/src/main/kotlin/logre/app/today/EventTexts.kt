@@ -15,7 +15,7 @@ import logre.domain.event.treatsOf
 /** Such as "45 of 96 kcal today". Only as certain as what the phone has read, and never a judgement. */
 @Composable
 internal fun treatStatus(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
 ): String {
     val events = shown.events
@@ -60,7 +60,7 @@ internal fun what(event: Event): String =
 /** Such as "Yesterday 22:10 by Bo". */
 @Composable
 internal fun whenAndWho(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     trip: Event,
 ): String = stringResource(R.string.time_and_person, onDay(state, shown, trip), person(state, trip.doneBy)).asStart()
@@ -68,7 +68,7 @@ internal fun whenAndWho(
 /** Everything about an event, such as "Undone: Poo, soft, 14:02 by you. By the gate". */
 @Composable
 internal fun wholeEvent(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     trip: Event,
 ): String {

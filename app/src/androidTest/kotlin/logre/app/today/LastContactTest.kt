@@ -65,8 +65,8 @@ class LastContactTest {
         val viewModel: TodayViewModel,
         private val screen: Job,
     ) {
-        suspend fun until(done: (Contact) -> Boolean): TodayState.Ready =
-            viewModel.state.filterIsInstance<TodayState.Ready>().first { it.shown != null && done(it.contact) }
+        suspend fun until(done: (Contact) -> Boolean): TodayPage =
+            viewModel.state.filterIsInstance<TodayPage>().first { it.shown != null && done(it.contact) }
 
         suspend fun close() {
             screen.cancelAndJoin()

@@ -20,6 +20,7 @@ import logre.app.data.SavedHousehold
 import logre.app.dog.BodyScreen
 import logre.app.dog.BodyState
 import logre.app.dog.BodyViewModel
+import logre.app.dog.DogPage
 import logre.app.dog.DogScreen
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
@@ -30,6 +31,7 @@ import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdScreen
 import logre.app.household.HouseholdState
 import logre.app.household.HouseholdViewModel
+import logre.app.today.TodayPage
 import logre.app.today.TodayScreen
 import logre.app.today.TodayState
 import logre.app.today.TodayViewModel
@@ -58,7 +60,7 @@ internal fun Logre(
     fun go(to: Place) {
         if (place.part == Part.DOG) dogs.selectedId?.let(today::select)
         val onToday =
-            (today.state.value as? TodayState.Ready)
+            (today.state.value as? TodayPage)
                 ?.shown
                 ?.record
                 ?.dog
@@ -120,8 +122,8 @@ private fun dogName(
     var last by rememberSaveable { mutableStateOf<String?>(null) }
     val read =
         when (page) {
-            Page.TODAY -> (today.state.collectAsStateWithLifecycle().value as? TodayState.Ready)?.dogs
-            Page.DOG, Page.WEIGHT -> (dogs.state.collectAsStateWithLifecycle().value as? DogState.Ready)?.dogs
+            Page.TODAY -> (today.state.collectAsStateWithLifecycle().value as? TodayPage)?.dogs
+            Page.DOG, Page.WEIGHT -> (dogs.state.collectAsStateWithLifecycle().value as? DogPage)?.dogs
             Page.BODY, Page.FOOD, Page.HOUSEHOLD -> null
         }
     val name = if (read == null) last else read.singleOrNull()?.name
@@ -140,7 +142,7 @@ private fun isTimeForTheBar(
         if (isTime) return@LaunchedEffect
         withTimeoutOrNull(1.seconds) {
             today.state.first {
-                if (it is TodayState.Ready) it.shown != null || it.dogs.isEmpty() else it != TodayState.Loading
+                if (it is TodayPage) it.shown != null || it.dogs.isEmpty() else it != TodayState.Loading
             }
         }
         repeat(2) { withFrameNanos {} }

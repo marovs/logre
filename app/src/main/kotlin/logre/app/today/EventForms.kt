@@ -21,7 +21,7 @@ import java.time.LocalDate
 @Composable
 internal fun ColumnScope.EventNews(
     form: EventForm,
-    state: TodayState.Ready,
+    state: TodayPage,
     day: ShownDay,
     now: Event,
     corrected: Event?,
@@ -61,7 +61,7 @@ internal fun DayChoice(
 @Composable
 internal fun WhoDidIt(
     @StringRes question: Int,
-    state: TodayState.Ready?,
+    state: TodayPage?,
     me: String,
     chosen: String,
     onChoose: (String) -> Unit,

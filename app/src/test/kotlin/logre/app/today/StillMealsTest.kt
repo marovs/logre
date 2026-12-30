@@ -117,7 +117,7 @@ class StillMealsTest {
     private val weighed = puppy.copy(weights = puppy.weights + Weight("new", 3_900, later, later))
 
     /** Bo says that the newest weight is wrong, which changes the food. */
-    private fun refusedWeight(): TodayState.Ready {
+    private fun refusedWeight(): TodayPage {
         val now = later.plusSeconds(60)
         val refusal = checkNotNull(weighed.changeWeight(weighed.weights.last().decided(false)))
         val record = weighed.with(refusal.stored("bo", now))
@@ -125,7 +125,7 @@ class StillMealsTest {
     }
 
     /** Bo says no to a weight that waited, which changes no food. */
-    private fun saidNo(): TodayState.Ready {
+    private fun saidNo(): TodayPage {
         val now = later.plusSeconds(60)
         val record =
             waiting.with(checkNotNull(waiting.changeWeight(waiting.weights.last().decided(false))).stored("bo", now))
@@ -454,7 +454,7 @@ class StillMealsTest {
 
     @Test
     fun whatDecidesTheFoodIsUrgent() {
-        fun isUrgent(state: TodayState.Ready) = Messages(state, state.shown!!, isRefused = false).isUrgent
+        fun isUrgent(state: TodayPage) = Messages(state, state.shown!!, isRefused = false).isUrgent
         for (name in listOf(
             "a double log",
             "no weight",

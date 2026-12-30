@@ -95,7 +95,7 @@ class TreatScreenTest {
 
     private fun assertSays(
         said: String,
-        state: TodayState.Ready,
+        state: TodayPage,
     ) {
         this.state = state
         compose.onNode(hasText(text(R.string.treats)) and hasText(said)).assertExists()

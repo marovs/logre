@@ -104,7 +104,7 @@ class TodayViewModelTest {
 
     private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }.follow()
 
-    private fun TodayViewModel.ready() = assertIs<TodayState.Ready>(state.value)
+    private fun TodayViewModel.ready() = assertIs<TodayPage>(state.value)
 
     private fun TodayViewModel.day() = assertNotNull(ready().shown)
 

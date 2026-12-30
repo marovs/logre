@@ -75,7 +75,7 @@ internal fun LogWeight(
 
 @Composable
 internal fun Weights(
-    state: DogState.Ready,
+    state: DogPage,
     record: DogRecord,
     actions: DogActions,
 ) {

@@ -61,7 +61,7 @@ class HouseholdViewModelTest {
             runCurrent()
         }
 
-    private fun HouseholdViewModel.ready() = assertIs<HouseholdState.Ready>(state.value)
+    private fun HouseholdViewModel.ready() = assertIs<HouseholdPage>(state.value)
 
     @Test
     fun `the list tells who you are, who the others are and who was removed`() =

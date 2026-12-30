@@ -81,7 +81,7 @@ fun TodayScreen(
     val question by viewModel.question.collectAsStateWithLifecycle()
     val meal = viewModel.mealForm.collectAsStateWithLifecycle().value
     val adult = viewModel.adultForm.collectAsStateWithLifecycle().value
-    val ready = state as? TodayState.Ready
+    val ready = state as? TodayPage
     val open =
         viewModel.trips.form
             .collectAsStateWithLifecycle()
@@ -96,12 +96,12 @@ fun TodayScreen(
     if (openTreat != null && treat == null) ClosesWhenStored(openTreat, viewModel.treats)
     when {
         state is TodayState.AccessLost -> TodayContent(state, refused, viewModel, onDogs, onFood, onJoin)
-        meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayState.Ready, viewModel) }
+        meal != null -> key(meal.id) { MealFormScreen(meal, state as? TodayPage, viewModel) }
         adult != null ->
             key(adult.id) {
                 AdultFormScreen(
                     adult,
-                    state as? TodayState.Ready,
+                    state as? TodayPage,
                     viewModel::save,
                     viewModel::tryAgain,
                     viewModel::closeAdult,
@@ -127,11 +127,11 @@ fun TodayContent(
     trip: EventForm? = null,
     treat: EventForm? = null,
 ) {
-    val shown = (state as? TodayState.Ready)?.shown
+    val shown = (state as? TodayPage)?.shown
     if (trip != null && trip.dogId == shown?.record?.dog?.id) TripSheet(trip, actions.trips)
     if (treat != null && treat.dogId == shown?.record?.dog?.id) TreatSheet(treat, shown, actions.treats)
     if (question != null && (shown == null || question.date == shown.date)) WhichDay(question, actions::chooseDay)
-    val isOld = (state as? TodayState.Ready)?.contact is Contact.NotUpToDate
+    val isOld = (state as? TodayPage)?.contact is Contact.NotUpToDate
     val page = rememberPageScroll(warnsAtOnce = isOld)
     val scroll = page.state
     PageFrame(
@@ -149,7 +149,7 @@ fun TodayContent(
                     .then(if (shown == null) Modifier else Modifier.staysWhenShorter(scroll))
                     .holds(cards),
             ) {
-                if (state is TodayState.Ready && shown != null) {
+                if (state is TodayPage && shown != null) {
                     key(shown.record.dog.id) { Day(state, shown, refused, actions, onDogs, onFood, scroll) }
                 } else {
                     NoDay(state, refused, actions, onDogs, onJoin)
@@ -168,7 +168,7 @@ private fun ColumnScope.NoDay(
     onDogs: (String?) -> Unit,
     onJoin: () -> Unit,
 ) {
-    val isIncomplete = (state as? TodayState.Ready)?.incomplete == true
+    val isIncomplete = (state as? TodayPage)?.incomplete == true
     if (refused || isIncomplete) {
         MealList {
             if (refused) NotSaved()
@@ -186,7 +186,7 @@ private fun ColumnScope.NoDay(
         TodayState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
         TodayState.NoStorage ->
             Failed(stringResource(R.string.no_storage), stringResource(R.string.no_storage_help), actions::tryAgain)
-        is TodayState.Ready ->
+        is TodayPage ->
             if (state.dogs.isEmpty()) {
                 if (state.current) {
                     NoDogYet(hasLogresDog = state.sent && !isIncomplete && !refused) { onDogs(null) }
@@ -205,7 +205,7 @@ private fun ColumnScope.NoDay(
 /** Read aloud in this order: when the dog was fed, the messages, and then the meals. */
 @Composable
 private fun Day(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     refused: Boolean,
     actions: TodayActions,
@@ -282,7 +282,7 @@ private fun MealList(
 /** A meal that is logged meanwhile stays until Today is opened again, so that those of today don't jump up. */
 @Composable
 private fun MissingYesterday(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     actions: TodayActions,
 ) {
@@ -301,7 +301,7 @@ private fun MissingYesterday(
 
 @Composable
 private fun Earlier(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     actions: TodayActions,
 ) {
@@ -322,7 +322,7 @@ private fun Earlier(
 /** Meals from earlier days, under their dates. */
 @Composable
 internal fun MealsByDay(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     meals: List<ShownMeal>,
     actions: TodayActions,
@@ -337,7 +337,7 @@ internal fun MealsByDay(
 
 @Composable
 private fun Meals(
-    state: TodayState.Ready,
+    state: TodayPage,
     dogId: String,
     meals: List<ShownMeal>,
     actions: TodayActions,

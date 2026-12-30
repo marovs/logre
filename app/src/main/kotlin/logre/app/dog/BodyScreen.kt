@@ -56,7 +56,7 @@ fun BodyScreen(
     if (open == null || state is BodyState.AccessLost) {
         BodyContent(state, viewModel, onJoin, onBack)
     } else {
-        val ready = state as? BodyState.Ready
+        val ready = state as? BodyPage
         key(open.id) {
             BodyFormScreen(
                 open,
@@ -77,7 +77,7 @@ fun BodyContent(
     onJoin: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val ready = state as? BodyState.Ready
+    val ready = state as? BodyPage
     val isUnsure = ready?.incomplete == true || ready?.contact is Contact.NotUpToDate
     Page(
         stringResource(R.string.body_check),
@@ -101,7 +101,7 @@ fun BodyContent(
                     stringResource(R.string.no_storage_help),
                     actions::tryAgain,
                 )
-            is BodyState.Ready -> {
+            is BodyPage -> {
                 val record = state.record
                 val checks = state.checks
                 when {
@@ -117,7 +117,7 @@ fun BodyContent(
 
 @Composable
 private fun Body(
-    state: BodyState.Ready,
+    state: BodyPage,
     record: DogRecord,
     checks: BodyChecks,
     actions: BodyActions,

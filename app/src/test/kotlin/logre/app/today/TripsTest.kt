@@ -85,7 +85,7 @@ class TripsTest {
             runCurrent()
         }
 
-    private fun TodayViewModel.ready() = assertIs<TodayState.Ready>(state.value)
+    private fun TodayViewModel.ready() = assertIs<TodayPage>(state.value)
 
     private fun TodayViewModel.shownEvents() = assertNotNull(ready().shown).events
 

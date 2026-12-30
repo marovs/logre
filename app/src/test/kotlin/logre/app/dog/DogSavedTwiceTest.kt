@@ -89,7 +89,7 @@ class DogSavedTwiceTest {
         runCurrent()
     }
 
-    private fun DogViewModel.ready() = assertIs<DogState.Ready>(state.value)
+    private fun DogViewModel.ready() = assertIs<DogPage>(state.value)
 
     private fun DogViewModel.edit() = startEditing(record().dog.id, reviewsAdultWeight = false)
 

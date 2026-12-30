@@ -8,9 +8,11 @@ import logre.domain.food.StopAt
 import logre.domain.food.OngoingChange
 import logre.domain.food.FoodChangeDraft
 import logre.domain.food.ChangeDaysDraft
+import logre.app.dog.DogPage
 import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
+import logre.app.food.FoodPage
 import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
 import logre.domain.dog.DogRecord
@@ -45,16 +47,16 @@ class Tapping(
 ) {
     private val random = Random(seed)
 
-    private val today: LocalDate get() = (food.state.value as FoodState.Ready).today
-    private val shown: DogRecord get() = checkNotNull((dogs.state.value as DogState.Ready).shown)
-    private val expected: DogRecord get() = checkNotNull((dogs.state.value as DogState.Ready).expected)
+    private val today: LocalDate get() = (food.state.value as FoodPage).today
+    private val shown: DogRecord get() = checkNotNull((dogs.state.value as DogPage).shown)
+    private val expected: DogRecord get() = checkNotNull((dogs.state.value as DogPage).expected)
     private val id: String get() = shown.dog.id
 
     /** An answer about figures that have been corrected since doesn't count, so nobody is asked to give one here. */
     private val before = shown
 
     /** The first tap is when all taps are made at once, so only what could be undone by then is on the screen. */
-    private val undoable = (food.state.value as? FoodState.Ready)?.undoable?.changes.orEmpty()
+    private val undoable = (food.state.value as? FoodPage)?.undoable?.changes.orEmpty()
 
     /** What was tapped, for the message when a test fails. */
     fun tap(): String {
@@ -74,7 +76,7 @@ class Tapping(
             2, 3 -> {
                 val grams = if (number % 2 == 0) 3_470 else 3_200 + number % 700
                 val day = weight.measuredAt.atZone(expected.householdZone).toLocalDate()
-                dogs.correct(id, weight, (dogs.state.value as DogState.Ready).under, WeightDraft(kilosText(grams, '.'), day))
+                dogs.correct(id, weight, (dogs.state.value as DogPage).under, WeightDraft(kilosText(grams, '.'), day))
                 "correct to $grams"
             }
             4 -> {

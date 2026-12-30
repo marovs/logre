@@ -49,7 +49,7 @@ class HouseholdContentTest {
     private val bo = Member("bo", "Bo", true, now)
     private val invite = NewInvite(InviteCode.new(), now.plusSeconds(3_600))
     private val ready =
-        HouseholdState.Ready(
+        HouseholdPage(
             session = Session("ann", "home", ZoneOffset.UTC),
             me = ann,
             others = listOf(bo),

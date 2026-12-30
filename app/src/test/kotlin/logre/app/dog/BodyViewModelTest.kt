@@ -71,7 +71,7 @@ class BodyViewModelTest {
             runCurrent()
         }
 
-    private fun BodyViewModel.ready() = assertIs<BodyState.Ready>(state.value)
+    private fun BodyViewModel.ready() = assertIs<BodyPage>(state.value)
 
     private fun BodyViewModel.latest() = ready().checks?.latest
 

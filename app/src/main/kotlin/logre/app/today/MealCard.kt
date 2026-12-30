@@ -61,7 +61,7 @@ import java.time.LocalTime
 
 /** What can be done with one meal. */
 internal class CardActions(
-    val state: TodayState.Ready,
+    val state: TodayPage,
     private val dogId: String,
     val shown: ShownMeal,
     private val actions: TodayActions,
@@ -94,7 +94,7 @@ internal class CardActions(
  */
 @Composable
 internal fun MealCard(
-    state: TodayState.Ready,
+    state: TodayPage,
     dogId: String,
     shown: ShownMeal,
     actions: TodayActions,
@@ -380,7 +380,7 @@ private fun UnloggedLabel(
 /** Such as "Given 07:05 by Bo". */
 @Composable
 internal fun LogLabel(
-    state: TodayState.Ready,
+    state: TodayPage,
     entry: MealEntry,
 ) = StateLabel(
     if (entry.state == MealEntry.State.GIVEN) LabelKind.GIVEN else LabelKind.SKIPPED,
@@ -388,7 +388,7 @@ internal fun LogLabel(
 )
 
 @Composable
-private fun AllLabels(state: TodayState.Ready) {
+private fun AllLabels(state: TodayPage) {
     UnloggedLabel(isNotYet = true, isNext = isTextLarge())
     UnloggedLabel(isNotYet = false, isNext = isTextLarge())
     Text(stringResource(R.string.unreadable))
@@ -499,7 +499,7 @@ private fun ShownDay.usualFoods(): List<ServedFood> =
 
 @Composable
 internal fun person(
-    state: TodayState.Ready,
+    state: TodayPage,
     uid: String,
 ): String =
     if (uid == state.session.uid) {
@@ -511,7 +511,7 @@ internal fun person(
 /** Such as "Given 17:05 by you". */
 @Composable
 internal fun whatHappened(
-    state: TodayState.Ready,
+    state: TodayPage,
     entry: MealEntry,
     name: (String) -> String = { it },
 ): String {
@@ -523,7 +523,7 @@ internal fun whatHappened(
 /** With the amounts, such as "Given 17:05 by you, 48 g A". */
 @Composable
 internal fun asLogged(
-    state: TodayState.Ready,
+    state: TodayPage,
     entry: MealEntry,
 ): String {
     val happened = whatHappened(state, entry)

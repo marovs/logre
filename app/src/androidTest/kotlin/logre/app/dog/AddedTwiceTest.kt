@@ -90,8 +90,7 @@ class AddedTwiceTest {
         scope.launch { viewModel.state.collect {} }
     }
 
-    private suspend fun ready(until: (DogState.Ready) -> Boolean) =
-        viewModel.state.filterIsInstance<DogState.Ready>().first(until)
+    private suspend fun ready(until: (DogPage) -> Boolean) = viewModel.state.filterIsInstance<DogPage>().first(until)
 
     private val draft get() = DogDraft("Test", clock.today(session).minusWeeks(12), Sex.FEMALE, "", "8", "")
 

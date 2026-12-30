@@ -26,13 +26,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.data.Session
 import logre.app.dog.DogForm
 import logre.app.dog.DogFormScreen
+import logre.app.dog.DogPage
 import logre.app.dog.DogScreen
-import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
 import logre.app.food.FoodForm
+import logre.app.food.FoodPage
 import logre.app.food.FoodScreen
-import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
 import logre.app.food.MealsForm
 import logre.app.ui.LogreTheme
@@ -86,7 +86,7 @@ class UndoTapTest {
 
     private fun showDog() {
         show { WeightScreen({}, {}, dog) }
-        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogState.Ready)?.shown != null }
+        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogPage)?.shown != null }
         dog.log("Ada", "new", WeightDraft("3.6", today))
         pass()
     }
@@ -217,7 +217,7 @@ class UndoTapTest {
     @Test
     fun aDoubleTapDoesNotReplaceTheAmountFromSomebodyElse() {
         show { FoodScreen({}, {}, food) }
-        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodState.Ready)?.record != null }
+        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodPage)?.record != null }
         food.open("Ada", FoodForm.Kind.AMOUNT)
         compose.waitForIdle()
         compose.onNodeWithText(text(R.string.amount_less)).performScrollTo().performClick()
@@ -267,7 +267,7 @@ class UndoTapTest {
     @Test
     fun aTapMeantForOneFoodDoesNotOpenAnother() {
         show { FoodScreen({}, {}, food) }
-        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodState.Ready)?.record != null }
+        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodPage)?.record != null }
         val first = compose.onNodeWithText(record().foods.first().name).performScrollTo().also { pass() }
         val place = first.fetchSemanticsNode().boundsInWindow.center
         val other = record().foods.first().copy(id = "other", name = "Other test", createdAt = Instant.EPOCH)
@@ -290,7 +290,7 @@ class UndoTapTest {
     @Test
     fun aTapMeantForLogWeightDoesNotAnswerAQuestionThatHasJustCome() {
         show { DogScreen({}, {}, {}, {}, dog) }
-        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogState.Ready)?.shown != null }
+        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogPage)?.shown != null }
         dog.log("Ada", "low", WeightDraft("2.0", today))
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasText(text(R.string.no_it_is_wrong))).fetchSemanticsNodes().isNotEmpty()
@@ -313,7 +313,7 @@ class UndoTapTest {
     @Test
     fun aSecondTapDoesNotTakeBackTheUndoOfAnAmount() {
         show { FoodScreen({}, {}, food) }
-        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodState.Ready)?.record != null }
+        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodPage)?.record != null }
         food.open("Ada", FoodForm.Kind.AMOUNT)
         food.save(AmountDraft(AmountKind.LESS, "10"))
         pass()

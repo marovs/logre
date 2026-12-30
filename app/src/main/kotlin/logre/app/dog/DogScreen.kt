@@ -88,7 +88,7 @@ private fun WithForm(
     if (open == null || state is DogState.AccessLost) {
         page(state, refused, DogNews(notice, kept))
     } else {
-        val ready = state as? DogState.Ready
+        val ready = state as? DogPage
         val now = ready?.expected?.takeIf { it.dog.id == open.before?.dog?.id }
         val today = ready?.today ?: open.today
         val canSave = if (open.before == null) ready != null else now != null
@@ -109,7 +109,7 @@ fun DogContent(
     onBody: (String) -> Unit,
     onJoin: () -> Unit,
 ) {
-    val shown = (state as? DogState.Ready)?.shown
+    val shown = (state as? DogPage)?.shown
     Page(
         shown?.dog?.name ?: stringResource(R.string.dogs),
         scroll = rememberDogScroll(state, refused, news),
@@ -137,7 +137,7 @@ fun WeightContent(
     onBack: () -> Unit,
     onJoin: () -> Unit,
 ) {
-    val shown = (state as? DogState.Ready)?.shown
+    val shown = (state as? DogPage)?.shown
     Page(
         stringResource(R.string.weight_and_growth),
         onBack = onBack,
@@ -161,7 +161,7 @@ private fun rememberDogScroll(
     refused: Boolean,
     news: DogNews,
 ): PageScroll {
-    val ready = state as? DogState.Ready
+    val ready = state as? DogPage
     val asks =
         ready?.shown?.weightQuestion != null || news.kept != null || !ready?.adultWeightQuestions.isNullOrEmpty()
     val isUnsure = ready?.incomplete == true || ready?.contact is Contact.NotUpToDate
@@ -170,7 +170,7 @@ private fun rememberDogScroll(
 
 @Composable
 private fun Line(state: DogState) {
-    if (state is DogState.Ready) ContactLine(state.contact, state.sent, state.today, state.session.timeZone)
+    if (state is DogPage) ContactLine(state.contact, state.sent, state.today, state.session.timeZone)
 }
 
 /** What to say while there is no dog to show, and how sure the phone is when there is one. */
@@ -180,7 +180,7 @@ private fun ColumnScope.Known(
     refused: Boolean,
     actions: DogActions,
     onJoin: () -> Unit,
-    page: @Composable ColumnScope.(DogState.Ready, DogRecord) -> Unit,
+    page: @Composable ColumnScope.(DogPage, DogRecord) -> Unit,
 ) {
     if (refused) FormProblem(stringResource(R.string.dog_not_saved))
     when (state) {
@@ -198,7 +198,7 @@ private fun ColumnScope.Known(
                 stringResource(R.string.no_storage_help),
                 actions::tryAgain,
             )
-        is DogState.Ready -> {
+        is DogPage -> {
             if (state.incomplete) FormProblem(stringResource(R.string.dog_incomplete))
             for (dog in state.coming) Small(stringResource(R.string.being_saved, dog.name))
             val shown = state.shown
@@ -220,7 +220,7 @@ private fun ColumnScope.Known(
 /** What must be answered or known before the weights can be trusted. */
 @Composable
 private fun WeightNews(
-    state: DogState.Ready,
+    state: DogPage,
     record: DogRecord,
     news: DogNews,
     actions: DogActions,
@@ -251,7 +251,7 @@ private fun WeightNews(
 
 @Composable
 private fun Rows(
-    state: DogState.Ready,
+    state: DogPage,
     record: DogRecord,
     actions: DogActions,
     onWeight: () -> Unit,

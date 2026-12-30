@@ -97,7 +97,7 @@ class TripScreenTest {
 
     private fun assertSays(
         text: String,
-        state: TodayState.Ready,
+        state: TodayPage,
     ) {
         this.state = state
         val said = text.replace(Regex(" (min|h) "), "\u00A0$1 ")

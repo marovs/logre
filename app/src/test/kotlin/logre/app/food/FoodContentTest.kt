@@ -109,7 +109,7 @@ class FoodContentTest {
     private fun ready(
         record: DogRecord,
         at: Instant = now,
-    ) = FoodState.Ready(
+    ) = FoodPage(
         Session("ann", "home", ZoneId.of("Europe/Oslo")),
         record,
         today,

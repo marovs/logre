@@ -60,9 +60,9 @@ fun HouseholdContent(
     onJoin: () -> Unit,
 ) = Page(
     stringResource(R.string.household),
-    scroll = rememberPageScroll(warns = problem != null || (state as? HouseholdState.Ready).isUnsure()),
+    scroll = rememberPageScroll(warns = problem != null || (state as? HouseholdPage).isUnsure()),
     line = {
-        if (state is HouseholdState.Ready) ContactLine(state.contact, state.sent, state.today, state.zone)
+        if (state is HouseholdPage) ContactLine(state.contact, state.sent, state.today, state.zone)
     },
 ) {
     when (state) {
@@ -80,7 +80,7 @@ fun HouseholdContent(
                 stringResource(R.string.no_storage_help),
                 actions::tryAgain,
             )
-        is HouseholdState.Ready -> {
+        is HouseholdPage -> {
             if (removal != null) RemovalDialog(removal, state, actions::answer)
             if (state.incomplete) {
                 Message(MessageKind.RED, stringResource(R.string.household_incomplete)) {
@@ -98,11 +98,11 @@ fun HouseholdContent(
     }
 }
 
-private fun HouseholdState.Ready?.isUnsure() = this != null && (incomplete || contact is Contact.NotUpToDate)
+private fun HouseholdPage?.isUnsure() = this != null && (incomplete || contact is Contact.NotUpToDate)
 
 @Composable
 private fun Members(
-    state: HouseholdState.Ready,
+    state: HouseholdPage,
     isWorking: Boolean,
     actions: HouseholdActions,
 ) {
@@ -207,7 +207,7 @@ private fun Rename(
 
 @Composable
 private fun Invitation(
-    state: HouseholdState.Ready,
+    state: HouseholdPage,
     isWorking: Boolean,
     actions: HouseholdActions,
 ) {
@@ -248,7 +248,7 @@ private fun Changes() {
 @Composable
 private fun RemovalDialog(
     removal: Removal,
-    state: HouseholdState.Ready,
+    state: HouseholdPage,
     onAnswer: (Boolean) -> Unit,
 ) {
     val isGone = state.others.none { it.uid == removal.uid }

@@ -87,13 +87,13 @@ data class EventForm(
     val isWarned: Boolean get() = event.before?.let { seen?.saysTheSameAs(it) } == false
 }
 
-internal fun TodayState.Ready?.day(dogId: String): ShownDay? = this?.shown?.takeIf { it.record.dog.id == dogId }
+internal fun TodayPage?.day(dogId: String): ShownDay? = this?.shown?.takeIf { it.record.dog.id == dogId }
 
 /** It comes back after it was saved, if the app was ended before Android noted that it was closed. */
 internal fun EventForm.isStoredIn(day: ShownDay?) = event.before == null && day.eventWith(event.id) != null
 
 /** Null while nobody can tell what a correction would replace. */
-internal fun TodayState.Ready?.dayFor(form: EventForm): ShownDay? =
+internal fun TodayPage?.dayFor(form: EventForm): ShownDay? =
     day(form.dogId)?.takeIf { form.event.before == null || it.events.isRead || it.eventWith(form.event.id) != null }
 
 internal fun ShownDay?.eventWith(id: String): Event? = this?.events?.expected?.find { it.id == id }
@@ -129,7 +129,7 @@ abstract class Events(
     saved: SavedStateHandle,
     key: String,
     private val scope: CoroutineScope,
-    protected val ready: () -> TodayState.Ready?,
+    protected val ready: () -> TodayPage?,
 ) : EventActions {
     private val opened = saved.savedValue<EventForm>(key)
     val form: StateFlow<EventForm?> = opened.flow

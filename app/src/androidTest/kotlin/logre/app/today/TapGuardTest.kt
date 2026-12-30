@@ -526,14 +526,14 @@ class TapGuardTest {
     private fun asking(
         vararg grams: Int,
         meals: Int = 0,
-    ): TodayState.Ready {
+    ): TodayPage {
         val low = grams.mapIndexed { index, it -> Weight("low$index", it, later.plusSeconds(index.toLong()), later) }
         val record = puppy.copy(weights = puppy.weights + low)
         return Samples.ready(record, today) { copy(meals = this.meals.take(meals)) }
     }
 
     /** The question of [asking] after Bo has said no. */
-    private fun saidNo(): TodayState.Ready {
+    private fun saidNo(): TodayPage {
         val asked = checkNotNull(asking(3_200).shown).record
         val at = later.plusSeconds(60)
         val no = asked.with(checkNotNull(asked.changeWeight(asked.weights.last().decided(false))).stored("bo", at))

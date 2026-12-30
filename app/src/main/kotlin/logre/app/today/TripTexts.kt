@@ -18,7 +18,7 @@ internal fun String.inside() = replaceFirstChar { it.lowercase() }
 /** Such as "2 h 10 min ago: pee". Only as certain as what the phone has read. */
 @Composable
 internal fun tripStatus(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
 ): String {
     val trips = shown.events
@@ -47,7 +47,7 @@ internal fun tripStatus(
 
 @Composable
 private fun agoAndWhat(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     trip: TimedTrip,
 ): String {
@@ -65,7 +65,7 @@ private fun agoAndWhat(
 
 @Composable
 internal fun onDay(
-    state: TodayState.Ready,
+    state: TodayPage,
     shown: ShownDay,
     trip: Event,
 ) = onDay(trip.startedAt, shown.date, state.session.timeZone)

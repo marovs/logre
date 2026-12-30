@@ -40,7 +40,7 @@ import logre.domain.food.with
 @Composable
 internal fun AdultFormScreen(
     form: AdultForm,
-    state: TodayState.Ready?,
+    state: TodayPage?,
     onSave: (AdultDraft) -> Unit,
     onTryAgain: () -> Unit,
     onClose: () -> Unit,

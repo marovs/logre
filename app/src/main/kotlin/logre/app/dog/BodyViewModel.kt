@@ -53,26 +53,26 @@ sealed interface BodyState {
     data object AccessLost : BodyState
 
     data object NoStorage : BodyState
+}
 
-    data class Ready(
-        val session: Session,
-        /** Null while it is being read. */
-        val record: DogRecord?,
-        /** Null while they are being read, and when they can't be, which [incomplete] tells. */
-        val checks: BodyChecks?,
-        val today: LocalDate,
-        val sent: Boolean,
-        val contact: Contact,
-        /** This version of the app can't read some of the body checks, or the server refuses them. */
-        val incomplete: Boolean = false,
-        /** With what has been saved here but isn't stored yet. Only for what is saved. */
-        val expected: List<BodyCheck>? = null,
-    ) : BodyState {
-        val current: Boolean get() = contact == Contact.UpToDate
+data class BodyPage(
+    val session: Session,
+    /** Null while it is being read. */
+    val record: DogRecord?,
+    /** Null while they are being read, and when they can't be, which [incomplete] tells. */
+    val checks: BodyChecks?,
+    val today: LocalDate,
+    val sent: Boolean,
+    val contact: Contact,
+    /** This version of the app can't read some of the body checks, or the server refuses them. */
+    val incomplete: Boolean = false,
+    /** With what has been saved here but isn't stored yet. Only for what is saved. */
+    val expected: List<BodyCheck>? = null,
+) : BodyState {
+    val current: Boolean get() = contact == Contact.UpToDate
 
-        /** The form's dog, once it is known that the form hasn't been saved already. */
-        fun recordFor(form: BodyForm): DogRecord? = record?.takeIf { it.dog.id == form.dogId && expected != null }
-    }
+    /** The form's dog, once it is known that the form hasn't been saved already. */
+    fun recordFor(form: BodyForm): DogRecord? = record?.takeIf { it.dog.id == form.dogId && expected != null }
 }
 
 data class BodyForm(
@@ -118,12 +118,12 @@ class BodyViewModel(
 
     private fun observe(): Flow<BodyState> =
         flow {
-            val before = state.value as? BodyState.Ready
+            val before = state.value as? BodyPage
             if (before == null) emit(BodyState.Loading)
-            val read = { page: BodyState.Ready -> PageRead(page.record?.run { dog.id }, page.current) }
+            val read = { page: BodyPage -> PageRead(page.record?.run { dog.id }, page.current) }
             emitAll(
                 contacts
-                    .open(sessions, before, BodyState.Ready::session, read, keeps = false, ::observe)
+                    .open(sessions, before, BodyPage::session, read, keeps = false, ::observe)
                     .map { (page, contact) -> page.copy(contact = contact) },
             )
         }.catch {
@@ -135,7 +135,7 @@ class BodyViewModel(
             }
         }
 
-    private fun observe(session: Session): Flow<BodyState.Ready> {
+    private fun observe(session: Session): Flow<BodyPage> {
         val list = dogs.observeDogs(session)
         val dog =
             list.shown(selected).flatMapLatest { dog ->
@@ -147,7 +147,7 @@ class BodyViewModel(
             }
         return combine(list, dog, clock.days(session)) { all, read, today ->
             val (record, checks) = read ?: (null to null)
-            BodyState.Ready(
+            BodyPage(
                 session = session,
                 record = record?.value,
                 checks = checks?.value?.sorted(clock.instant()),
@@ -177,7 +177,7 @@ class BodyViewModel(
     }
 
     override fun open(dogId: String) {
-        val ready = state.value as? BodyState.Ready ?: return
+        val ready = state.value as? BodyPage ?: return
         if (ready.record?.dog?.id != dogId) return
         openForm.value = BodyForm(ready.session, dogId, clock.today(ready.session), checks.newId())
     }
@@ -188,7 +188,7 @@ class BodyViewModel(
 
     fun save(draft: BodyCheckDraft) {
         val form = openForm.value ?: return
-        val record = (state.value as? BodyState.Ready)?.recordFor(form) ?: return
+        val record = (state.value as? BodyPage)?.recordFor(form) ?: return
         val score = draft.score ?: return
         if (draft.problems(record.dog.birthDate, clock.today(form.session)).isNotEmpty()) return
         val now = clock.instant()
@@ -209,7 +209,7 @@ class BodyViewModel(
         check: BodyCheck,
         deleted: Boolean,
     ) {
-        val ready = state.value as? BodyState.Ready ?: return
+        val ready = state.value as? BodyPage ?: return
         if (ready.record?.dog?.id != dogId) return
         val expected = ready.expected?.find { it.id == check.id } ?: return
         if (expected.deleted == deleted) return

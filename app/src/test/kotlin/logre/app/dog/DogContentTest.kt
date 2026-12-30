@@ -148,9 +148,9 @@ class DogContentTest {
             Setting("stage", LifeStage.Puppy, at(14), at(14)),
         )
 
-    private fun ready(vararg weights: Weight): DogState.Ready {
+    private fun ready(vararg weights: Weight): DogPage {
         val dog = Dog("dog", "Test", today.minusWeeks(15), Sex.FEMALE, createdAt = at(14))
-        return DogState.Ready(
+        return DogPage(
             session = session,
             dogs = listOf(dog),
             shown = DogRecord(dog, weights.toList(), settings, ZoneOffset.UTC),

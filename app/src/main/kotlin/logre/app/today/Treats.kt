@@ -25,7 +25,7 @@ class Treats(
     clock: Clock,
     saved: SavedStateHandle,
     scope: CoroutineScope,
-    ready: () -> TodayState.Ready?,
+    ready: () -> TodayPage?,
 ) : Events(events, clock, saved, "treat", scope, ready),
     TreatActions {
     /** The sheet only has something to choose when the dog has got a treat lately. */
@@ -52,7 +52,7 @@ class Treats(
 }
 
 /** With those that have been saved here but aren't stored yet. */
-internal fun TodayState.Ready?.foodsFor(form: EventForm) =
+internal fun TodayPage?.foodsFor(form: EventForm) =
     day(form.dogId)
         ?.expected
         ?.foods

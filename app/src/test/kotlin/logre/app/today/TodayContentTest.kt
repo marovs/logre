@@ -353,7 +353,7 @@ class TodayContentTest {
         val places = (questions + R.string.food_changed).map { top(it) }
         assertEquals(places.sorted(), places)
         showNo(waiting)
-        state = (state as TodayState.Ready).shown!!.with { it.copy(appetite = poor, asksAboutAdultWeight = true) }
+        state = (state as TodayPage).shown!!.with { it.copy(appetite = poor, asksAboutAdultWeight = true) }
         val withNo =
             listOf(
                 R.string.adult_weight_question,
@@ -809,7 +809,7 @@ class TodayContentTest {
         assertShown(text(R.string.not_logged), 0)
     }
 
-    private fun TodayState.shownDay() = (this as TodayState.Ready).shown
+    private fun TodayState.shownDay() = (this as TodayPage).shown
 
     private fun TodayState.nextName() =
         when (shownDay()?.next?.slotId) {

@@ -90,7 +90,7 @@ fun FoodScreen(
     if (open == null || state is FoodState.AccessLost) {
         FoodContent(state, refused, viewModel, onJoin, onBack)
     } else {
-        key(open.id) { FoodFormScreen(open, state as? FoodState.Ready, viewModel) }
+        key(open.id) { FoodFormScreen(open, state as? FoodPage, viewModel) }
     }
 }
 
@@ -102,7 +102,7 @@ fun FoodContent(
     onJoin: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val ready = state as? FoodState.Ready
+    val ready = state as? FoodPage
     val isUnsure = ready?.record?.hasUnreadable == true || ready?.contact is Contact.NotUpToDate
     Page(
         stringResource(R.string.food_and_meals),
@@ -127,7 +127,7 @@ fun FoodContent(
                     stringResource(R.string.no_storage_help),
                     actions::tryAgain,
                 )
-            is FoodState.Ready -> {
+            is FoodPage -> {
                 val record = state.record
                 when {
                     record == null -> LoadingPage()
@@ -142,7 +142,7 @@ fun FoodContent(
 
 @Composable
 private fun Feeding(
-    state: FoodState.Ready,
+    state: FoodPage,
     record: DogRecord,
     actions: FoodActions,
 ) {
@@ -173,7 +173,7 @@ private fun Feeding(
 /** *Pause* and *Resume* come in the same place, so a tap doesn't count right after the buttons have changed. */
 @Composable
 private fun FoodChange(
-    state: FoodState.Ready,
+    state: FoodPage,
     record: DogRecord,
     actions: FoodActions,
 ) {
@@ -210,7 +210,7 @@ private fun FoodChange(
 
 @Composable
 private fun Meals(
-    state: FoodState.Ready,
+    state: FoodPage,
     record: DogRecord,
     actions: FoodActions,
 ) {
@@ -239,7 +239,7 @@ private fun Meals(
 
 @Composable
 private fun DailyAmount(
-    state: FoodState.Ready,
+    state: FoodPage,
     record: DogRecord,
     actions: FoodActions,
 ) {
@@ -252,7 +252,7 @@ private fun DailyAmount(
 
 @Composable
 internal fun SetAside(
-    state: FoodState.Ready,
+    state: FoodPage,
     record: DogRecord,
     plan: DayPlan,
     actions: FoodActions,
@@ -275,7 +275,7 @@ internal fun SetAside(
 
 @Composable
 private fun Foods(
-    state: FoodState.Ready,
+    state: FoodPage,
     record: DogRecord,
     actions: FoodActions,
 ) {
@@ -389,7 +389,7 @@ private fun UnderRow(content: @Composable ColumnScope.() -> Unit) =
 
 /** The recent changes of one setting, for as long as they can be taken back. */
 private fun undoOf(
-    state: FoodState.Ready,
+    state: FoodPage,
     dogId: String,
     @StringRes what: Int,
     actions: FoodActions,

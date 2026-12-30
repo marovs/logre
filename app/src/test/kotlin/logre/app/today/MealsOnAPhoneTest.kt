@@ -69,7 +69,7 @@ class MealsOnAPhoneTest {
     private val today = LocalDate.of(2026, 12, 28)
     private val yesterday = today.minusDays(1)
     private val puppy = Samples.puppy(today, ZoneOffset.UTC)
-    private var state: TodayState.Ready by mutableStateOf(day())
+    private var state: TodayPage by mutableStateOf(day())
     private var fontScale by mutableStateOf(1f)
     private var width by mutableIntStateOf(411)
 

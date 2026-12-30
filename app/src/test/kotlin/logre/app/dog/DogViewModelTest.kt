@@ -77,7 +77,7 @@ class DogViewModelTest {
 
     private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }
 
-    private fun DogViewModel.ready() = assertIs<DogState.Ready>(state.value)
+    private fun DogViewModel.ready() = assertIs<DogPage>(state.value)
 
     private fun DogViewModel.record() = assertNotNull(ready().shown)
 
@@ -386,13 +386,13 @@ class DogViewModelTest {
             val seen = mutableListOf<DogState>()
             val first = backgroundScope.launch { viewModel.state.collect { seen += it } }
             runCurrent()
-            assertIs<DogState.Ready>(seen.last())
+            assertIs<DogPage>(seen.last())
             first.cancel()
             advanceTimeBy(1.minutes)
             seen.clear()
             backgroundScope.launch { viewModel.state.collect { seen += it } }
             runCurrent()
-            assertTrue(seen.isNotEmpty() && seen.all { it is DogState.Ready })
+            assertTrue(seen.isNotEmpty() && seen.all { it is DogPage })
         }
 
     @Test
@@ -506,7 +506,7 @@ class DogViewModelTest {
             val viewModel = DogViewModel(FakeSessions(session), dogs, phone.follow(), clock, saved)
             backgroundScope.launch { viewModel.state.collect {} }
 
-            fun contact() = assertIs<DogState.Ready>(viewModel.state.value).contact
+            fun contact() = assertIs<DogPage>(viewModel.state.value).contact
             for (read in listOf(dogs.isCurrent, dogs.isListCurrent)) {
                 read.value = true
                 runCurrent()
@@ -529,7 +529,7 @@ class DogViewModelTest {
             runCurrent()
             assertEquals(
                 Contact.Checking(LastContact.At(opened)),
-                assertIs<DogState.Ready>(other.state.value).contact,
+                assertIs<DogPage>(other.state.value).contact,
             )
         }
 }
