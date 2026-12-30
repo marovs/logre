@@ -5,9 +5,9 @@ An Android app for a household and its dog. Everyone in the household sees the s
 **Built, but not in daily use yet.** [#7 (install on both phones)](https://github.com/marovs/logre/issues/7) says what is left. Until then, nobody should feed a dog by its numbers.
 
 <p>
-  <img src="app/src/test/pictures/today-page-en-dark-normal.png" width="250" alt="Today: three meals with grams of each food. Breakfast is given, and lunch is next">
-  <img src="app/src/test/pictures/weights-page-en-dark-normal.png" width="250" alt="Weight and growth: the dog's weights on top of the growth that is expected">
-  <img src="app/src/test/pictures/food-page-en-dark-normal.png" width="250" alt="Food and meals: the day's amounts, two foods and their shares of the energy">
+  <img src="app/src/test/pictures/today-page-en-dark-normal.png" width="32%" alt="Today: three meals with grams of each food. Breakfast is given, and lunch is next">
+  <img src="app/src/test/pictures/weights-page-en-dark-normal.png" width="32%" alt="Weight and growth: the dog's weights on top of the growth that is expected">
+  <img src="app/src/test/pictures/food-page-en-dark-normal.png" width="32%" alt="Food and meals: the day's amounts, two foods and their shares of the energy">
 </p>
 
 The pictures are drawn by the tests. The dog, the people and the food in them are made up.
