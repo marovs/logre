@@ -25,6 +25,7 @@ import logre.app.recordingActions
 import logre.app.ui.LOGRES_DOG
 import logre.app.ui.LogreTheme
 import logre.app.ui.day
+import logre.app.ui.time
 import logre.domain.contact.Contact
 import logre.domain.contact.PageState
 import logre.domain.dog.AdultWeight
@@ -42,6 +43,7 @@ import logre.domain.dog.decided
 import logre.domain.dog.stored
 import logre.domain.dog.weightQuestion
 import logre.domain.dog.with
+import logre.domain.food.CameLate
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.recentChanges
@@ -181,6 +183,11 @@ class TodayContentTest {
         @StringRes id: Int,
         vararg arguments: Any,
     ) = ApplicationProvider.getApplicationContext<Context>().getString(id, *arguments)
+
+    private fun madeByBo(at: Instant = justNow): String {
+        val made = at.atZone(puppy.householdZone)
+        return text(R.string.changed_by, "Bo", day(made.toLocalDate()), time(made.toLocalTime()))
+    }
 
     private fun assertShown(
         text: String,
@@ -553,7 +560,7 @@ class TodayContentTest {
         val change = less.recentChanges(today, now.plusSeconds(60)).first { it.id.startsWith("less") }
         val before = puppy.served((puppy.plan(today) as DayPlan.Calculated).foods)
         state = ready(less).run { copy(shown = shown!!.copy(changes = listOf(change), foodsBefore = before)) }
-        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(madeByBo(now))
         val foods = before.joinToString { text(R.string.grams_of, it.grams, it.name) }
         assertShown(text(R.string.per_day_without_change, foods))
         assertShown(text(R.string.food_before_all, foods, "").substringBefore(foods) + foods)
@@ -569,7 +576,7 @@ class TodayContentTest {
         val record = puppy.copy(settings = puppy.settings + first + Setting("again", amount, justNow, justNow))
         val change = record.recentChanges(today, justNow).single { it.id.startsWith("first") }
         state = ready(record).run { copy(shown = shown!!.copy(changes = listOf(change))) }
-        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(madeByBo(justNow.minusSeconds(60)))
         assertShown(text(R.string.per_day_before_change, foods(puppy)))
         assertShown(text(R.string.per_day_before, foods(record)))
         assertShown(text(R.string.undo), 0)
@@ -582,7 +589,7 @@ class TodayContentTest {
         assertShown(text(R.string.a_setting_changed))
         assertShown(text(R.string.food_before_unknown))
         assertShown(text(R.string.check_amounts))
-        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(madeByBo())
         assertShown(text(R.string.food_changed), 0)
         assertShown(text(R.string.undo), 0)
         val stopped = ready(puppy.copy(weights = emptyList()))
@@ -593,6 +600,31 @@ class TodayContentTest {
         state = ready().run { copy(shown = shown!!.copy(changes = listOf(unsure))) }
         assertShown(text(R.string.a_setting_changed))
         assertShown(text(R.string.food_changed), 0)
+    }
+
+    @Test
+    fun aChangeThatCameLateSaysWhenItWasMadeAndWhenItCame() {
+        fun shown(
+            at: Instant,
+            came: Instant?,
+            by: String? = "bo",
+        ) {
+            val setting = Setting("less", Amount.Calculated(-10), at, at, updatedBy = by)
+            val change = PlanChange.BySetting(setting, null, null)
+            val late = CameLate(came?.let { mapOf(change.id to it) }.orEmpty())
+            state = ready(puppy.copy(cameLate = late)).run { copy(shown = shown!!.copy(changes = listOf(change))) }
+        }
+        val before = justNow.minusSeconds(60 * 3_600)
+        val late = text(R.string.came_late, day(today.minusDays(3)), day(today))
+        shown(before, justNow)
+        assertShown(late)
+        assertShown(madeByBo(before))
+        shown(before, justNow, by = null)
+        assertShown(late)
+        assertShown(text(R.string.changed_on, day(today.minusDays(3)), "").trim())
+        shown(justNow.minusSeconds(60), justNow)
+        assertShown(text(R.string.came_late, "", "").substringBefore(" ,").trim(), 0)
+        assertShown(madeByBo(justNow.minusSeconds(60)))
     }
 
     private val justNow = today.atTime(9, 0).toInstant(ZoneOffset.UTC)
@@ -617,7 +649,7 @@ class TodayContentTest {
         assertShown(text(R.string.weight_marked_wrong, text(R.string.kilos, "3.9")))
         assertShown(text(R.string.per_day_with_weight_before, text(R.string.kilos, "3.9"), foods(weighed)))
         assertShown(text(R.string.per_day_before, foods(after)))
-        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(madeByBo())
         tap(R.string.undo)
         assertEquals(listOf("undo change"), calls)
     }
@@ -639,7 +671,7 @@ class TodayContentTest {
         assertShown(text(R.string.a_weight_not_used))
         assertShown(text(R.string.weight_not_used, text(R.string.kilos, "3.2"), text(R.string.kilos, "3.47")))
         assertShown(text(R.string.weigh_again))
-        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(madeByBo())
         assertShown(text(R.string.weight_needs_answer), 0)
         assertShown(text(R.string.food_changed), 0)
         assertGramsShown(6)
@@ -705,7 +737,7 @@ class TodayContentTest {
         state = ready(weighed).run { copy(shown = shown!!.copy(changes = changes)) }
         assertShown(text(R.string.a_weight_changed))
         assertShown(text(R.string.used_before_unknown))
-        assertShown(text(R.string.changed_by, "Bo"))
+        assertShown(madeByBo())
         assertShown(text(R.string.food_changed), 0)
         assertShown(text(R.string.undo), 0)
     }

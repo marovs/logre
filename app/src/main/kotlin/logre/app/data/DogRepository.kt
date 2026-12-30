@@ -19,9 +19,11 @@ import logre.domain.food.Food
 interface DogRepository {
     fun observeDogs(session: Session): Flow<Observed<List<Dog>>>
 
+    /** [tells] is for the page that tells what others have changed. What came late counts from when it is read there. */
     fun observeRecord(
         session: Session,
         dog: Dog,
+        tells: Boolean = false,
     ): Flow<Observed<DogRecord>>
 
     fun newId(): String

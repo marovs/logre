@@ -282,6 +282,7 @@ class BodyViewModelTest {
                         override fun observeRecord(
                             session: Session,
                             dog: Dog,
+                            tells: Boolean,
                         ) = emptyFlow<Observed<DogRecord>>()
                     },
                 )

@@ -34,6 +34,7 @@ import logre.app.data.fields
 import logre.app.data.plain
 import logre.app.data.unreadAtFirst
 import logre.app.data.unreadIfItFails
+import logre.app.data.withLate
 import logre.domain.contact.Moment
 import logre.domain.contact.Remembered
 import logre.domain.dog.AdultWeight
@@ -130,10 +131,16 @@ class FakeDogs(
             )
         }
 
+    /** Give it to another view model to start the app again, and not to have a new phone. */
+    var kept = KeptChanges()
+
     override fun observeRecord(
         session: Session,
         dog: Dog,
-    ): Flow<Observed<DogRecord>> =
+        tells: Boolean,
+    ): Flow<Observed<DogRecord>> = read(dog).withLate(kept, session, dog.id, clock, tells)
+
+    private fun read(dog: Dog): Flow<Observed<DogRecord>> =
         observeFails?.let { flow { throw it } } ?: combine(
             records.filter { all -> all.any { it.dog.id == dog.id } },
             isCurrent,

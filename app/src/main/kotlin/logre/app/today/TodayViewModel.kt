@@ -462,7 +462,7 @@ class TodayViewModel(
                 .day(dog.id)
                 ?.events
         return combine(
-            dogs.observeRecord(session, dog),
+            dogs.observeRecord(session, dog, tells = true),
             meals.observe(session, dog.id, firstDay(session)),
             events.observe(session, dog.id, session.eventsFrom(clock.today(session))),
             closedNotices.observe(),

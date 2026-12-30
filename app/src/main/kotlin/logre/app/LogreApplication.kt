@@ -36,6 +36,7 @@ import logre.app.data.PhoneTime
 import logre.app.data.SavedClosedNotices
 import logre.app.data.SavedLogs
 import logre.app.data.Sessions
+import logre.app.data.StoredChanges
 import logre.app.data.StoredContacts
 import logre.app.data.UnsavedLogsFile
 import logre.app.ui.installedAt
@@ -102,7 +103,7 @@ class LogreApplication : Application() {
         meals = FirestoreMealRepository(firestore, clock, writes)
         events = FirestoreEventRepository(firestore, clock, writes)
         members = FirestoreMemberRepository(firestore, clock)
-        dogs = FirestoreDogRepository(firestore, clock, writes)
+        dogs = FirestoreDogRepository(firestore, clock, writes, StoredChanges(lastContact))
         bodyChecks = FirestoreBodyCheckRepository(firestore, clock, writes)
         closedNotices = SavedClosedNotices(settings)
         contacts = Contacts(savedContacts, PhoneTime(clock, contentResolver)::now)

@@ -31,6 +31,7 @@ import logre.app.data.Observed
 import logre.app.data.PhoneTime
 import logre.app.data.SavedLogs
 import logre.app.data.Session
+import logre.app.data.StoredChanges
 import logre.app.data.StoredContacts
 import logre.app.data.UnsavedLogsFile
 import logre.domain.dog.DogRecord
@@ -62,6 +63,7 @@ class Phone(
     val saved: SavedLogs = SavedLogs(newList()),
     val contacts: StoredContacts = StoredContacts(newSettings()),
     val localCopy: LocalCopy = LocalCopy(newFile("marker"), contacts),
+    private val changes: DataStore<Preferences> = newSettings(),
 ) {
     val uid: String get() = checkNotNull(auth.uid)
 
@@ -70,7 +72,12 @@ class Phone(
         private set
     val writes = NotedWrites(auth, firestore, saved, localCopy, AppClock()) { timesAskedToConfirm++ }
 
-    fun dogs(clock: Clock = AppClock()) = FirestoreDogRepository(firestore, clock, writes)
+    private val savedChanges = StoredChanges(changes)
+
+    fun dogs(clock: Clock = AppClock()) = FirestoreDogRepository(firestore, clock, writes, savedChanges)
+
+    /** Like Android ending the app: only what has reached the disk is left. */
+    fun restarted(firestore: FirebaseFirestore) = Phone(auth, firestore, saved, contacts, localCopy, changes)
 
     fun meals(clock: Clock = AppClock()) = FirestoreMealRepository(firestore, clock, writes)
 
@@ -157,7 +164,7 @@ class Phones : ExternalResource() {
         val firestore = FirebaseFirestore.getInstance(phone.firestore.app)
         firestore.useEmulator(Backend.HOST, Backend.FIRESTORE_PORT)
         open -= phone
-        return Phone(phone.auth, firestore, phone.saved, phone.contacts, phone.localCopy).also { open += it }
+        return phone.restarted(firestore).also { open += it }
     }
 
     /** One that is left open reads on for a while, and crashes the app if it reads anew after its phone is shut down. */
