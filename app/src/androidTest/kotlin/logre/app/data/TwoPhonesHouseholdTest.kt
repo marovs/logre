@@ -168,16 +168,8 @@ class TwoPhonesHouseholdTest {
     @Test
     fun withoutAConnectionNothingChangesLater() =
         test {
-            val offline = phones.create(firestorePort = deadPort())
-            val session =
-                annSession.copy(
-                    uid =
-                        offline.auth
-                            .signInAnonymously()
-                            .await()
-                            .user!!
-                            .uid,
-                )
+            val offline = phones.start(firestorePort = deadPort())
+            val session = annSession.copy(uid = offline.uid)
             val results =
                 listOf(
                     async(Dispatchers.IO) { runCatching { offline.members().remove(session, bo.uid) } },

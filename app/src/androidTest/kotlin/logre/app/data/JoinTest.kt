@@ -153,7 +153,7 @@ class JoinTest {
         test {
             val code = invite()
             val port = deadPort()
-            val bo = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val bo = phones.start(firestorePort = port)
             Relay(port, Backend.FIRESTORE_PORT, losesAnswerToJoin = true).use { relay ->
                 val sessions = bo.sessions()
                 var attempt = runCatching { sessions.join(code, "Bo") }
@@ -207,7 +207,7 @@ class JoinTest {
         test {
             val code = invite()
             val port = deadPort()
-            val bo = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val bo = phones.start(firestorePort = port)
             val settings = newSettings()
             val sessions = bo.sessions(settings)
             Relay(port, Backend.FIRESTORE_PORT, held = true).use { relay ->
@@ -228,7 +228,7 @@ class JoinTest {
     fun aFoundingThatReachedTheServerAfterItWasGivenUpIsNotTakenIntoUse() =
         test {
             val port = deadPort()
-            val bo = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val bo = phones.start(firestorePort = port)
             val settings = newSettings()
             Relay(port, Backend.FIRESTORE_PORT, held = true).use { relay ->
                 val founding = launch(Dispatchers.IO) { bo.sessions(settings).found("Bo") }
@@ -252,7 +252,7 @@ class JoinTest {
         test {
             val code = invite()
             val port = deadPort()
-            val bo = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val bo = phones.start(firestorePort = port)
             val sessions = bo.sessions()
             Relay(port, Backend.FIRESTORE_PORT, held = true).use { relay ->
                 val founding = async(Dispatchers.IO) { runCatching { sessions.found("Bo") } }
@@ -281,7 +281,7 @@ class JoinTest {
     fun anUnfinishedHouseholdIsNotFinishedByItselfAfterTryingToJoin() =
         test {
             val port = deadPort()
-            val bo = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val bo = phones.start(firestorePort = port)
             val sessions = bo.sessions()
             val founding = launch(Dispatchers.IO) { sessions.found("Bo") }
             assertEquals(SavedHousehold.Unfinished("Bo"), sessions.saved.first { it != SavedHousehold.None })
@@ -342,7 +342,7 @@ class JoinTest {
         test {
             val code = invite()
             val port = deadPort()
-            val bo = phones.create(firestorePort = port).also { it.auth.signInAnonymously().await() }
+            val bo = phones.start(firestorePort = port)
             val failure = runCatching { bo.sessions().join(code, "Bo") }.exceptionOrNull()
             assertTrue(failure is NoConnectionException)
             assertNull(failure?.cause)

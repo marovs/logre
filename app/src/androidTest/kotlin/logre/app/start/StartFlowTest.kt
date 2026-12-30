@@ -68,7 +68,11 @@ class StartFlowTest {
         viewModel = newViewModel()
         screen.setContent { LogreTheme { StartScreen(viewModel) { Text("In ${it.session.householdId}") } } }
         waitFor(text(R.string.welcome))
+        keepTheConnectionFresh()
     }
+
+    /** The app's own sign-in is never tried again here, and fails if the auth emulator closes an idle connection. */
+    private fun keepTheConnectionFresh() = waiting { phones.start() }
 
     private fun endTheProcess() {
         saved = saved.writtenAndRead()
