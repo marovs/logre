@@ -143,6 +143,19 @@ class BodyContentTest {
     }
 
     @Test
+    fun onlyTheChecksAreMissingWhenTheyCannotBeRead() {
+        state = ready().copy(checks = null, incomplete = true)
+        show()
+        assertSaid(text(R.string.body_checks_unreadable))
+        assertSaid(text(R.string.no_body_checks), 0)
+        assertSaid(text(R.string.body_checks_not_here), 0)
+        assertSaid(text(R.string.weight_and_growth))
+        assertSaid(text(R.string.body_changes_nothing, "Ada"))
+        tap(text(R.string.try_again))
+        assertEquals(listOf("again"), calls)
+    }
+
+    @Test
     fun oneIsDeletedFromItsRowAndRestoredWhereItStood() {
         show()
         tap(row)

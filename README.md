@@ -4,6 +4,7 @@ A private Android app for a household and its dogs: a shared daily meal plan tha
 
 - [Plan](docs/plan.md)
 - [Data model](docs/data-model.md)
+- [How it should be to use](docs/design.md)
 
 ## You need
 
@@ -111,7 +112,7 @@ Then open `index.html` in that folder.
 
 | Folder | Contents |
 |---|---|
-| `domain/` | Plain Kotlin: meals, dates and later the calculator and reminders |
+| `domain/` | Plain Kotlin: meals, dates, the calculator, and later reminders |
 | `app/` | Android app, Firestore and screens. `CLAUDE.md` says what each package holds |
 | `firebase/` | Security rules, their tests, and the commands that send them and compare them |
 | `release/` | Builds, checks and signs the app for real phones |

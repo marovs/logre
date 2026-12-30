@@ -1,16 +1,10 @@
 package logre.app.data
 
 import com.google.firebase.Timestamp
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.runTest
 import logre.domain.dog.BodyCheck
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class BodyCheckDocumentsTest {
@@ -33,22 +27,4 @@ class BodyCheckDocumentsTest {
             assertNull(bodyCheckFrom("a", stored + change), "$change")
         }
     }
-
-    @Test
-    fun `nothing is said about body checks until they are read, and the page isn't held back`() =
-        runTest {
-            val first = flow<Observed<List<BodyCheck>>> { awaitCancellation() }.orUnread().first()
-            assertEquals(Observed(null, sent = true, current = false, incomplete = false), first)
-        }
-
-    @Test
-    fun `body checks that the server refuses say nothing about the household`() =
-        runTest {
-            val last = flow<Observed<List<BodyCheck>>> { throw AccessLostException() }.orUnread().toList().last()
-            assertNull(last.value)
-            assertEquals(true, last.incomplete)
-            assertFailsWith<IllegalStateException> {
-                flow<Observed<List<BodyCheck>>> { error("Test") }.orUnread().toList()
-            }
-        }
 }
