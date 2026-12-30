@@ -25,7 +25,6 @@ import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
 import logre.app.food.FoodScreen
-import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdScreen
 import logre.app.household.HouseholdViewModel
@@ -183,7 +182,7 @@ private fun hasBar(
         Page.FOOD -> {
             val state by food.state.collectAsStateWithLifecycle()
             val form by food.form.collectAsStateWithLifecycle()
-            state != FoodState.AccessLost && form == null
+            state != PageState.AccessLost && form == null
         }
         Page.HOUSEHOLD -> household.state.collectAsStateWithLifecycle().value != PageState.AccessLost
     }

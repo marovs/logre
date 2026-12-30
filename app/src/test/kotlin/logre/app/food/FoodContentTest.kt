@@ -19,6 +19,7 @@ import logre.app.data.Session
 import logre.app.fedPuppy
 import logre.app.ui.LogreTheme
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodChange
@@ -57,7 +58,7 @@ class FoodContentTest {
     private val today = LocalDate.of(2026, 12, 28)
     private val puppy = fedPuppy("Ada", today)
     private val calls = mutableListOf<String>()
-    private var state: FoodState by mutableStateOf(ready(puppy))
+    private var state: FoodPage by mutableStateOf(ready(puppy))
 
     private val actions =
         object : FoodActions {
@@ -127,7 +128,7 @@ class FoodContentTest {
     )
 
     @Before
-    fun setUp() = compose.setContent { LogreTheme { FoodContent(state, false, actions, {}, {}) } }
+    fun setUp() = compose.setContent { LogreTheme { FoodContent(PageState.Ready(state), false, actions, {}, {}) } }
 
     private fun text(
         @StringRes id: Int,

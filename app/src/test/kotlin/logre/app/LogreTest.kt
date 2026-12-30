@@ -48,7 +48,6 @@ import logre.app.dog.BodyViewModel
 import logre.app.dog.DogPage
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
-import logre.app.food.FoodPage
 import logre.app.food.FoodViewModel
 import logre.app.household.HouseholdViewModel
 import logre.app.today.TodayPage
@@ -133,7 +132,9 @@ class LogreTest {
 
     private fun shownDog() = (dogs.state.value as? DogPage)?.shown
 
-    private fun shownFood() = (food.state.value as? FoodPage)?.record
+    private fun shownFood() =
+        food.state.value.ready
+            ?.record
 
     private fun endTheProcess() {
         saved = saved.map { it.writtenAndRead() }
@@ -655,14 +656,20 @@ class LogreTest {
         compose.onNodeWithText(text(R.string.change_meals)).performScrollTo()
         stored.isCurrent.value = false
         members.isCurrent.value = false
-        waitForContactToBeMissed { (food.state.value as? FoodPage)?.contact }
+        waitForContactToBeMissed {
+            food.state.value.ready
+                ?.contact
+        }
         choose(Part.HOUSEHOLD)
         waitForContactToBeMissed {
             household.state.value.ready
                 ?.contact
         }
         choose(Part.DOG)
-        waitForContactToBeMissed { (food.state.value as? FoodPage)?.contact }
+        waitForContactToBeMissed {
+            food.state.value.ready
+                ?.contact
+        }
         assertSeen(R.string.others_may_have_changed)
         arrow()
         compose.onNodeWithText(text(R.string.add_another_dog)).performScrollTo()

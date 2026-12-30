@@ -16,7 +16,6 @@ import logre.app.data.Session
 import logre.app.dog.DogPage
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
-import logre.app.food.FoodPage
 import logre.app.food.FoodViewModel
 import logre.domain.dog.DogRecord
 import logre.domain.dog.WeightDraft
@@ -86,7 +85,7 @@ class LateChangesTest {
                 food.open(
                     "Ada",
                     FoodForm.Kind.FOOD,
-                    (food.state.value as FoodPage).record?.foods?.first {
+                    checkNotNull(food.state.value.ready).record?.foods?.first {
                         it.id ==
                             "dry"
                     },

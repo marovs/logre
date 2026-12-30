@@ -31,7 +31,6 @@ import logre.app.dog.DogScreen
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
 import logre.app.food.FoodForm
-import logre.app.food.FoodPage
 import logre.app.food.FoodScreen
 import logre.app.food.FoodViewModel
 import logre.app.food.MealsForm
@@ -217,7 +216,10 @@ class UndoTapTest {
     @Test
     fun aDoubleTapDoesNotReplaceTheAmountFromSomebodyElse() {
         show { FoodScreen({}, {}, food) }
-        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodPage)?.record != null }
+        compose.waitUntil(TIMEOUT) {
+            food.state.value.ready
+                ?.record != null
+        }
         food.open("Ada", FoodForm.Kind.AMOUNT)
         compose.waitForIdle()
         compose.onNodeWithText(text(R.string.amount_less)).performScrollTo().performClick()
@@ -267,7 +269,10 @@ class UndoTapTest {
     @Test
     fun aTapMeantForOneFoodDoesNotOpenAnother() {
         show { FoodScreen({}, {}, food) }
-        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodPage)?.record != null }
+        compose.waitUntil(TIMEOUT) {
+            food.state.value.ready
+                ?.record != null
+        }
         val first = compose.onNodeWithText(record().foods.first().name).performScrollTo().also { pass() }
         val place = first.fetchSemanticsNode().boundsInWindow.center
         val other = record().foods.first().copy(id = "other", name = "Other test", createdAt = Instant.EPOCH)
@@ -313,7 +318,10 @@ class UndoTapTest {
     @Test
     fun aSecondTapDoesNotTakeBackTheUndoOfAnAmount() {
         show { FoodScreen({}, {}, food) }
-        compose.waitUntil(TIMEOUT) { (food.state.value as? FoodPage)?.record != null }
+        compose.waitUntil(TIMEOUT) {
+            food.state.value.ready
+                ?.record != null
+        }
         food.open("Ada", FoodForm.Kind.AMOUNT)
         food.save(AmountDraft(AmountKind.LESS, "10"))
         pass()

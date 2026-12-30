@@ -13,7 +13,6 @@ import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
 import logre.app.food.FoodPage
-import logre.app.food.FoodState
 import logre.app.food.FoodViewModel
 import logre.domain.dog.DogRecord
 import logre.domain.dog.Weight
@@ -47,7 +46,7 @@ class Tapping(
 ) {
     private val random = Random(seed)
 
-    private val today: LocalDate get() = (food.state.value as FoodPage).today
+    private val today: LocalDate get() = checkNotNull(food.state.value.ready).today
     private val shown: DogRecord get() = checkNotNull((dogs.state.value as DogPage).shown)
     private val expected: DogRecord get() = checkNotNull((dogs.state.value as DogPage).expected)
     private val id: String get() = shown.dog.id
@@ -56,7 +55,7 @@ class Tapping(
     private val before = shown
 
     /** The first tap is when all taps are made at once, so only what could be undone by then is on the screen. */
-    private val undoable = (food.state.value as? FoodPage)?.undoable?.changes.orEmpty()
+    private val undoable = food.state.value.ready?.undoable?.changes.orEmpty()
 
     /** What was tapped, for the message when a test fails. */
     fun tap(): String {

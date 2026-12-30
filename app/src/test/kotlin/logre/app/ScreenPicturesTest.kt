@@ -268,11 +268,11 @@ internal class ScreenPicturesTest(
 
     private fun food(
         id: String,
-        state: FoodPage,
+        page: FoodPage,
         refused: Boolean = false,
     ) = sheet("food-$id") {
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { FoodContent(state, refused, nothing<FoodActions>(), {}, {}) }
+        Frame(nothingLost, bar) { FoodContent(PageState.Ready(page), refused, nothing<FoodActions>(), {}, {}) }
     }
 
     private fun food(record: DogRecord = ada) =

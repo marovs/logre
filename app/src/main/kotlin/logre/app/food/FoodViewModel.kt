@@ -8,32 +8,28 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import logre.app.data.AccessLostException
 import logre.app.data.Contacts
 import logre.app.data.DogRepository
-import logre.app.data.NoConnectionException
-import logre.app.data.NotNotedException
 import logre.app.data.PageRead
-import logre.app.data.RefusedException
 import logre.app.data.Session
 import logre.app.data.Sessions
-import logre.app.data.StorageException
+import logre.app.data.asStates
 import logre.app.data.contact
 import logre.app.data.days
+import logre.app.data.isAnsweredWith
 import logre.app.data.shown
+import logre.app.data.store
 import logre.app.data.today
 import logre.app.ui.savedValue
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.Amount
 import logre.domain.dog.ChangedBy
 import logre.domain.dog.DogRecord
@@ -73,16 +69,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-sealed interface FoodState {
-    data object Loading : FoodState
-
-    data object CannotStart : FoodState
-
-    data object AccessLost : FoodState
-
-    data object NoStorage : FoodState
-}
-
 data class FoodPage(
     val session: Session,
     /** As it is stored. Null while it is being read. */
@@ -94,7 +80,7 @@ data class FoodPage(
     val expected: DogRecord? = record,
     val under: Set<Versioned> = emptySet(),
     val undoable: Undoable = Undoable(),
-) : FoodState {
+) {
     val current: Boolean get() = contact == Contact.UpToDate
 
     /** Foods and meals that aren't on this phone may still be on the server, and must not be entered twice. */
@@ -240,29 +226,19 @@ class FoodViewModel(
     val refused: StateFlow<Boolean> = lastChangeRefused.asStateFlow()
     val form: StateFlow<FoodForm?> = openForm.flow
 
-    val state: StateFlow<FoodState> =
+    val state: StateFlow<PageState<FoodPage>> =
         attempts
             .flatMapLatest { observe() }
-            .stateIn(viewModelScope, contacts.whileWatched(), FoodState.Loading)
+            .stateIn(viewModelScope, contacts.whileWatched(), PageState.Loading)
 
-    private fun observe(): Flow<FoodState> =
-        flow {
-            val before = state.value as? FoodPage
-            if (before == null) emit(FoodState.Loading)
-            val read = { page: FoodPage -> PageRead(page.record?.run { dog.id }, page.current) }
-            emitAll(
-                contacts
-                    .open(sessions, before, FoodPage::session, read, keeps = false, ::observe)
-                    .map { (page, contact) -> page.copy(contact = contact) },
-            )
-        }.catch {
-            when (it) {
-                is NoConnectionException -> emit(FoodState.CannotStart)
-                is AccessLostException -> emit(FoodState.AccessLost)
-                is StorageException -> emit(FoodState.NoStorage)
-                else -> throw it
-            }
-        }
+    private fun observe(): Flow<PageState<FoodPage>> {
+        val before = state.value.ready
+        val read = { page: FoodPage -> PageRead(page.record?.run { dog.id }, page.current) }
+        return contacts
+            .open(sessions, before, FoodPage::session, read, keeps = false, ::observe)
+            .map { (page, contact) -> page.copy(contact = contact) }
+            .asStates(before)
+    }
 
     private fun observe(session: Session): Flow<FoodPage> {
         val list = dogs.observeDogs(session)
@@ -276,7 +252,7 @@ class FoodViewModel(
                 record = read?.value,
                 today = today,
                 sent = read?.sent != false,
-                contact = contact(all.current && (read?.current ?: all.value.isEmpty())),
+                contact = contact(all.isAnsweredWith(read)),
                 expected = read?.expected,
                 under = read?.under.orEmpty(),
                 undoable = read?.value?.undoable(today, clock.instant()) ?: Undoable(),
@@ -300,7 +276,7 @@ class FoodViewModel(
     }
 
     private fun shown(dogId: String): Pair<FoodPage, DogRecord>? {
-        val ready = state.value as? FoodPage
+        val ready = state.value.ready
         val record = ready?.expected?.takeIf { it.dog.id == dogId }
         return if (record == null) null else ready to record
     }
@@ -332,7 +308,7 @@ class FoodViewModel(
 
     /** Null while the dog is being read, and when the person must first be told what has changed. */
     private fun readyToSave(form: FoodForm): DogRecord? {
-        val ready = state.value as? FoodPage
+        val ready = state.value.ready
         val now = ready?.recordFor(form) ?: return null
         if (form.edited(now, ready.today) == form.edited(form.seen, form.seenOn)) return now
         openForm.value = form.copy(seen = now, seenOn = ready.today)
@@ -344,7 +320,7 @@ class FoodViewModel(
         val now = readyToSave(form) ?: return
         val before = form.foodBefore(now)
         val food = draft.check(before, form.id, clock.today(form.session)) ?: return
-        val isCurrent = (state.value as? FoodPage)?.current == true
+        val isCurrent = state.value.ready?.current == true
         val mix = if (before == null && isCurrent) now.mixForFirstFood(food) else null
         if (food != before) store { dogs.saveFood(form.session, now.dog.id, before, food, mix) }
         closeForm()
@@ -362,7 +338,7 @@ class FoodViewModel(
     private fun saveMix(checked: (DogRecord, LocalDate) -> FoodMix?) =
         saveSetting({ it.foodMix }) { form, now ->
             val today = clock.today(form.session)
-            if (today == (state.value as? FoodPage)?.today) checked(now, today) else null
+            if (today == state.value.ready?.today) checked(now, today) else null
         }
 
     fun save(draft: MealSlotsDraft) = saveSetting({ it.savedMealSlots }) { _, _ -> draft.check() }
@@ -452,19 +428,9 @@ class FoodViewModel(
     }
 
     /**
-     * Never waits for the server, which may be out of reach. That an earlier change wasn't saved is still told, because
-     * it may have failed while a form hid the message.
+     * That an earlier change wasn't saved is still told, because it may have failed while a form hid the message.
      */
-    private fun store(write: suspend () -> Unit) {
-        viewModelScope.launch {
-            try {
-                write()
-            } catch (_: NotNotedException) {
-                tellNotSaved()
-            } catch (_: RefusedException) {
-            }
-        }
-    }
+    private fun store(write: suspend () -> Unit) = viewModelScope.store(::tellNotSaved, write = write)
 
     private fun tellNotSaved() {
         lastChangeRefused.value = true

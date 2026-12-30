@@ -20,7 +20,6 @@ import logre.app.R
 import logre.app.ui.ButtonKind
 import logre.app.ui.ButtonRow
 import logre.app.ui.ContactLine
-import logre.app.ui.Failed
 import logre.app.ui.FoodChangeNow
 import logre.app.ui.FoodDayByDay
 import logre.app.ui.FormProblem
@@ -29,7 +28,6 @@ import logre.app.ui.LoadingPage
 import logre.app.ui.LogreButton
 import logre.app.ui.LogreCard
 import logre.app.ui.LogreTheme
-import logre.app.ui.LostAccess
 import logre.app.ui.Message
 import logre.app.ui.MessageKind
 import logre.app.ui.NotCalculated
@@ -38,6 +36,7 @@ import logre.app.ui.RowCard
 import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.UndoButton
+import logre.app.ui.WhenReady
 import logre.app.ui.WhyThisMuch
 import logre.app.ui.amount
 import logre.app.ui.day
@@ -52,6 +51,7 @@ import logre.app.ui.rememberPageScroll
 import logre.app.ui.time
 import logre.app.ui.treatShare
 import logre.domain.contact.Contact
+import logre.domain.contact.PageState
 import logre.domain.dog.Amount
 import logre.domain.dog.DogRecord
 import logre.domain.dog.FoodMix
@@ -87,22 +87,22 @@ fun FoodScreen(
     val refused by viewModel.refused.collectAsStateWithLifecycle()
     val form by viewModel.form.collectAsStateWithLifecycle()
     val open = form
-    if (open == null || state is FoodState.AccessLost) {
+    if (open == null || state is PageState.AccessLost) {
         FoodContent(state, refused, viewModel, onJoin, onBack)
     } else {
-        key(open.id) { FoodFormScreen(open, state as? FoodPage, viewModel) }
+        key(open.id) { FoodFormScreen(open, state.ready, viewModel) }
     }
 }
 
 @Composable
 fun FoodContent(
-    state: FoodState,
+    state: PageState<FoodPage>,
     refused: Boolean,
     actions: FoodActions,
     onJoin: () -> Unit,
     onBack: () -> Unit,
 ) {
-    val ready = state as? FoodPage
+    val ready = state.ready
     val isUnsure = ready?.record?.hasUnreadable == true || ready?.contact is Contact.NotUpToDate
     Page(
         stringResource(R.string.food_and_meals),
@@ -112,29 +112,13 @@ fun FoodContent(
         line = { if (ready != null) ContactLine(ready.contact, ready.sent, ready.today, ready.session.timeZone) },
     ) {
         if (refused) FormProblem(stringResource(R.string.dog_not_saved))
-        when (state) {
-            FoodState.Loading -> LoadingPage()
-            FoodState.CannotStart ->
-                Failed(
-                    stringResource(R.string.cannot_start),
-                    stringResource(R.string.cannot_start_help),
-                    actions::tryAgain,
-                )
-            FoodState.AccessLost -> LostAccess(actions::tryAgain, onJoin)
-            FoodState.NoStorage ->
-                Failed(
-                    stringResource(R.string.no_storage),
-                    stringResource(R.string.no_storage_help),
-                    actions::tryAgain,
-                )
-            is FoodPage -> {
-                val record = state.record
-                when {
-                    record == null -> LoadingPage()
-                    record.hasUnreadable -> FormProblem(stringResource(R.string.dog_incomplete))
-                    state.isMissingHere -> FormProblem(stringResource(R.string.dog_not_here))
-                    else -> key(record.dog.id) { Feeding(state, record, actions) }
-                }
+        WhenReady(state, actions::tryAgain, onJoin) { page ->
+            val record = page.record
+            when {
+                record == null -> LoadingPage()
+                record.hasUnreadable -> FormProblem(stringResource(R.string.dog_incomplete))
+                page.isMissingHere -> FormProblem(stringResource(R.string.dog_not_here))
+                else -> key(record.dog.id) { Feeding(page, record, actions) }
             }
         }
     }

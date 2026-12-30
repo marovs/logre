@@ -30,7 +30,6 @@ import logre.app.dog.DogScreen
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
 import logre.app.food.FoodForm
-import logre.app.food.FoodPage
 import logre.app.food.FoodScreen
 import logre.app.food.FoodViewModel
 import logre.app.today.TodayPage
@@ -187,7 +186,9 @@ internal class LeavingTest(
                 Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT ->
                     (dog.state.value as? DogPage)
                         ?.shown
-                in Place.aboutFood -> (food.state.value as? FoodPage)?.record
+                in Place.aboutFood ->
+                    food.state.value.ready
+                        ?.record
                 Place.BODY ->
                     body.state.value.ready
                         ?.checks
