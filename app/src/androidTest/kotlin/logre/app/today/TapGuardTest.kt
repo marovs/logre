@@ -150,7 +150,7 @@ class TapGuardTest {
         val before = SystemClock.uptimeMillis()
         change()
         compose.waitForIdle()
-        if (question == null && trip == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
+        if (question == null && trip == null && treat == null && !isMenuOpen) compose.waitUntil(10_000) { isInFront }
         val now = SystemClock.uptimeMillis()
         millisToReact = now - before
         tap(button, index, now)
@@ -281,6 +281,16 @@ class TapGuardTest {
     fun anAnswerInTheSheetForATripThatHasJustOpened() {
         show()
         assertTooSoon("log PEE", R.string.pee) {
+            val log = EventToLog("trip", before = null, tripAt, "ann", ZoneOffset.UTC)
+            trip = EventForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
+        }
+    }
+
+    /** Far from the top of the sheet, which is where a guard in the wrong place would miss it. */
+    @Test
+    fun theLastButtonInTheSheetForATripThatHasJustOpened() {
+        show()
+        assertTooSoon("openPage", R.string.trip_more) {
             val log = EventToLog("trip", before = null, tripAt, "ann", ZoneOffset.UTC)
             trip = EventForm(Samples.ready(puppy, today).session, puppy.dog.id, "Test", log)
         }
