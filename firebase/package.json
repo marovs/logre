@@ -7,9 +7,11 @@
   },
   "scripts": {
     "emulators": "firebase emulators:start --project demo-logre",
-    "test": "firebase emulators:exec --project demo-logre --only firestore \"node --test 'test/*.test.js'\"",
+    "test": "firebase emulators:exec --project demo-logre --only firestore \"node --test live-rules.test.js 'test/*.test.js'\"",
     "sabotage": "firebase emulators:exec --project demo-logre --only firestore \"node sabotage.js\"",
-    "test:android": "firebase emulators:exec --project demo-logre \"./android-test.sh\""
+    "test:android": "firebase emulators:exec --project demo-logre \"./android-test.sh\"",
+    "rules:deploy": "node live-rules.js deploy",
+    "rules:check": "node live-rules.js check"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",

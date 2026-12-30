@@ -104,7 +104,7 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 
 - `:domain` is plain Kotlin with no Android or Firebase imports. Everything that decides something belongs there: dates, meal status, later the calculator and reminders. `:app` stores and shows it.
 - `LogreApplication` wires everything by hand, and `ViewModels` builds the view models from it. There is no DI framework.
-- `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release reads `google-services.json`, which doesn't exist yet.
+- `Backend` exists once per build type. Debug sets the Firebase options in code and only talks to local emulators in the `demo-logre` project. Release gets the names from `google-services.json` in `~/logre-release` when it is built (`WriteFirebaseOptions` in `app/build.gradle.kts`), and `release/check_apk.py` stops a release that knows the emulators.
 - `StartScreen` shows the rest of the app once the phone has a household. `Sessions.open()` only reads what is saved, and works offline.
 - `Logre` shows the parts in the bar and the pages inside them, and is the only place that moves between them. `Place` decides where a tap or *Back* leads. A form belongs to its view model and lies on top of its page, so `hasBar` must know of every new one. There is no navigation library: a preview while swiping back would show Today before the swipe ends, and the tap guard would then count from too early.
 - `Frame` puts the bar for what wasn't saved above the bar at the bottom, around every screen.
@@ -161,5 +161,6 @@ One Android test class, with `npm run emulators` running and the `adb reverse` l
 - WorkManager stores the full name of `ConfirmWorker`. Once the app is in real use, moving or renaming it needs its own handling and test.
 - AGP 9 has Kotlin built in. Don't apply `org.jetbrains.kotlin.android`.
 - Every text needs both `values/` and `values-nb/`. A missing one fails lint.
-- `logre.applicationId` is a placeholder, and release builds fail on purpose until Martin chooses the real one.
+- `logre.applicationId` can never change. To try a release build on a device, use another ID and a throw-away key, never the real ID: Google may record which key an ID was first seen with.
+- Never run `firebase deploy` directly. In a project without a database it makes one in the USA, for good. `npm run rules:deploy` checks first. Only Martin runs it.
 - Dogs are entered in the app. No real dog's data in code, tests or docs.
