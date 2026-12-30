@@ -477,6 +477,7 @@ internal class ScreenPicturesTest(
             UnsavedLog("id", "ann", "home", joined, ZoneOffset.UTC, listOf(newWeight), UnsavedLog.State.LOST, "Ada"),
             ToldLog.Reason.LOST,
         )
+    private val overtaken = lost.copy(reason = ToldLog.Reason.OVERTAKEN)
 
     private val oneLost =
         object : LogKeeper by nothingLost {
@@ -503,6 +504,7 @@ internal class ScreenPicturesTest(
                 today("which-day", day(), question = DayQuestion("Ada", meals.last(), meals.last(), joined)),
                 today("unsaved", day(), oneLost),
                 sheet("unsaved-dialog") { UnsavedDialog(Unsaved(listOf(lost)), {}, {}) {} },
+                sheet("unsaved-overtaken-dialog") { UnsavedDialog(Unsaved(listOf(overtaken)), {}, {}) {} },
                 today("unknown", day(), oneUnknown),
                 sheet("unknown-dialog") { UnsavedDialog(Unsaved(unknown = unknown), {}, {}) {} },
                 sheet("unknown-too-dialog") { UnsavedDialog(Unsaved(listOf(lost), unknown), {}, {}) {} },
