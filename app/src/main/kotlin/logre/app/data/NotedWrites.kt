@@ -65,12 +65,22 @@ interface LogKeeper {
     fun forget(id: String)
 }
 
+/** Everything about what is on its way at one moment, so that nobody hears of a write without hearing what it is. */
 internal data class Unsettled(
     /** From the tap until Firestore has answered, in the order they were made. */
-    val coming: List<NotedWrite>,
+    val coming: List<NotedWrite> = emptyList(),
     /** From when the phone has noted them until they have been read back. */
-    val noted: List<NotedWrite>,
-)
+    val noted: List<NotedWrite> = emptyList(),
+    /** From the tap until they have been checked, whether that went well or not. */
+    val unchecked: List<NotedWrite> = emptyList(),
+    /** Something has been noted for the household and isn't confirmed, whatever it is about. */
+    val isWaiting: Boolean = false,
+) {
+    fun about(collections: Set<String>): Unsettled {
+        fun List<NotedWrite>.inThem() = filter { it.path.substringBeforeLast('/') in collections }
+        return copy(coming = coming.inThem(), noted = noted.inThem(), unchecked = unchecked.inThem())
+    }
+}
 
 /**
  * The only way to write what a person has logged or changed. Each write is noted on the phone first, and the note stays
@@ -92,25 +102,35 @@ class NotedWrites(
     private val writing = Mutex()
     private val checking = Mutex()
 
-    /** Counted from the tap, because it takes a moment before a log is noted. */
-    private val underway = MutableStateFlow(0)
-    private val unanswered = MutableStateFlow(emptyList<Batch>())
-
-    /** From the tap until Firestore has answered, in the order they were made. */
-    private val coming: Flow<List<NotedWrite>> = unanswered.map { all -> all.flatMap { it.writes } }
+    private val underway = MutableStateFlow(Underway())
 
     /** What may still not be stored. */
-    internal val unsettled: Flow<Unsettled> =
-        combine(coming, saved.observe()) { coming, logs ->
+    internal fun unsettled(session: Session): Flow<Unsettled> =
+        combine(underway, saved.observe()) { underway, logs ->
             Unsettled(
-                coming,
-                logs
-                    ?.logs
-                    .orEmpty()
-                    .filter { it.isWaiting }
-                    .flatMap { it.writes },
+                coming = underway.unanswered.flatMap { it.writes },
+                noted =
+                    logs
+                        ?.logs
+                        .orEmpty()
+                        .filter { it.isWaiting }
+                        .flatMap { it.writes },
+                unchecked = underway.unchecked.flatMap { it.writes },
+                isWaiting = logs?.isWaitingFor(session.uid, session.householdId) != false,
             )
         }.distinctUntilChanged()
+
+    /** Counted from the tap, because it takes a moment before a log is noted. In the order they were made. */
+    private data class Underway(
+        val unanswered: List<Batch> = emptyList(),
+        val unchecked: List<Batch> = emptyList(),
+    ) {
+        operator fun plus(batch: Batch) = Underway(unanswered + batch, unchecked + batch)
+
+        operator fun minus(batch: Batch) = Underway(unanswered - batch, unchecked - batch)
+
+        fun answered(batch: Batch) = copy(unanswered = unanswered - batch)
+    }
 
     private class Batch(
         val writes: List<NotedWrite>,
@@ -130,16 +150,15 @@ class NotedWrites(
         fill: Writes.() -> Unit,
     ) {
         val writes = Writes().apply(fill).all.toList()
-        val batch = Batch(writes, unanswered.value.filter { it.isNoted != true && writes.mayBuildOn(it.writes) })
-        underway.update { it + 1 }
-        unanswered.update { it + batch }
+        val before = underway.value.unanswered
+        val batch = Batch(writes, before.filter { it.isNoted != true && writes.mayBuildOn(it.writes) })
+        underway.update { it + batch }
         scope
             .async(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     noteAndSend(session, batch)
                 } finally {
-                    unanswered.update { it - batch }
-                    underway.update { it - 1 }
+                    underway.update { it - batch }
                 }
             }.await()
     }
@@ -161,7 +180,7 @@ class NotedWrites(
                 }
                 batch.isNoted = true
                 confirmLater()
-                log to send(log).addOnCompleteListener(Runnable::run) { unanswered.update { it - batch } }
+                log to send(log).addOnCompleteListener(Runnable::run) { underway.update { it.answered(batch) } }
             }
         try {
             sent.await()
@@ -471,17 +490,24 @@ class NotedWrites(
             null
         }
 
-    /** [Observed.sent] once every log has been confirmed. */
-    internal fun <T> Flow<Observed<T>>.untilConfirmed(session: Session): Flow<Observed<T>> {
-        val isWaiting =
-            combine(saved.observe(), underway) { logs, count ->
-                count > 0 || logs?.isWaitingFor(session.uid, session.householdId) != false
-            }.distinctUntilChanged()
-        return combine(this, isWaiting) { read, waits -> if (waits) read.copy(sent = false) else read }.catch {
+    /**
+     * What is read from [collections], and [Observed.sent] once every log has been confirmed. A write that this reader
+     * [knows] about isn't sent from the tap on. Of any other it only tells once the phone has noted it, because a page
+     * has several readers, and must not hear that something is on its way before the one that knows says what.
+     */
+    internal fun <T> Flow<Reading<T>>.untilConfirmed(
+        session: Session,
+        collections: Set<String>,
+        knows: (NotedWrite) -> Boolean = { true },
+    ): Flow<Observed<T>> =
+        combine(this, unsettled(session).map { it.about(collections) }.distinctUntilChanged()) { read, unsettled ->
+            val observed = read(unsettled)
+            val isOnItsWay = unsettled.isWaiting || unsettled.unchecked.any(knows)
+            if (isOnItsWay) observed.copy(sent = false) else observed
+        }.catch {
             if (it is AccessLostException) scope.launch { isRemoved(session) }
             throw it
         }
-    }
 }
 
 private val FirebaseException.code get() = (this as? FirebaseFirestoreException)?.code

@@ -15,6 +15,7 @@ import logre.domain.dog.Weight
 import logre.domain.dog.WeightChange
 import logre.domain.dog.stored
 import logre.domain.food.Food
+import logre.domain.unsaved.NotedWrite
 import java.time.Clock
 
 class FirestoreDogRepository(
@@ -22,8 +23,6 @@ class FirestoreDogRepository(
     private val clock: Clock,
     private val writes: NotedWrites,
 ) : DogRepository {
-    private fun <T> Flow<Observed<T>>.untilConfirmed(session: Session) = with(writes) { untilConfirmed(session) }
-
     private fun dogs(session: Session) = firestore.collection("households/${session.householdId}/dogs")
 
     private fun weights(
@@ -41,10 +40,18 @@ class FirestoreDogRepository(
         dogId: String,
     ) = dogs(session).document(dogId).collection("foods")
 
-    override fun observeDogs(session: Session): Flow<Observed<List<Dog>>> =
-        dogs(session).observe(writes.unsettled, read = ::dogFrom).untilConfirmed(session).map { read ->
+    /** Tells of new dogs at once, and leaves the others to [observeRecord], which knows all that is stored with them. */
+    override fun observeDogs(session: Session): Flow<Observed<List<Dog>>> {
+        val dogs = dogs(session)
+        return with(writes) {
+            dogs.readings(read = ::dogFrom).untilConfirmed(session, setOf(dogs.path)) { it.isNewDog }
+        }.map { read ->
             read.copy(value = read.value.listed(), expected = read.expected.listed())
         }
+    }
+
+    private val NotedWrite.isNewDog: Boolean
+        get() = kind == NotedWrite.Kind.NEW && path.substringBeforeLast('/').endsWith("/dogs")
 
     private fun List<Dog>.listed() = filterNot { it.deleted }.sortedWith(compareBy({ it.createdAt }, { it.id }))
 
@@ -52,32 +59,50 @@ class FirestoreDogRepository(
         session: Session,
         dog: Dog,
     ): Flow<Observed<DogRecord>> {
-        val settings =
-            settings(session, dog.id).observe(writes.unsettled, { it["kind"] in readKinds }, ::settingFrom)
-        return combine(
-            weights(session, dog.id).observe(writes.unsettled, read = ::weightFrom),
-            settings,
-            foods(session, dog.id).observe(writes.unsettled, read = ::foodFrom),
-            dogs(session).observe(writes.unsettled, read = ::dogFrom),
-        ) { weights, setting, foods, dogs ->
-            val all = listOf(weights, setting, foods)
-            val incomplete = all.any { it.incomplete }
-            val stored = DogRecord(dog, weights.value, setting.value, session.timeZone, foods.value, incomplete)
-            Observed(
-                value = stored,
-                sent = all.all { it.sent },
-                current = all.all { it.current },
-                incomplete = incomplete,
-                expected =
-                    stored.copy(
-                        dog = dogs.expected.find { it.id == dog.id } ?: dog,
-                        weights = weights.expected,
-                        settings = setting.expected,
-                        foods = foods.expected,
-                    ),
-                under = (all + dogs).flatMap { it.under }.toSet(),
-            )
-        }.untilConfirmed(session)
+        val weights = weights(session, dog.id)
+        val settings = settings(session, dog.id)
+        val foods = foods(session, dog.id)
+        val dogs = dogs(session)
+        val readings =
+            combine(
+                weights.readings(read = ::weightFrom),
+                settings.readings({ it["kind"] in readKinds }, ::settingFrom),
+                foods.readings(read = ::foodFrom),
+                dogs.readings(read = ::dogFrom),
+            ) { weights, settings, foods, dogs ->
+                { unsettled: Unsettled ->
+                    recordFrom(session, dog, weights(unsettled), settings(unsettled), foods(unsettled), dogs(unsettled))
+                }
+            }
+        val collections = listOf(weights, settings, foods, dogs).map { it.path }.toSet()
+        return with(writes) { readings.untilConfirmed(session, collections) { !it.isNewDog } }
+    }
+
+    private fun recordFrom(
+        session: Session,
+        dog: Dog,
+        weights: Observed<List<Weight>>,
+        settings: Observed<List<Setting>>,
+        foods: Observed<List<Food>>,
+        dogs: Observed<List<Dog>>,
+    ): Observed<DogRecord> {
+        val all = listOf(weights, settings, foods)
+        val incomplete = all.any { it.incomplete }
+        val stored = DogRecord(dog, weights.value, settings.value, session.timeZone, foods.value, incomplete)
+        return Observed(
+            value = stored,
+            sent = all.all { it.sent },
+            current = all.all { it.current },
+            incomplete = incomplete,
+            expected =
+                stored.copy(
+                    dog = dogs.expected.find { it.id == dog.id } ?: dog,
+                    weights = weights.expected,
+                    settings = settings.expected,
+                    foods = foods.expected,
+                ),
+            under = (all + dogs).flatMap { it.under }.toSet(),
+        )
     }
 
     override fun newId(): String = firestore.collection("households").document().id

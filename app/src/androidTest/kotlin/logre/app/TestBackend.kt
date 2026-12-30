@@ -16,7 +16,6 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
@@ -108,8 +107,9 @@ fun <T> waitingFor(
     }
 
 fun NotedWrites.waitUntilConfirmed(session: Session) {
-    val nothing = flowOf(Observed(Unit, sent = true, current = true, incomplete = false))
-    waitingFor("every write to be confirmed") { nothing.untilConfirmed(session).first { it.sent } }
+    waitingFor("every write to be confirmed") {
+        unsettled(session).first { !it.isWaiting && it.unchecked.isEmpty() }
+    }
 }
 
 private val LIMIT = 30.seconds
