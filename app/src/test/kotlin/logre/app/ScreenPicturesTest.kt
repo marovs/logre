@@ -23,7 +23,6 @@ import logre.app.dog.DogFormScreen
 import logre.app.dog.DogNews
 import logre.app.dog.DogNotice
 import logre.app.dog.DogPage
-import logre.app.dog.DogState
 import logre.app.dog.WeightContent
 import logre.app.food.AmountForm
 import logre.app.food.Bag
@@ -202,19 +201,24 @@ internal class ScreenPicturesTest(
 
     private fun dog(
         id: String,
-        state: DogState,
+        page: DogPage,
         notice: DogNotice? = null,
     ) = sheet("dog-$id") {
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { DogContent(state, false, DogNews(notice), nothing<DogActions>(), {}, {}, {}, {}) }
+        Frame(nothingLost, bar) {
+            DogContent(PageState.Ready(page), false, DogNews(notice), nothing<DogActions>(), {}, {}, {}, {})
+        }
     }
 
     private fun weights(
         id: String,
-        state: DogState,
+        page: DogPage,
     ) = sheet("weights-$id") {
         val bar = @Composable { PartBar(Part.DOG, "Ada") {} }
-        Frame(nothingLost, bar) { WeightContent(state, false, DogNews(), nothing<DogActions>(), {}, {}) }
+        Frame(
+            nothingLost,
+            bar,
+        ) { WeightContent(PageState.Ready(page), false, DogNews(), nothing<DogActions>(), {}, {}) }
     }
 
     private fun check(

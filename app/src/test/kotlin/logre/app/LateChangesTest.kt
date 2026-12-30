@@ -13,7 +13,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import logre.app.data.NotNotedException
 import logre.app.data.Session
-import logre.app.dog.DogPage
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
 import logre.app.food.FoodViewModel
@@ -145,7 +144,7 @@ class LateChangesTest {
             private fun day(value: Int) = today.minusDays(value % 10L)
 
             override fun Household.open(): (Int, Int) -> Unit {
-                val ready = dog.state.value as DogPage
+                val ready = checkNotNull(dog.state.value.ready)
                 val shown = checkNotNull(ready.expected).weights.first()
                 val draft = WeightDraft(kilosText(shown.grams, '.'), shown.day())
                 return { field, value ->

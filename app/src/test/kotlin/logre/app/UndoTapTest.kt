@@ -26,7 +26,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import logre.app.data.Session
 import logre.app.dog.DogForm
 import logre.app.dog.DogFormScreen
-import logre.app.dog.DogPage
 import logre.app.dog.DogScreen
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
@@ -85,7 +84,10 @@ class UndoTapTest {
 
     private fun showDog() {
         show { WeightScreen({}, {}, dog) }
-        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogPage)?.shown != null }
+        compose.waitUntil(TIMEOUT) {
+            dog.state.value.ready
+                ?.shown != null
+        }
         dog.log("Ada", "new", WeightDraft("3.6", today))
         pass()
     }
@@ -295,7 +297,10 @@ class UndoTapTest {
     @Test
     fun aTapMeantForLogWeightDoesNotAnswerAQuestionThatHasJustCome() {
         show { DogScreen({}, {}, {}, {}, dog) }
-        compose.waitUntil(TIMEOUT) { (dog.state.value as? DogPage)?.shown != null }
+        compose.waitUntil(TIMEOUT) {
+            dog.state.value.ready
+                ?.shown != null
+        }
         dog.log("Ada", "low", WeightDraft("2.0", today))
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasText(text(R.string.no_it_is_wrong))).fetchSemanticsNodes().isNotEmpty()

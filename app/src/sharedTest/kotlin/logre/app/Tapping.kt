@@ -9,7 +9,6 @@ import logre.domain.food.OngoingChange
 import logre.domain.food.FoodChangeDraft
 import logre.domain.food.ChangeDaysDraft
 import logre.app.dog.DogPage
-import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.food.FoodForm
 import logre.app.food.FoodPage
@@ -47,8 +46,8 @@ class Tapping(
     private val random = Random(seed)
 
     private val today: LocalDate get() = checkNotNull(food.state.value.ready).today
-    private val shown: DogRecord get() = checkNotNull((dogs.state.value as DogPage).shown)
-    private val expected: DogRecord get() = checkNotNull((dogs.state.value as DogPage).expected)
+    private val shown: DogRecord get() = checkNotNull(checkNotNull(dogs.state.value.ready).shown)
+    private val expected: DogRecord get() = checkNotNull(checkNotNull(dogs.state.value.ready).expected)
     private val id: String get() = shown.dog.id
 
     /** An answer about figures that have been corrected since doesn't count, so nobody is asked to give one here. */
@@ -75,7 +74,7 @@ class Tapping(
             2, 3 -> {
                 val grams = if (number % 2 == 0) 3_470 else 3_200 + number % 700
                 val day = weight.measuredAt.atZone(expected.householdZone).toLocalDate()
-                dogs.correct(id, weight, (dogs.state.value as DogPage).under, WeightDraft(kilosText(grams, '.'), day))
+                dogs.correct(id, weight, checkNotNull(dogs.state.value.ready).under, WeightDraft(kilosText(grams, '.'), day))
                 "correct to $grams"
             }
             4 -> {

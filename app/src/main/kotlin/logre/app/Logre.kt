@@ -19,9 +19,7 @@ import logre.app.data.LogKeeper
 import logre.app.data.SavedHousehold
 import logre.app.dog.BodyScreen
 import logre.app.dog.BodyViewModel
-import logre.app.dog.DogPage
 import logre.app.dog.DogScreen
-import logre.app.dog.DogState
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
 import logre.app.food.FoodScreen
@@ -121,7 +119,11 @@ private fun dogName(
     val read =
         when (page) {
             Page.TODAY -> (today.state.collectAsStateWithLifecycle().value as? TodayPage)?.dogs
-            Page.DOG, Page.WEIGHT -> (dogs.state.collectAsStateWithLifecycle().value as? DogPage)?.dogs
+            Page.DOG, Page.WEIGHT ->
+                dogs.state
+                    .collectAsStateWithLifecycle()
+                    .value.ready
+                    ?.dogs
             Page.BODY, Page.FOOD, Page.HOUSEHOLD -> null
         }
     val name = if (read == null) last else read.singleOrNull()?.name
@@ -172,7 +174,7 @@ private fun hasBar(
         Page.DOG, Page.WEIGHT -> {
             val state by dogs.state.collectAsStateWithLifecycle()
             val form by dogs.form.collectAsStateWithLifecycle()
-            state != DogState.AccessLost && form == null
+            state != PageState.AccessLost && form == null
         }
         Page.BODY -> {
             val state by body.state.collectAsStateWithLifecycle()

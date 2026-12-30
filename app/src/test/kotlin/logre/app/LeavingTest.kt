@@ -25,7 +25,6 @@ import androidx.test.core.app.ApplicationProvider
 import logre.app.data.Session
 import logre.app.dog.BodyScreen
 import logre.app.dog.BodyViewModel
-import logre.app.dog.DogPage
 import logre.app.dog.DogScreen
 import logre.app.dog.DogViewModel
 import logre.app.dog.WeightScreen
@@ -184,7 +183,7 @@ internal class LeavingTest(
         compose.waitUntil(TIMEOUT) {
             when (place) {
                 Place.NEW_DOG, Place.FIRST_WEIGHT, Place.DOG, Place.NEW_WEIGHT, Place.WEIGHT ->
-                    (dog.state.value as? DogPage)
+                    dog.state.value.ready
                         ?.shown
                 in Place.aboutFood ->
                     food.state.value.ready

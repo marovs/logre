@@ -30,7 +30,6 @@ import logre.app.data.Session
 import logre.app.data.Sessions
 import logre.app.data.plain
 import logre.app.data.today
-import logre.app.dog.DogPage
 import logre.app.dog.DogViewModel
 import logre.app.newSettings
 import logre.app.puppyWithQuestions
@@ -474,9 +473,8 @@ class SavedTwiceTest {
         fun settled() {
             phone.writes.waitUntilConfirmed(session)
             waitingFor("both view models to have everything") {
-                dogs.state.first {
-                    it is DogPage &&
-                        it.sent &&
+                dogs.state.mapNotNull { it.ready }.first {
+                    it.sent &&
                         it.shown
                             ?.weights
                             .orEmpty()

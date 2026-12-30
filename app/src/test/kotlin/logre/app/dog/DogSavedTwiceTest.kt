@@ -38,7 +38,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -89,7 +88,7 @@ class DogSavedTwiceTest {
         runCurrent()
     }
 
-    private fun DogViewModel.ready() = assertIs<DogPage>(state.value)
+    private fun DogViewModel.ready() = assertNotNull(state.value.ready)
 
     private fun DogViewModel.edit() = startEditing(record().dog.id, reviewsAdultWeight = false)
 

@@ -25,6 +25,7 @@ import logre.app.fedPuppy
 import logre.domain.contact.Contact
 import logre.domain.contact.ContactWatch
 import logre.domain.contact.LastContact
+import logre.domain.contact.PageState
 import logre.domain.contact.Remembered
 import logre.domain.dog.AdultWeight
 import logre.domain.dog.AdultWeightQuestion
@@ -77,7 +78,7 @@ class DogViewModelTest {
 
     private fun TestScope.contacts() = FakeContacts(clock) { testScheduler.currentTime }
 
-    private fun DogViewModel.ready() = assertIs<DogPage>(state.value)
+    private fun DogViewModel.ready() = assertNotNull(state.value.ready)
 
     private fun DogViewModel.record() = assertNotNull(ready().shown)
 
@@ -383,16 +384,16 @@ class DogViewModelTest {
                     override suspend fun open() = session
                 }
             val viewModel = DogViewModel(FakeSessions(session), dogs, contacts().follow(), clock, saved)
-            val seen = mutableListOf<DogState>()
+            val seen = mutableListOf<PageState<DogPage>>()
             val first = backgroundScope.launch { viewModel.state.collect { seen += it } }
             runCurrent()
-            assertIs<DogPage>(seen.last())
+            assertNotNull(seen.last().ready)
             first.cancel()
             advanceTimeBy(1.minutes)
             seen.clear()
             backgroundScope.launch { viewModel.state.collect { seen += it } }
             runCurrent()
-            assertTrue(seen.isNotEmpty() && seen.all { it is DogPage })
+            assertTrue(seen.isNotEmpty() && seen.all { it.ready != null })
         }
 
     @Test
@@ -506,7 +507,7 @@ class DogViewModelTest {
             val viewModel = DogViewModel(FakeSessions(session), dogs, phone.follow(), clock, saved)
             backgroundScope.launch { viewModel.state.collect {} }
 
-            fun contact() = assertIs<DogPage>(viewModel.state.value).contact
+            fun contact() = assertNotNull(viewModel.state.value.ready).contact
             for (read in listOf(dogs.isCurrent, dogs.isListCurrent)) {
                 read.value = true
                 runCurrent()
@@ -529,7 +530,7 @@ class DogViewModelTest {
             runCurrent()
             assertEquals(
                 Contact.Checking(LastContact.At(opened)),
-                assertIs<DogPage>(other.state.value).contact,
+                assertNotNull(other.state.value.ready).contact,
             )
         }
 }
