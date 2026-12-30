@@ -17,6 +17,7 @@ import logre.app.FakeDogs
 import logre.app.FakeSessions
 import logre.app.TestClock
 import logre.app.data.AccessLostException
+import logre.app.data.NoConnectionException
 import logre.app.data.NotNotedException
 import logre.app.data.RefusedException
 import logre.app.data.Session
@@ -261,6 +262,47 @@ class BodyViewModelTest {
             assertNotNull(ready.record)
             assertNull(ready.checks)
             assertEquals(true, ready.incomplete)
+        }
+
+    @Test
+    fun `whatever the server says about the body checks alone, the dog is still shown, and they come back`() =
+        runTest {
+            for (failure in listOf(NoConnectionException(), AccessLostException())) {
+                checks.observeFails = failure
+                val viewModel = open()
+                val ready = viewModel.ready()
+                assertEquals("Ada", ready.record?.dog?.id)
+                assertNull(ready.checks)
+                assertEquals(true, ready.incomplete)
+                checks.observeFails = null
+                viewModel.tryAgain()
+                runCurrent()
+                assertNotNull(viewModel.ready().checks)
+                assertEquals(false, viewModel.ready().incomplete)
+            }
+        }
+
+    @Test
+    fun `a form stays open, and saves nothing, while the body checks can't be read`() =
+        runTest {
+            val viewModel = open()
+            viewModel.open("Ada")
+            checks.observeFails = NoConnectionException()
+            viewModel.tryAgain()
+            runCurrent()
+            assertNull(viewModel.ready().recordFor(assertNotNull(viewModel.form.value)))
+            viewModel.save(draft)
+            assertNotNull(viewModel.form.value)
+            assertEquals(0, checks.writes)
+        }
+
+    @Test
+    fun `the page says so when the dog itself can't be read`() =
+        runTest {
+            dogs.observeFails = NoConnectionException()
+            assertEquals(BodyState.CannotStart, open().state.value)
+            dogs.observeFails = AccessLostException()
+            assertEquals(BodyState.AccessLost, open().state.value)
         }
 
     @Test

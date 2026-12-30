@@ -29,6 +29,8 @@ import logre.app.data.eventFrom
 import logre.app.data.eventsFrom
 import logre.app.data.fields
 import logre.app.data.plain
+import logre.app.data.unreadAtFirst
+import logre.app.data.unreadIfItFails
 import logre.domain.contact.Moment
 import logre.domain.contact.Remembered
 import logre.domain.dog.AdultWeight
@@ -110,6 +112,7 @@ class FakeDogs(
     private val coming = MutableStateFlow(emptyList<Pair<String, (DogRecord) -> DogRecord>>())
     private val under = MutableStateFlow(emptyList<Set<Versioned>>())
     private val added = MutableStateFlow(emptyList<Dog>())
+    var observeFails: Exception? = null
     private var ids = 0
 
     override fun observeDogs(session: Session) =
@@ -127,22 +130,23 @@ class FakeDogs(
     override fun observeRecord(
         session: Session,
         dog: Dog,
-    ) = combine(
-        records.filter { all -> all.any { it.dog.id == dog.id } },
-        isCurrent,
-        coming,
-        under,
-    ) { all, isCurrent, coming, under ->
-        val record = all.first { it.dog.id == dog.id }
-        Observed(
-            value = record,
-            sent = coming.isEmpty(),
-            current = isCurrent,
-            incomplete = record.hasUnreadable,
-            expected = record.with(coming),
-            under = under.flatten().toSet() + if (coming.isEmpty()) emptySet() else record.documents(),
-        )
-    }
+    ): Flow<Observed<DogRecord>> =
+        observeFails?.let { flow { throw it } } ?: combine(
+            records.filter { all -> all.any { it.dog.id == dog.id } },
+            isCurrent,
+            coming,
+            under,
+        ) { all, isCurrent, coming, under ->
+            val record = all.first { it.dog.id == dog.id }
+            Observed(
+                value = record,
+                sent = coming.isEmpty(),
+                current = isCurrent,
+                incomplete = record.hasUnreadable,
+                expected = record.with(coming),
+                under = under.flatten().toSet() + if (coming.isEmpty()) emptySet() else record.documents(),
+            )
+        }
 
     private fun DogRecord.with(coming: List<Pair<String, (DogRecord) -> DogRecord>>) =
         coming.filter { it.first == dog.id }.fold(this) { expected, (_, change) -> change(expected) }
@@ -308,22 +312,25 @@ class FakeBodyChecks(
     private val coming = MutableStateFlow(emptyList<Pair<String, BodyCheck>>())
     var note = CompletableDeferred(Unit)
     var server = CompletableDeferred(Unit)
+    var observeFails: Exception? = null
     var writes = 0
     private var ids = 0
 
     override fun observe(
         session: Session,
         dogId: String,
-    ) = combine(stored, isCurrent, isIncomplete, coming) { all, isCurrent, isIncomplete, coming ->
-        val checks = all?.let { it[dogId].orEmpty() }
-        Observed(
-            value = checks,
-            sent = coming.isEmpty(),
-            current = isCurrent,
-            incomplete = isIncomplete,
-            expected = checks?.with(coming.filter { it.first == dogId }.map { it.second }),
-        )
-    }
+    ): Flow<Observed<List<BodyCheck>?>> =
+        observeFails?.let { flow<Observed<List<BodyCheck>>> { throw it }.unreadAtFirst().unreadIfItFails() }
+            ?: combine(stored, isCurrent, isIncomplete, coming) { all, isCurrent, isIncomplete, coming ->
+                val checks = all?.let { it[dogId].orEmpty() }
+                Observed(
+                    value = checks,
+                    sent = coming.isEmpty(),
+                    current = isCurrent,
+                    incomplete = isIncomplete,
+                    expected = checks?.with(coming.filter { it.first == dogId }.map { it.second }),
+                )
+            }
 
     private fun List<BodyCheck>.with(new: List<BodyCheck>) = filter { old -> new.none { it.id == old.id } } + new
 
