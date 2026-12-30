@@ -242,19 +242,25 @@ class UnsavedBarTest {
     private fun pass() = SystemClock.setCurrentTimeMillis(SystemClock.uptimeMillis() + 1_000)
 
     @Test
-    fun aSecondTapOnRemoveDoesNotHitWhatCannotBeReadWhenItMovesUp() {
+    fun aSecondTapOnRemoveDoesNotHitWhatMovesUp() {
         val lost = log(new("dog/foods/dry", Samples.dry.fields(now)))
         val unknown = listOf(UnknownLog("x"))
-        unsaved = Unsaved(UnsavedLogs(listOf(lost)).told("ann"), unknown)
+        val next = UnsavedLogs(listOf(lost.copy(id = "next"))).told("ann")
+        unsaved = Unsaved(UnsavedLogs(listOf(lost)).told("ann") + next, unknown)
         tap(R.string.see)
         pass()
         touchFirstRemove()
-        unsaved = Unsaved(unknown = unknown)
+        unsaved = Unsaved(next, unknown)
         touchFirstRemove()
         assertEquals(listOf("forget id"), calls)
         pass()
         touchFirstRemove()
-        assertEquals(listOf("forget id", "forget x"), calls)
+        unsaved = Unsaved(unknown = unknown)
+        touchFirstRemove()
+        assertEquals(listOf("forget id", "forget next"), calls)
+        pass()
+        touchFirstRemove()
+        assertEquals(listOf("forget id", "forget next", "forget x"), calls)
     }
 
     @Test
@@ -279,6 +285,7 @@ class UnsavedBarTest {
         val both = text(R.string.not_saved_one, "New food: Dry test") + "\n" + text(R.string.unsaved_unknown_too)
         compose.onNodeWithText(both).assertExists()
         assertShown(R.string.not_saved_title, 1)
+        assertShown(R.string.unknown_title, 1)
         assertShown(R.string.try_again, 1)
         assertShown(R.string.remove_from_list, 2)
     }

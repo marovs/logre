@@ -23,6 +23,7 @@ import logre.app.ui.LogreButton
 import logre.app.ui.LogreDialog
 import logre.app.ui.LogreTheme
 import logre.app.ui.NotSavedLine
+import logre.app.ui.SectionHeading
 import logre.app.ui.Small
 import logre.app.ui.day
 import logre.app.ui.ignoresTapsForOthers
@@ -90,9 +91,10 @@ internal fun UnsavedDialog(
             Unsaved(told, { onTryAgain(told.log.id) }, { onForget(told.log.id) })
         }
     }
-    for (log in unsaved.unknown) {
+    for ((index, log) in unsaved.unknown.withIndex()) {
         key(log.id) {
             Divider()
+            if (index == 0 && logs.isNotEmpty()) SectionHeading(stringResource(R.string.unknown_title))
             Unknown(log) { onForget(log.id) }
         }
     }
@@ -105,7 +107,7 @@ private fun Unsaved(
     onForget: () -> Unit,
 ) {
     val log = told.log
-    Column(verticalArrangement = Arrangement.spacedBy(LogreTheme.spacing.xs)) {
+    Column(Modifier.ignoresTapsForOthers(told.reason), Arrangement.spacedBy(LogreTheme.spacing.xs)) {
         Text(whatWas(log), style = MaterialTheme.typography.titleMedium)
         LoggedOn(log.at.atZone(log.householdZone))
         when (told.reason) {
