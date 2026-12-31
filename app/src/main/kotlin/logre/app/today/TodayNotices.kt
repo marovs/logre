@@ -27,6 +27,7 @@ import logre.app.ui.kilos
 import logre.app.ui.mealName
 import logre.app.ui.time
 import logre.domain.dog.Dog
+import logre.domain.dog.DogRecord
 import logre.domain.dog.LifeStage
 import logre.domain.dog.WeightOutcome
 import logre.domain.dog.WeightQuestion
@@ -37,6 +38,7 @@ import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.ServedFood
 import logre.domain.food.WeightEvent
+import logre.domain.food.cameLateAt
 import logre.domain.food.served
 import logre.domain.food.undo
 import logre.domain.food.with
@@ -85,6 +87,7 @@ private fun Change(
             else -> R.string.food_changed
         }
     Notice(stringResource(title)) {
+        CameLate(shown.record, change)
         val isUndone: Boolean
         var canUndo = true
         when (change) {
@@ -153,7 +156,7 @@ private fun Change(
                 Text(stringResource(R.string.one_food_changed, change.food.name))
             }
         }
-        change.by?.let { Small(stringResource(R.string.changed_by, person(state, it))) }
+        Small(changedBy(state, shown.record, change))
         ButtonRow {
             if (canUndo) {
                 val text = stringResource(if (isUndone) R.string.restore else R.string.undo)
@@ -164,6 +167,29 @@ private fun Change(
             LogreButton(stringResource(R.string.close), { actions.close(change) }, kind = ButtonKind.TEXT)
         }
     }
+}
+
+/** Said first, so that nobody takes the change for one from today. */
+@Composable
+private fun CameLate(
+    record: DogRecord,
+    change: PlanChange,
+) {
+    val came = record.cameLateAt(change)?.atZone(record.householdZone)?.toLocalDate() ?: return
+    val made = change.at.atZone(record.householdZone).toLocalDate()
+    if (made != came) Text(stringResource(R.string.came_late, day(made), day(came)))
+}
+
+@Composable
+private fun changedBy(
+    state: TodayPage,
+    record: DogRecord,
+    change: PlanChange,
+): String {
+    val at = change.at.atZone(record.householdZone)
+    val (day, time) = day(at.toLocalDate()) to time(at.toLocalTime())
+    val by = change.by ?: return stringResource(R.string.changed_on, day, time)
+    return stringResource(R.string.changed_by, person(state, by), day, time)
 }
 
 /** The advice from the [question], which would otherwise go away with a no. */

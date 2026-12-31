@@ -49,6 +49,7 @@ import logre.domain.dog.changeWeight
 import logre.domain.dog.decided
 import logre.domain.dog.stored
 import logre.domain.dog.with
+import logre.domain.food.CameLate
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.recentChanges
@@ -110,6 +111,12 @@ class StillMealsTest {
             PlanChange.BySetting(setting, foods, foods)
         }
 
+    private fun lateChanges(count: Int): TodayPage {
+        val late = changes(count)
+        val came = CameLate(late.associate { it.id to later.plusSeconds(3 * 86_400) })
+        return ready(puppy.copy(cameLate = came)) { copy(changes = late, foodsBefore = foods) }
+    }
+
     private val waiting = puppy.copy(weights = puppy.weights + Weight("low", 3_200, later, later))
     private val stopped = puppy.copy(weights = listOf(puppy.weights.single().copy(grams = 34_700)))
     private val poor = PoorAppetite(3, 3, 10, Amount.Calculated(0), Amount.Calculated(-10))
@@ -169,6 +176,7 @@ class StillMealsTest {
             "a weight that nobody noted" to ready(weighed) { copy(changes = listOf(unknown)) },
             "a change" to ready { copy(changes = changes(1)) },
             "three changes" to ready { copy(changes = changes(3), foodsBefore = foods) },
+            "eight changes that came late" to lateChanges(8),
             "no weight" to ready(puppy.copy(weights = emptyList())),
             "a weight that waits" to ready(waiting),
             "a weight that waits and a change" to ready(waiting) { copy(changes = changes(1)) },

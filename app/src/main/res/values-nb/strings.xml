@@ -344,7 +344,9 @@
     <string name="weight_not_used_none">%1$s er markert som feil. Ingen vekt brukes nå.</string>
     <string name="weigh_again">Vei hunden på nytt, og kontakt veterinær hvis den faktisk har gått ned i vekt.</string>
     <string name="meals_changed">Andre måltider fra i morgen</string>
-    <string name="changed_by">Endret av %1$s</string>
+    <string name="changed_by">Endret av %1$s %2$s kl. %3$s</string>
+    <string name="changed_on">Endret %1$s kl. %2$s</string>
+    <string name="came_late">Endringen ble gjort %1$s, men kom ikke til denne telefonen før %2$s.</string>
     <string name="per_day_without_change">Per dag uten denne endringen: %1$s</string>
     <string name="per_day_before_change">Per dag før denne endringen: %1$s</string>
     <string name="no_amounts_without_change">Uten denne endringen kan ingen mengder regnes ut.</string>

@@ -22,6 +22,7 @@ class FirestoreDogRepository(
     private val firestore: FirebaseFirestore,
     private val clock: Clock,
     private val writes: NotedWrites,
+    private val changes: SavedChanges,
 ) : DogRepository {
     private fun dogs(session: Session) = firestore.collection("households/${session.householdId}/dogs")
 
@@ -58,6 +59,7 @@ class FirestoreDogRepository(
     override fun observeRecord(
         session: Session,
         dog: Dog,
+        tells: Boolean,
     ): Flow<Observed<DogRecord>> {
         val weights = weights(session, dog.id)
         val settings = settings(session, dog.id)
@@ -76,6 +78,7 @@ class FirestoreDogRepository(
             }
         val collections = listOf(weights, settings, foods, dogs).map { it.path }.toSet()
         return with(writes) { readings.untilConfirmed(session, collections) { !it.isNewDog } }
+            .withLate(changes, session, dog.id, clock, tells)
     }
 
     private fun recordFrom(

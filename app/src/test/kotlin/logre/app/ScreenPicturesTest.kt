@@ -82,13 +82,18 @@ import logre.domain.dog.Setting
 import logre.domain.dog.SettingValue
 import logre.domain.dog.TreatShare
 import logre.domain.dog.Weight
+import logre.domain.dog.changeWeight
+import logre.domain.dog.decided
 import logre.domain.dog.sorted
+import logre.domain.dog.stored
+import logre.domain.dog.with
 import logre.domain.food.BagCheck
 import logre.domain.food.BagReading
 import logre.domain.food.Food
 import logre.domain.food.Undoable
 import logre.domain.food.recentChanges
 import logre.domain.food.undoable
+import logre.domain.food.with
 import logre.domain.household.InviteCode
 import logre.domain.meal.Meal
 import logre.domain.meal.MealEntry
@@ -403,10 +408,20 @@ internal class ScreenPicturesTest(
         val stopped = secondDay.copy(settings = secondDay.settings + Setting("stop", stop, at, at))
         val now = joined.plusSeconds(60)
 
+        val before = secondDay.weights.last().run { copy(id = "low", grams = 3_200, usedBefore = null) }
+        val early = joined.minus(Duration.ofHours(60))
+        val asked = secondDay.copy(weights = secondDay.weights + before)
+        val said = asked.with(checkNotNull(asked.changeWeight(before.decided(false))).stored("bo", early))
+        val pinned = Setting("pinned", Amount.Pinned(400), early, early, updatedBy = "bo")
+        val corrected = said.foods.first().copy(kcalPerKg = 4_200, updatedAt = early, updatedBy = "bo")
+        val sent = said.copy(settings = said.settings + pinned, foods = listOf(corrected) + said.foods.drop(1))
+        val had = null.with(asked, "ann", now, isCurrent = true)
+        val late = sent.copy(cameLate = checkNotNull(had.with(sent, "ann", now, isCurrent = true)).cameLate)
+
         @Composable
         fun told(record: DogRecord) =
             BarePage {
-                val state = day(record).run { copy(shown = shown?.copy(changes = record.recentChanges(today, now))) }
+                val state = withChanges(record, now)
                 val shown = checkNotNull(state.shown)
                 MessageList(state, shown, Messages(state, shown, false), nothing<TodayActions>(), {}, Modifier)
             }
@@ -433,9 +448,16 @@ internal class ScreenPicturesTest(
                 },
                 sheet("today-change-told") { told(coming) },
                 sheet("today-change-ended") { told(stopped) },
+                sheet("today-late") { told(late) },
+                today("late-sign", withChanges(late, now)),
             ),
         )
     }
+
+    private fun withChanges(
+        record: DogRecord,
+        now: Instant,
+    ) = day(record).run { copy(shown = shown?.copy(changes = record.recentChanges(today, now))) }
 
     private fun today(
         id: String,

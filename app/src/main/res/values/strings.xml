@@ -346,7 +346,9 @@
     <string name="weight_not_used_none">%1$s is marked as wrong. No weight is used now.</string>
     <string name="weigh_again">Weigh the dog again, and contact a vet if it really has lost weight.</string>
     <string name="meals_changed">Other meals from tomorrow</string>
-    <string name="changed_by">Changed by %1$s</string>
+    <string name="changed_by">Changed by %1$s, %2$s at %3$s</string>
+    <string name="changed_on">Changed %1$s at %2$s</string>
+    <string name="came_late">This change was made %1$s, but didn\'t reach this phone until %2$s.</string>
     <string name="per_day_without_change">Per day without this change: %1$s</string>
     <string name="per_day_before_change">Per day before this change: %1$s</string>
     <string name="no_amounts_without_change">No amounts can be calculated without this change.</string>

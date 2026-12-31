@@ -225,7 +225,7 @@ Only `sleep` and `activity` can have `endedAt`. It is never before `startedAt`, 
 
 ### Only on the phone
 
-Household ID and time zone, which app the household asks for, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, which notices about changed food have been closed, and when Today last had contact with the server (see *When the phone may be behind*).
+Household ID and time zone, which app the household asks for, whether it was founded or joined, the name last entered, reminder choices, quiet hours, scheduled alarms, the list of unconfirmed logs, which notices about changed food have been closed, which changes of each dog the phone has had and when late ones came (see *What changed*), and when Today last had contact with the server (see *When the phone may be behind*).
 
 ## How a phone works out the plan
 
@@ -290,12 +290,22 @@ Ties go to the newest `createdAt`, then the ID.
   - The newest weight is more than 30 days old.
   - The amount in force is lower than calculated or than an earlier amount, and the dog hasn't been weighed since it was set.
 
-**5. What changed.** For two days, Today shows what gave the dog other grams, and who did it. It also tells about a no to a weight that waited. `recentChanges` works this out.
+**5. What changed.** For two days, Today shows what gave the dog other grams, who did it, and the day and time it was done. It also tells about a no to a weight that waited. `recentChanges` works this out.
 - **A setting:** by taking that one change back and calculating again. With several changes at once the dog may never have got those grams, so the label is *without this change*. Undo sets or removes `deletedAt`. A value that a later setting replaced is not told about by itself, but the line about the food before all of it goes back past it.
 - **A food change** is told about once, when somebody starts, pauses, resumes or stops it. The daily step is part of it and gives no notice. What only changes the days to come is told about at once as *The food for the coming days has changed*, with undo, and not again when it begins. The food before a change is what the dog got that day, never today's step. Whatever puts an end to a change that isn't over says so by name: a stop, a cancel, shares by hand, or a change from a phone that didn't know about it.
 - **A setting that was saved again:** when the food is the same with and without it, because somebody has saved the same value or another one that gives the same grams, the first change is still told about, with who made it. The label is then *before this change*, and the food is what the dog really got just before it, never a calculation with today's weight. When that isn't stored, the notice says so instead. The second save gives no notice. The same goes for meals that start tomorrow.
 - **Undo of a setting** is offered only when it is worked out that it gives the food in the notice, as the record is now. So the first of two equal settings has none. A food change that was stopped, paused, slowed down or taken back is brought back only until its next step, normally the same day. Later it would have come further, and the dog would jump over the steps between. Then somebody starts a new change instead.
 - **Changes of different kinds that hide each other:** an amount fixed at what a new weight just gave makes both look as if they changed nothing. When nothing else would be told about and the food is another than it was, the latest change that brought it to what it is now is told about, with what the dog got before it, and without Undo.
+- **A change that came late** is one that somebody else made on a phone without a connection, and that reaches this phone a day or more after it was made. It is told about for two days from when it came, and not from when it was made. The notice then also says when it was made and when it came, so that nobody takes it for a change from today.
+  - Each phone remembers which changes it has had (`KnownChanges` in `:domain`). What isn't among them is new to it. When something new is at least 24 hours old, or older than what came late before it, everything new from others at that moment came late together. A newer change that isn't late by itself could otherwise be compared with food that this phone never showed.
+  - Nothing about it is in the stored documents. A server time in them wouldn't help the phone that was itself away, and would change the rules and every document.
+  - What comes together, or within a minute, counts as one step. Nothing is said about the food between, because this phone never showed it. Of the weights that came late together only the newest is told about, with what the dog got here before all of them. The phone remembers which weight it used before each step, because the phone that made the change may have used another.
+  - The order of the notices follows when this phone got the changes. The food never does: `effectiveFrom` still decides which setting wins, and nothing that works out food reads what came late.
+  - **A new or reinstalled phone,** one that was cleared, and one that can't read what it remembered tell about nothing late. They begin with what the server answers first. Until then nothing is noted, because a copy may be old. The same goes for the first start after the update that brought this.
+  - What the phone's own person did is never late, also when it was sent days later.
+  - Only Today notes what is new, for the dog it shows. A change of another dog counts from when that dog is shown. The pages for the dog and the food read it, so that *Undo* there says the same.
+  - When this phone's clock was ahead and has been put right, a time of arrival that hasn't come is moved to now. While a clock is wrong by more than a day, a change can be called late when it isn't, or the other way around. It is told about all the same.
+  - New meals of the day are not told about, late or not.
 - **A plan that starts again** is told about, without old grams or Undo. The first settings of a new dog are not.
 - **When it isn't stored what the food was,** and nothing else would be told about, the notice says that a setting was changed and that nobody knows what the dog got before. That happens when an old weight and the adult weight or life stage have both changed, or a setting was taken back and restored. Now and then the food was the same all along. Telling once too often is better than silence. It asks people to check the amounts only when there are any.
 - **Grams are stated as a fact only when the dog got them.** *Without this change* is a calculation, and says so. When it isn't certain that the food has changed, the title says that a setting has changed, not the food. When it is certain that it hasn't, there is no notice. An earlier change also gets the weaker title when a food in use is renamed.
@@ -406,7 +416,7 @@ A page hears that a write is on its way and what it is in the same moment. Other
 - A list from before version 2 only has the time of each document. That is never taken for the same, so the person has to look.
 - While the phone has unsent changes of its own in one of them, it can't tell what the server has. It then waits, and compares later.
 
-**The first time something is sent, nothing is compared.** An amount that was chosen offline is stored also when somebody else has changed the weight meanwhile. Today then tells everybody, as under *What changed*, with who chose it and the food with and without it. That goes by when it was chosen, so one that arrives more than two days later is told to nobody (#136, late change of food).
+**The first time something is sent, nothing is compared.** An amount that was chosen offline is stored also when somebody else has changed the weight meanwhile. Today then tells everybody, as under *What changed*, with who chose it, when, and the food with and without it. That also goes for one that arrives more than two days later. See *A change that came late* there.
 
 The other weights and settings are read just before the transaction, because a transaction can't run a query on a phone. A weight that is stored in that moment isn't seen. That is accepted for v1.
 
@@ -466,7 +476,7 @@ The last two have the time of last contact, *never*, or *unknown*. When in doubt
 
 Only Today stores a time. The pages for the dog and the food follow their own reads. When they open, they show the time that Today stored. If they have been up to date themselves and then lose contact, they show their own time, which is right for what is on them. They never store it: they don't read the meals, so it would be too new for Today.
 
-It is cleared for all households right before Firestore's copy, in the same start. If the app is ended in between, the time is gone and the copy is cleared the next time, never the other way around.
+It is cleared for all households right before Firestore's copy, in the same start, together with what the phone remembers of changes, which lies in the same file. If the app is ended in between, the time is gone and the copy is cleared the next time, never the other way around.
 
 ## When two phones disagree
 

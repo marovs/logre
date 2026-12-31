@@ -36,6 +36,7 @@ import logre.domain.food.ChangeDaysDraft
 import logre.domain.food.DayPlan
 import logre.domain.food.PlanChange
 import logre.domain.food.WeightEvent
+import logre.domain.food.cameLateAt
 import logre.domain.food.check
 import logre.domain.food.mealSlotsWaitUntilTomorrow
 import logre.domain.food.pausedChange
@@ -58,6 +59,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Clock
+import java.time.Duration
 import java.time.LocalDate
 import kotlin.time.Duration.Companion.seconds
 
@@ -200,6 +203,28 @@ class TwoPhonesFeedingTest {
                 val newest = record.settings.filter { it.value is FoodMix }.maxBy { it.effectiveFrom }
                 assertEquals(bo.session.uid, newest.updatedBy)
             }
+        }
+
+    /** Bo's phone was away for three days. Ann had Today open before what it had waiting arrived. */
+    @Test
+    fun whatAnotherPhoneChangedDaysAgoIsToldAboutWhenItArrivesAndAfterARestart() =
+        test { ann, bo ->
+            val dog = ann.fed().dog
+
+            suspend fun Phone.today(until: (DogRecord) -> Boolean) =
+                dogs().observeRecord(ann.session, dog, tells = true).first { it.current && until(it.value) }.value
+
+            fun DogRecord.told() = recentChanges(ann.today, clock.instant()).filter { it.by == bo.session.uid }
+            assertEquals(emptyList<PlanChange>(), ann.phone.today { it.foodMix != null }.told())
+            val daysAgo = bo.phone.dogs(Clock.offset(clock, Duration.ofDays(-3)))
+            daysAgo.addSetting(bo.session, "Test", Amount.Pinned(200))
+            val late = ann.phone.today { it.amount == Amount.Pinned(200) }
+            val change = late.told().single() as PlanChange.BySetting
+            assertTrue(change.at < clock.instant() - Duration.ofDays(2))
+            assertTrue(checkNotNull(late.cameLateAt(change)) > clock.instant() - Duration.ofMinutes(5))
+            assertNotEquals(change.before, change.after)
+            val restarted = phones.restart(ann.phone).today { it.amount == Amount.Pinned(200) }
+            assertEquals(change.id, restarted.told().single().id)
         }
 
     private fun DogRecord.meals(date: LocalDate) = (plan(date) as DayPlan.Calculated).meals

@@ -1,5 +1,6 @@
 package logre.domain.dog
 
+import logre.domain.food.CameLate
 import logre.domain.food.DayPlan
 import logre.domain.food.FeedingData
 import logre.domain.food.Food
@@ -39,6 +40,8 @@ data class DogRecord(
     val foods: List<Food> = emptyList(),
     /** Something was left out because this version of the app can't read it, so no amount can be trusted. */
     val hasUnreadable: Boolean = false,
+    /** What others had changed long before this phone got it. Only for notices, and never for the food. */
+    val cameLate: CameLate = CameLate(),
 ) : Serializable {
     private val inForce = settingsInForce(settings, LocalDate.EPOCH, householdZone)
     val adultWeight: AdultWeight? = inForce.adultWeight
